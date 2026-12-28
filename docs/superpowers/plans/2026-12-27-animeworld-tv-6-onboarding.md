@@ -166,9 +166,9 @@ internal val OnboardingSteps: Map<OnboardingStep, StepContent>
 
 | Test | Asserts |
 |---|---|
-| `resting_chooses` | 150 ms on a color stores it and sweeps; passing over five colors faster than that starts one sweep, for the last; OK is immediate |
+| `resting_chooses` | 500 ms on a color stores it and sweeps; passing over five colors faster than that starts one sweep, for the last; OK is immediate |
 | `coming_back_lands_on_the_current_color` | from the rows and from Next; it changes nothing |
-| `leaving_before_the_rest` | the step is left within 150 ms: the look stays |
+| `leaving_before_the_rest` | the step is left within 500 ms: the look stays |
 | `custom_shows_its_colors` | the row "Custom color" is there only with Custom |
 | `covers_follow_the_card_size` | the sample covers have the size of `TvCardSize` |
 | `color_vision_is_one_row` | type, mode and strength are in its panel; not there where `colorVisionSupported()` is false |

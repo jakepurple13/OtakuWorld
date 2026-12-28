@@ -144,8 +144,8 @@ says "Done" and returns here.
 ## Motion
 
 - **Theme change:** the old screen stays frozen on top while the new colors open as a growing circle, over 700 ms, from the color
-  that has focus. It starts when the focus has rested on a color for 150 ms, so that moving across the row doesn't start seven. OK
-  starts it at once. A new color during a sweep ends the first one. AMOLED black does the same from its switch.
+  that has focus. It starts when the focus has rested on a color for 500 ms, so that moving across the row doesn't start seven. It isn't
+  a rest while Left or Right is held down. OK starts it at once. A new color during a sweep ends the first one. AMOLED black does the same from its switch.
 - The same animation runs in Settings, Appearance, so both places behave alike. There a color changes only with OK, as today.
   *(my call)*
 - The phone has this as `ColorSweepHost` (`kmpuiviews:feature:onboarding`). The TV should use that code and not a copy. Where it
