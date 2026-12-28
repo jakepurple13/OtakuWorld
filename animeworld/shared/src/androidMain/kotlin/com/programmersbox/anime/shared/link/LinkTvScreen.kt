@@ -66,7 +66,6 @@ import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
 private const val TAG = "LinkTvScreen"
-internal const val UNKNOWN_PHONE = "This TV doesn't know this phone anymore. Scan its code again."
 private const val INSTALL_PAGE = "https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/#install-it"
 private const val HELP_PAGE = "https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/#link-your-phone"
 private const val NOT_REACHABLE = "Not on this Wi-Fi, or the app isn't open"

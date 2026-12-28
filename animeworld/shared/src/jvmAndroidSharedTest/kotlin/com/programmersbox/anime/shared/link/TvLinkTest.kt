@@ -1,6 +1,5 @@
 package com.programmersbox.anime.shared.link
 
-import android.app.Application
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -19,13 +18,10 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
-import org.junit.After
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -37,8 +33,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34])
 class TvLinkTest {
 
     private val store = TestPreferences()
@@ -54,7 +48,7 @@ class TvLinkTest {
 
     private val link by lazy { link() }
 
-    @After
+    @AfterTest
     fun tearDown() {
         scope.cancel()
         servers.forEach(TestTv::stop)

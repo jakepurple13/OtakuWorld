@@ -105,6 +105,8 @@ kotlin {
             api(desktopLibs.vlcj)
             implementation(androidLibs.nanohttpd)
             implementation(androidLibs.okhttpLib)
+            // The connection to a linked TV
+            implementation(commonLibs.ktorCio)
         }
 
         jvmTest {

@@ -1,11 +1,7 @@
 package com.programmersbox.anime.shared.cast
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.NetworkCapabilities
-import android.util.Log
 import com.programmersbox.anime.shared.downloads.subtitleFormat
+import com.programmersbox.anime.shared.logWarning
 import com.programmersbox.kmpmodels.KmpSubtitle
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CancellationException
@@ -16,7 +12,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.net.Inet4Address
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -24,28 +19,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 data class RegisteredSubtitle(val id: Int, val url: String, val cues: List<VttCue>)
-
-/**
- * IPv4 of a Wi-Fi or Ethernet network that is not a VPN; null otherwise (the Chromecast cannot reach us).
- * Looks past the active network, which is the VPN when one is up.
- */
-@Suppress("DEPRECATION") // allNetworks: the callback-based replacement can't answer synchronously.
-fun wifiIpv4(context: Context): String? {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-    return cm.allNetworks.firstNotNullOfOrNull { network ->
-        val caps = cm.getNetworkCapabilities(network) ?: return@firstNotNullOfOrNull null
-        val local = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        if (!local || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstNotNullOfOrNull null
-        cm.getLinkProperties(network)?.ipv4()
-    }
-}
-
-/** The address of this device in the network. */
-fun LinkProperties.ipv4(): String? = linkAddresses
-    .map { it.address }
-    .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-    ?.hostAddress
 
 /**
  * Phone-side HTTP server the Chromecast pulls from: converted subtitles (`/sub`), header-requiring
@@ -85,7 +58,7 @@ class CastMediaServer(
         try {
             s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         } catch (e: IOException) {
-            Log.w(TAG, "Could not start cast server on port $port", e)
+            logWarning(TAG, "Could not start cast server on port $port", e)
             return CastResult.Failed("Couldn't start local server")
         }
         server = s
@@ -162,10 +135,10 @@ class CastMediaServer(
                     else -> null
                 }
             } catch (e: UpstreamException) {
-                Log.w(TAG, "Upstream request failed for $path", e)
+                logWarning(TAG, "Upstream request failed for ${path.substringBeforeLast('/')}", e)
                 newFixedLengthResponse(upstreamStatus(502), "text/plain", "bad gateway")
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to serve $path", e)
+                logWarning(TAG, "Failed to serve ${path.substringBeforeLast('/')}", e)
                 newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "error")
             } ?: newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "not found")
             return response.also { it.addHeader("Access-Control-Allow-Origin", "*") }

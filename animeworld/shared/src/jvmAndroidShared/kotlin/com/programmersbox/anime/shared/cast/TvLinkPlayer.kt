@@ -1,6 +1,5 @@
 package com.programmersbox.anime.shared.cast
 
-import android.content.Context
 import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkMessage
@@ -59,11 +58,12 @@ private const val NOT_PLAYED = "Couldn't play on TV"
  * @param goneFor how long a TV may be away while the app is in the background
  */
 class TvLinkPlayer(
-    private val context: Context,
     private val link: TvLink,
     private val server: CastMediaServer,
     private val isIncognito: suspend (String) -> Boolean,
     private val scope: CoroutineScope,
+    /** Told when a session starts, with the TV's name, and with null when it ends. Android keeps its service alive with it. */
+    private val onSession: (String?) -> Unit,
     private val patience: Duration = 20.seconds,
     private val openingTime: Duration = 10.seconds,
     private val goneFor: Duration = 10.minutes,
@@ -228,7 +228,7 @@ class TvLinkPlayer(
         session.sent?.limit?.cancel()
         session.sent = null
         server.stop()
-        CastSessionService.stop(context, this)
+        onSession(null)
         link.keep(false)
     }
 
@@ -403,7 +403,7 @@ class TvLinkPlayer(
         }
         before?.limit?.cancel()
         session.hasPlayed = true
-        CastSessionService.start(context, state.value.deviceName.orEmpty(), this)
+        onSession(state.value.deviceName.orEmpty())
         // The TV may have answered already
         if (sent.isOpening) sent.limit = scope.launch {
             delay(openingTime)

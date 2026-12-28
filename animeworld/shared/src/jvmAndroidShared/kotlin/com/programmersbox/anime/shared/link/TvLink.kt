@@ -1,9 +1,7 @@
 package com.programmersbox.anime.shared.link
 
-import android.content.Context
-import android.os.Build
-import android.provider.Settings
-import android.util.Log
+import com.programmersbox.anime.shared.logDebug
+import com.programmersbox.anime.shared.logWarning
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.cio.endpoint
@@ -157,7 +155,7 @@ class TvLink(
                     throw e
                 } catch (e: Exception) {
                     // Such as a key store that doesn't work. The next run tries again.
-                    Log.w(TAG, "The linked TVs can't be read", e)
+                    logWarning(TAG, "The linked TVs can't be read", e)
                 } finally {
                     // Also if the next run follows at once: it has to start from here
                     _status.value = LinkStatus.Off
@@ -226,7 +224,7 @@ class TvLink(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "The TV can't be saved", e)
+            logWarning(TAG, "The TV can't be saved", e)
             Result.failure(LinkException("Couldn't save the TV on this phone."))
         }
     }
@@ -404,7 +402,7 @@ class TvLink(
                 throw e
             } catch (e: Exception) {
                 // Only the order and the name are lost
-                Log.w(TAG, "The TV can't be saved", e)
+                logWarning(TAG, "The TV can't be saved", e)
             }
             channel.incoming.collect { if (it !is Welcome) _messages.emit(it) }
         } finally {
@@ -453,7 +451,7 @@ class TvLink(
                 }
             } catch (e: Exception) {
                 ensureActive()
-                Log.d(TAG, "No connection: ${e::class.simpleName}")
+                logDebug(TAG, "No connection: ${e::class.simpleName}")
                 answer.complete(Answer.Unreachable)
             }
         }
@@ -514,6 +512,7 @@ class TvLink(
     // endregion
 }
 
+internal const val UNKNOWN_PHONE = "This TV doesn't know this phone anymore. Scan its code again."
 private const val OLD_CODE = "This code doesn't work anymore. Scan the one on the TV now."
 
 /** For the user. */
@@ -523,7 +522,3 @@ internal fun LinkRefusal.explain(): String = when (this) {
     LinkRefusal.Busy -> "The TV is busy. Try again in a moment."
     LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> OLD_CODE
 }
-
-/** What the user called this phone, or its model. */
-fun phoneName(context: Context): String =
-    Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.trim().orEmpty().ifEmpty { Build.MODEL }

@@ -1,8 +1,6 @@
 package com.programmersbox.anime.shared.cast
 
-import android.app.Application
 import com.programmersbox.anime.shared.link.Control
-import com.programmersbox.anime.shared.link.FakeFinder
 import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkChannel
 import com.programmersbox.anime.shared.link.LinkMessage
@@ -10,51 +8,24 @@ import com.programmersbox.anime.shared.link.LinkPlayRequest
 import com.programmersbox.anime.shared.link.LinkPlayerState
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.LinkStatus
-import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.OpenTv
-import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
-import com.programmersbox.anime.shared.link.TestPreferences
-import com.programmersbox.anime.shared.link.TestTv
-import com.programmersbox.anime.shared.link.TvLink
-import com.programmersbox.anime.shared.videos.SharedVideoContent
 import com.programmersbox.kmpmodels.KmpSubtitle
-import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
-import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.junit.After
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,91 +34,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /** Over a real link. */
-@RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34])
-class TvLinkPlayerTest {
+internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
 
-    @get:Rule
-    val folder = TemporaryFolder()
-
-    private val app = RuntimeEnvironment.getApplication()
-
-    /** In place of the main thread, which waits for the test. */
-    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
-    private val finder = FakeFinder()
-    private val link = TvLink(tvs, finder, scope, "Pixel 9", retryAfter = listOf(50.milliseconds), localAddress = { it })
-    private val http = OkHttpClient()
-    private var wifi: String? = "127.0.0.1"
-    private val server = CastMediaServer(http, { wifi })
-    private var isIncognito: suspend (String) -> Boolean = { it == "Secret source" || it == "https://hoshi.example/secret" }
-    private val errors = CopyOnWriteArrayList<String>()
-    private val tv = TestTv(scope)
-    private val bedroom = TestTv(scope, "bedroom", "Bedroom")
-
-    private fun player(patience: Duration = 1.hours, openingTime: Duration = 1.hours, goneFor: Duration = 1.hours) = TvLinkPlayer(
-        app, link, server, { isIncognito(it) }, CoroutineScope(scope.coroutineContext + main), patience, openingTime, goneFor,
-    ).also { player -> scope.launch(Dispatchers.Unconfined) { player.playbackErrors.collect { errors += it } } }
-
-    private val player by lazy { player() }
-
-    @After
-    fun tearDown() {
-        scope.cancel()
-        listOf(tv, bedroom).forEach(TestTv::stop)
-        server.stop()
-        main.close()
-    }
-
-    private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
-
-    private suspend fun <T> TvLinkPlayer.onMain(block: suspend TvLinkPlayer.() -> T): T = withContext(main) { block() }
-    private suspend fun TvLinkPlayer.until(what: (CastUiState) -> Boolean) = state.first(what)
-    /** The state changes first. */
-    private suspend fun untilError() {
-        while (errors.isEmpty()) yield()
-    }
-
-    private suspend fun TvLinkPlayer.untilEnded() = until { it.connection == CastConnection.Disconnected }
-
-    /** The end of the link to [player], which was chosen. */
-    private suspend fun connect(player: TvLinkPlayer = this.player, tv: TestTv = this.tv): LinkChannel {
-        tv.start()
-        tvs.add(tv.linked)
-        finder.tvs.update { it + tv.open }
-        // Collects from the start, as in the app
-        player.onMain { }
-        link.setForeground(true)
-        player.onMain { choose(tv.id) }
-        player.until { it.connection == CastConnection.Connected }
-        return tv.phones.first { it.isNotEmpty() }.single()
-    }
-
-    private val stream = CastRequest(
-        showTitle = "Hoshi",
-        episodeName = "Episode 1",
-        posterUrl = "https://hoshi.example/hoshi.jpg",
-        url = "https://hoshi.example/1.m3u8",
-        mimeType = "application/x-mpegURL",
-        headers = mapOf("referer" to "https://hoshi.example/", "X-Key" to "7"),
-        sourceHeaders = mapOf("X-Key" to "7"),
-        subtitles = listOf(
-            KmpSubtitle("https://hoshi.example/en.vtt", "English", mapOf("X-Sub" to "1")),
-            KmpSubtitle("https://hoshi.example/de.ass", "Deutsch"),
-        ),
-        selectedSubtitle = 1,
-        startPositionMs = 30_000,
-        itemUrl = "https://hoshi.example",
-        episodeUrl = "https://hoshi.example/episode/1",
-        source = "Hoshi source",
-    )
     private val secret = stream.copy(showTitle = "Secret show", itemUrl = "https://hoshi.example/secret")
 
     /** What the TV says once it plays [stream]. */
@@ -168,16 +59,6 @@ class TvLinkPlayerTest {
 
     /** An incognito title, or one that the TV doesn't know enough about yet. */
     private val untitled = playing.copy(showTitle = null, episodeName = null, posterUrl = null, currentCue = null)
-
-    private suspend fun receive(tv: TestTv = this.tv): LinkMessage = tv.received.receive()
-    private suspend fun received(tv: TestTv = this.tv): LinkPlayRequest = assertIs<Play>(receive(tv)).request
-
-    private suspend fun cast(request: CastRequest, player: TvLinkPlayer = this.player): LinkPlayRequest {
-        assertEquals(CastResult.Started, player.onMain { cast(request) })
-        // As if Android had delivered the start. Before that, nothing may stop the service.
-        CastSessionService.starting = 0
-        return received()
-    }
 
     private fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
 
@@ -266,7 +147,7 @@ class TvLinkPlayerTest {
         val video = folder.newFile("Episode 1.mp4")
         assertEquals(CastResult.NoWifi, player.onMain { cast(stream.copy(url = video.path, localFile = video)) })
         assertEquals(before, player.state.value)
-        assertNull(shadowOf(app).nextStartedService)
+        assertEquals(emptyList(), started.toList())
         // The link still works
         phone.send(PlayerState(playing))
         player.until { it.showTitle == "Hoshi" }
@@ -548,19 +429,6 @@ class TvLinkPlayerTest {
     }
 
     @Test
-    fun a_download_of_an_incognito_source() = test {
-        connect()
-        val video = folder.newFile("Episode 1.mp4").apply { writeText("the video") }
-        val sidecar = DownloadSidecar(chapterUrl = "episode-url", chapterName = "Episode 1", itemUrl = "item-url", source = "Secret source")
-        DownloadSidecars.write(DownloadSidecars.videoFile(video), sidecar)
-        val request = downloadCastRequest(app, SharedVideoContent("Episode 1", video.path, 0, 0)) { null }
-        assertEquals(video, request.localFile)
-        val sent = cast(request)
-        assertEquals(listOf("item-url", "episode-url", "Secret source"), listOf(sent.itemUrl, sent.episodeUrl, sent.source))
-        assertTrue(sent.incognito)
-    }
-
-    @Test
     fun incognito_after_incognito() = test {
         val phone = connect()
         phone.send(PlayerState(untitled))
@@ -595,12 +463,12 @@ class TvLinkPlayerTest {
         phone.send(PlayerState(playing.of(sent).copy(episodeName = "Episode 2", durationMs = 900_000, isNext = true)))
         assertEquals("Hoshi", player.until { it.episodeName == "Episode 2" }.showTitle)
         assertKept(phone, sent)
-        assertNull(shadowOf(app).nextStoppedService)
+        assertEquals("Living room", session)
         // From a page of the TV, with the same names
         phone.send(PlayerState(playing.copy(volume = 0.9f)))
         player.until { it.volume == 0.9f }
         assertLetGo()
-        assertNotNull(shadowOf(app).nextStoppedService)
+        assertNull(session)
     }
 
     /** Casts a new file, and waits until the TV plays it. */
@@ -648,7 +516,7 @@ class TvLinkPlayerTest {
         assertEquals("Episode 1", player.until { it.playing }.episodeName)
         assertEquals("the video", get(first.url))
         assertKept(phone, first)
-        assertNull(shadowOf(app).nextStoppedService)
+        assertEquals("Living room", session)
     }
 
     /** Lets a cast of a file wait, until this is called. */
@@ -776,7 +644,7 @@ class TvLinkPlayerTest {
             assertEquals(CastResult.Started, result)
             assertEquals(CastConnection.Disconnected, player.state.value.connection)
             assertEquals(listOf("Couldn't play on TV: The TV can't open this link"), errors.toList())
-            assertNull(shadowOf(app).nextStartedService)
+            assertEquals(emptyList(), started.toList())
             assertNull(server.baseUrl)
             player.onMain { choose(tv.id) }
             player.until { it.connection == CastConnection.Connected }
@@ -819,9 +687,9 @@ class TvLinkPlayerTest {
     @Test
     fun it_is_kept_while_it_plays_for_this_phone() = test {
         val phone = connect()
-        assertNull(shadowOf(app).nextStartedService)
+        assertEquals(emptyList(), started.toList())
         val sent = cast(stream)
-        assertEquals("Living room", shadowOf(app).nextStartedService.getStringExtra("device"))
+        assertEquals(listOf("Living room"), started.toList())
         phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing }
         link.setForeground(false)
@@ -829,6 +697,7 @@ class TvLinkPlayerTest {
         player.until { it.positionMs >= 800_000 }
         phone.send(PlayerState(null))
         player.untilEnded()
+        assertNull(session)
         link.status.first { it is LinkStatus.Off }
         tv.phones.first { it.isEmpty() }
     }
