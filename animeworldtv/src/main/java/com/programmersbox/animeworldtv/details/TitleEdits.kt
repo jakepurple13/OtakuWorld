@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.details
 
+import com.programmersbox.animeworldtv.settings.turnOn
 import com.programmersbox.favoritesdatabase.BookmarkedChapter
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -8,6 +9,7 @@ import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +20,7 @@ class TitleEdits(
     private val bookmarks: BookmarkRepository,
     private val moods: MoodRepository,
     private val favorites: FavoritesRepository,
+    private val incognito: IncognitoRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -51,6 +54,10 @@ class TitleEdits(
 
     fun createMood(url: String, name: String) {
         scope.launch { moods.create(url, name) }
+    }
+
+    fun setIncognito(url: String, title: String, on: Boolean) {
+        scope.launch { if (on) incognito.turnOn(url, title) else incognito.removeIncognito(url) }
     }
 
     fun setUpdatesOff(favorite: DbModel, off: Boolean) {

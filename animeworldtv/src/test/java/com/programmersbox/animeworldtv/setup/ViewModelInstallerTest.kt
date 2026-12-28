@@ -15,6 +15,8 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.testing.WorkManagerTestInitHelper.ExecutorsMode
 import androidx.work.workDataOf
+import com.programmersbox.anime.shared.link.LinkExtension
+import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.remote
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.datastore.NewSettingsHandling
@@ -44,21 +46,27 @@ import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -72,12 +80,15 @@ import java.net.InetSocketAddress
 import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import java.net.Proxy as NetworkProxy
 
 /** With the real view model. Only the downloads and the repo are made up. */
+@OptIn(FlowPreview::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ViewModelInstallerTest {
@@ -104,6 +115,9 @@ class ViewModelInstallerTest {
     private val downloads = Downloads()
     private val repo = CompletableDeferred<List<KmpRemoteSources>>()
     private var installPlugin: suspend () -> Unit = {}
+    private var reloads = 0
+    private val versions = ConcurrentHashMap(mapOf("package.app" to "1"))
+    private var isInFront: suspend () -> Boolean = { true }
 
     private val catalog = object : KmpExternalCustomApiServicesCatalog {
         override val name = "CloudStream"
@@ -147,10 +161,12 @@ class ViewModelInstallerTest {
         },
         downloads = downloads,
         queue = queue,
-        reload = {},
-        isPackage = { it == "package.app" },
+        ownInstallers = { listOf(catalog) },
+        reload = { reloads++ },
+        installedVersion = versions::get,
         canInstall = { true },
-        isInFront = { true },
+        isInFront = { isInFront() },
+        sayAgain = 100.milliseconds,
     )
 
     @Before
@@ -180,6 +196,9 @@ class ViewModelInstallerTest {
     private fun download(id: String, status: DownloadAndInstallStatus, url: String = "https://repo.example/a.apk") =
         DownloadAndInstallState(url, "a", id, status)
 
+    /** A test that fails would wait for its own coroutines, and giving up on an install waits for a clock that stands still here. */
+    private val detached = CoroutineScope(Dispatchers.Default)
+
     private suspend fun requested() {
         while (downloads.requested.isEmpty()) yield()
     }
@@ -197,7 +216,6 @@ class ViewModelInstallerTest {
 
     @Test
     fun an_apk_goes_through_the_downloads() = test {
-        installer.refresh()
         // The same one from before
         downloads.downloadList.value = listOf(download("old", DownloadAndInstallStatus.Cancelled))
         downloads.queue.value = mapOf("old" to WorkInfo.State.CANCELLED)
@@ -282,6 +300,146 @@ class ViewModelInstallerTest {
         assertEquals(emptyList<String>(), downloads.cancelled.toList())
     }
 
+    /** Its work [ends] a while later, as the real one. */
+    private fun succeed(name: String, id: String) {
+        versions["package.$name"] = "1"
+        downloads.queue.update { it + (id to WorkInfo.State.RUNNING) }
+        downloads.downloadList.update { it + download(id, DownloadAndInstallStatus.Installed, url = remote(name).downloadLink) }
+    }
+
+    private fun ends(id: String) = downloads.queue.update { it + (id to WorkInfo.State.SUCCEEDED) }
+
+    private suspend fun requested(count: Int) {
+        while (downloads.requested.size < count) yield()
+    }
+
+    @Test
+    fun a_phones_setup_and_the_page_install_one_after_the_other_and_nothing_twice() = test {
+        repo.complete(listOf(remote("a"), remote("b")))
+        val page = ExtensionInstalls(installer)
+        withContext(Dispatchers.Main) { page.start(listOf(remote("a"), remote("b"))) }
+        requested(1)
+        val setup = ExtensionSetup(installer)
+        val running = detached.launch { setup.setUp(listOf(LinkExtension("package.a", "a"), LinkExtension("package.b", "b"))) }
+        // It has begun with one that the page isn't done with
+        setup.rows.first { rows -> rows.any { it.status == InstallStatus.Installing } }
+        assertNull(withTimeoutOrNull(300.milliseconds) { requested(2) })
+
+        succeed("a", "1")
+        page.states.first { remote("a").downloadLink !in it }
+        ends("1")
+        requested(2)
+        assertEquals(listOf(remote("a").downloadLink, remote("b").downloadLink), downloads.requested.toList())
+        succeed("b", "2")
+        running.join()
+        page.states.first { it.isEmpty() }
+        assertEquals(List(2) { InstallStatus.Installed }, setup.rows.value.map { it.status })
+        assertEquals(2, downloads.requested.size)
+    }
+
+    @Test
+    fun one_that_waited_asks_whether_android_may_ask_now() = test {
+        installer.refresh()
+        val first = detached.launch { installer.install(remote("a")).collect {} }
+        requested(1)
+        val isAllowed = CompletableDeferred<Boolean>()
+        val isAsked = CompletableDeferred<Unit>()
+        isInFront = {
+            isAsked.complete(Unit)
+            isAllowed.await()
+        }
+        val second = detached.async { installer.install(remote("b")).toList() }
+        succeed("a", "1")
+        first.join()
+        ends("1")
+        // A video, for example
+        isAsked.await()
+        assertEquals(1, downloads.requested.size)
+        isAllowed.complete(false)
+        assertEquals(DownloadAndInstallStatus.Cancelled, second.await().last())
+        assertEquals(1, downloads.requested.size)
+    }
+
+    // It can be installed and still throw while it loads. The Extensions page offers to install it then.
+    @Test
+    fun one_that_is_installed_already_can_be_installed_again() = test {
+        installer.refresh()
+        versions["package.a"] = "1"
+        val page = ExtensionInstalls(installer)
+        withContext(Dispatchers.Main) { page.start(listOf(remote("a"))) }
+        withTimeout(10.seconds) { requested(1) }
+        val refused = DownloadAndInstallStatus.Error(InstallErrorReason.UNKNOWN, "another signature")
+        downloads.queue.update { it + ("1" to WorkInfo.State.RUNNING) }
+        downloads.downloadList.update { it + download("1", refused, url = remote("a").downloadLink) }
+        page.states.first { it[remote("a").downloadLink] == refused }
+    }
+
+    @Test
+    fun what_somebody_else_installed_meanwhile_is_left_out() = test {
+        repo.complete(listOf(remote("a"), remote("b"), remote("c")))
+        installer.refresh()
+        val page = ExtensionInstalls(installer)
+        withContext(Dispatchers.Main) { page.start(listOf(remote("a"), remote("b"))) }
+        requested(1)
+        val setup = ExtensionSetup(installer)
+        val running = detached.launch { setup.setUp(listOf(LinkExtension("package.a", "a"), LinkExtension("package.c", "c"))) }
+        setup.rows.first { rows -> rows.any { it.status == InstallStatus.Installing } }
+        // Not by this app
+        versions["package.b"] = "1"
+        versions["package.c"] = "1"
+        succeed("a", "1")
+        page.states.first { it.isEmpty() }
+        running.join()
+        assertEquals(List(2) { InstallStatus.Installed }, setup.rows.value.map { it.status })
+        assertEquals(1, downloads.requested.size)
+    }
+
+    // The callers give up on an install that says nothing for a while. A video or the install of somebody else can take longer.
+    @Test
+    fun waiting_for_its_turn_and_for_the_front_is_not_silence() = test {
+        installer.refresh()
+        val patience = 1.seconds
+        val first = detached.launch { installer.install(remote("a")).collect {} }
+        requested(1)
+        isInFront = {
+            // The clock of the main thread stands still here
+            withContext(Dispatchers.Default) { delay(patience * 1.5) }
+            true
+        }
+        val second = detached.async { runCatching { installer.install(remote("b")).timeout(patience).toList() } }
+        delay(patience * 1.5)
+        succeed("a", "1")
+        first.join()
+        ends("1")
+        val answer = launch {
+            requested(2)
+            succeed("b", "2")
+        }
+        assertEquals(DownloadAndInstallStatus.Installed, second.await().getOrThrow().last())
+        answer.join()
+    }
+
+    // As before, one that has begun and says nothing isn't waited for
+    @Test
+    fun silence_after_the_start_is_not_covered_up() = test {
+        installer.refresh()
+        val silent = detached.async { runCatching { installer.install(remote("a")).timeout(1.seconds).toList() } }
+        requested(1)
+        downloads.queue.update { it + ("1" to WorkInfo.State.RUNNING) }
+        assertTrue(silent.await().exceptionOrNull() is TimeoutCancellationException)
+    }
+
+    // The same version isn't an update
+    @Test
+    fun an_update_of_what_is_installed_is_not_left_out() = test {
+        installer.refresh()
+        versions["package.a"] = "1"
+        val statuses = async { installer.install(remote("a", version = "2")).toList() }
+        requested(1)
+        succeed("a", "1")
+        assertEquals(DownloadAndInstallStatus.Installed, statuses.await().last())
+    }
+
     /** Fails or installs, as the real one does: it reports how it went and ends later. */
     private class FakeWorker(context: Context, parameters: WorkerParameters, private val end: suspend (isBroken: Boolean) -> Unit) :
         CoroutineWorker(context, parameters) {
@@ -334,9 +492,9 @@ class ViewModelInstallerTest {
 
     @Test
     fun a_plugin_is_installed_by_its_catalog() = test {
-        installer.refresh()
         val plugin = remote("p", link = "https://repo.example/p.cs3")
         assertEquals(listOf(DownloadAndInstallStatus.Installing, DownloadAndInstallStatus.Installed), installer.install(plugin).toList())
+        assertEquals(1, reloads)
         installPlugin = { throw IOException("no space") }
         assertEquals(
             DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "no space"),

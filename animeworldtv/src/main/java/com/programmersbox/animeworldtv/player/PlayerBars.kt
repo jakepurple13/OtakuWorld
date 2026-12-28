@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +53,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -65,18 +64,22 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.formatPlayerTime
+import com.programmersbox.animeworldtv.player.styles.CinematicBars
+import com.programmersbox.animeworldtv.player.styles.ClassicBars
+import com.programmersbox.animeworldtv.player.styles.floatingBar
+import com.programmersbox.animeworldtv.player.styles.floatingBars
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
-import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.focusScale
 import com.programmersbox.animeworldtv.ui.remoteClickable
+import kotlin.math.roundToInt
 
 private const val SLIDE_MILLIS = 320
 private const val FADE_MILLIS = 250
 internal val BarEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
-private val BarColor = Color(0xD90B0A0F)
 
 // Focus keys
 private const val TIMELINE = "timeline"
@@ -91,34 +94,52 @@ private const val SUBTITLES = "subtitles"
 private const val PICTURE = "picture"
 internal val BarKeys = listOf(TIMELINE, EPISODES, PREVIOUS, BACK, PLAY, FORWARD, SKIP, NEXT, SUBTITLES, PICTURE)
 
+internal const val CONTROLS_TAG = "controls"
+
 /**
- * The Classic bars: what plays at the top, and the timeline with the buttons at the bottom.
+ * How the bars of a [PlayerStyle] look and move. What is in them, and what that does, is the same in all.
+ *
+ * @param slide how much of its own height a bar slides while it fades in and out
+ * @param title the box around what plays, with its distances
+ * @param controls the box around the timeline and the buttons. With its fade it has to end below the raised subtitles.
+ */
+internal class BarsLook(private val slide: Float, val title: Modifier, val controls: Modifier) {
+    fun slideOf(height: Int) = (height * slide).roundToInt()
+}
+
+private val PlayerStyle.look
+    @Composable get() = when (this) {
+        PlayerStyle.Classic -> ClassicBars
+        PlayerStyle.Floating -> floatingBars(MaterialTheme.colorScheme.floatingBar)
+        PlayerStyle.Theater -> CinematicBars
+    }
+
+/**
+ * The bars: what plays at the top, and the timeline with the buttons at the bottom.
  *
  * @param onPrevious null when there is no such episode, and then it has no button. [onNext] too.
  */
 @Composable
 internal fun BoxScope.PlayerBars(
+    style: PlayerStyle,
+    ui: PlayerUiState,
     visible: Boolean,
     episode: String,
     show: String?,
-    state: PlayerUiState,
     memory: TvFocusMemory,
     onOpenPanel: (PlayerPanel) -> Unit,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
 ) {
+    // Only this is different in each style, so what has focus keeps it when the style changes
+    val look = style.look
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(FADE_MILLIS)) + slideInVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { -it },
-        exit = fadeOut(tween(FADE_MILLIS)) + slideOutVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { -it },
-        modifier = Modifier.align(Alignment.TopCenter),
+        enter = fadeIn(tween(FADE_MILLIS)) + slideInVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { -look.slideOf(it) },
+        exit = fadeOut(tween(FADE_MILLIS)) + slideOutVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { -look.slideOf(it) },
+        modifier = Modifier.align(Alignment.TopStart),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(BarColor)
-                .padding(start = TvSizes.SafeX, end = TvSizes.SafeX, top = TvSizes.SafeY, bottom = 16.dp)
-        ) {
+        Column(look.title) {
             Text(episode, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (show != null) {
                 Text(
@@ -133,25 +154,22 @@ internal fun BoxScope.PlayerBars(
     }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(FADE_MILLIS)) + slideInVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { it },
-        exit = fadeOut(tween(FADE_MILLIS)) + slideOutVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { it },
+        enter = fadeIn(tween(FADE_MILLIS)) + slideInVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { look.slideOf(it) },
+        exit = fadeOut(tween(FADE_MILLIS)) + slideOutVertically(tween(SLIDE_MILLIS, easing = BarEasing)) { look.slideOf(it) },
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         val play = remember { FocusRequester() }
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(BarColor)
-                .padding(start = TvSizes.SafeX, end = TvSizes.SafeX, top = 16.dp, bottom = TvSizes.SafeY),
+            modifier = Modifier.testTag(CONTROLS_TAG).then(look.controls),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                TimeText { formatPlayerTime(state.positionMs) }
-                Timeline(state, Modifier.weight(1f).focusMemory(memory, TIMELINE).focusProperties { down = play })
+                TimeText { formatPlayerTime(ui.positionMs) }
+                Timeline(ui, Modifier.weight(1f).focusMemory(memory, TIMELINE).focusProperties { down = play })
                 TimeText {
                     when {
-                        state.isLive -> "Live"
-                        state.durationMs > 0 -> formatPlayerTime(state.durationMs)
+                        ui.isLive -> "Live"
+                        ui.durationMs > 0 -> formatPlayerTime(ui.durationMs)
                         else -> "--:--"
                     }
                 }
@@ -172,24 +190,24 @@ internal fun BoxScope.PlayerBars(
                 ButtonGroup(Alignment.CenterHorizontally) {
                     BarButton(
                         Icons.Default.Replay10, "Back 10 seconds",
-                        onClick = { state.jump(-1, SystemClock.uptimeMillis()) },
+                        onClick = { ui.jump(-1, SystemClock.uptimeMillis()) },
                         modifier = Modifier.focusMemory(memory, BACK),
                     )
                     BarButton(
-                        icon = if (state.wantsToPlay) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        description = if (state.wantsToPlay) "Pause" else "Play",
-                        onClick = state::togglePause,
+                        icon = if (ui.wantsToPlay) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        description = if (ui.wantsToPlay) "Pause" else "Play",
+                        onClick = ui::togglePause,
                         color = Color.White.copy(alpha = .15f),
                         modifier = Modifier.focusRequester(play).focusMemory(memory, PLAY),
                     )
                     BarButton(
                         Icons.Default.Forward10, "Forward 10 seconds",
-                        onClick = { state.jump(1, SystemClock.uptimeMillis()) },
+                        onClick = { ui.jump(1, SystemClock.uptimeMillis()) },
                         modifier = Modifier.focusMemory(memory, FORWARD),
                     )
                     TvButton(
                         "Skip +1:30",
-                        onClick = { state.skip(SystemClock.uptimeMillis()) },
+                        onClick = { ui.skip(SystemClock.uptimeMillis()) },
                         modifier = Modifier.focusMemory(memory, SKIP),
                     )
                 }

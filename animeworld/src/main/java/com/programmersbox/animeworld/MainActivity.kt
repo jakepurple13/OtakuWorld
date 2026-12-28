@@ -13,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.programmersbox.anime.shared.cast.CastMiniBar
 import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.RemotePlayer
+import com.programmersbox.anime.shared.link.BackupFromTv
 import com.programmersbox.anime.shared.link.TypeOnTv
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.helpfulutils.requestPermissions
@@ -47,6 +48,7 @@ class MainActivity : BaseMainActivity() {
     override fun onCreate() {
         // The app connects to a TV once it is in front, and by then this has to listen
         get<TypeOnTv>()
+        get<BackupFromTv>()
 
         // Android 17+ hides LAN devices (Chromecast/Google TV) from cast discovery without this
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&

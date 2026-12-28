@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
@@ -131,9 +132,11 @@ internal fun MorePanel(
     visible: Boolean,
     title: String,
     updatesOff: Boolean?,
+    incognito: TitleIncognito,
     episodes: List<KmpChapterModel>,
     actions: DetailsActions,
     onReadDescription: () -> Unit,
+    onSummarize: (() -> Unit)?,
     onMoods: () -> Unit,
     onOpenOnPhone: () -> Unit,
     onDismiss: () -> Unit,
@@ -165,6 +168,22 @@ internal fun MorePanel(
                         actions.markAllWatched(episodes)
                     }
                 )
+            }
+            // A title of an incognito source can't be taken out of it
+            if (incognito != TitleIncognito.Source) {
+                val on = incognito == TitleIncognito.Title
+                add(
+                    TvPanelItem(
+                        key = "incognito",
+                        title = if (on) "Turn off incognito" else "Make incognito",
+                        detail = if (on) null else "Not kept in History or Continue watching, and not marked as watched",
+                        icon = if (on) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    ) { actions.setIncognito(!on) }
+                )
+            }
+            // Last, because it can come later than the others
+            if (onSummarize != null) {
+                add(TvPanelItem("summary", "Short summary", icon = Icons.Default.AutoAwesome, onClick = onSummarize))
             }
         },
         onDismiss = onDismiss,

@@ -34,11 +34,14 @@ private val PACKAGE_FLAGS = PackageManager.GET_CONFIGURATIONS or PackageManager.
  * ```
  * This should match the class name of what you want to access and load.
  * If you want to include other metadata types, add more metadata attributes!
+ *
+ * @param instead what stands for a package whose code must not run. Null for all others.
  */
 class ExtensionLoader<T, R>(
     private val context: Context,
     private val extensionFeature: String,
     private val metadataClass: String,
+    private val instead: (ApplicationInfo, PackageInfo) -> R? = { _, _ -> null },
     private val mapping: (T, ApplicationInfo, PackageInfo) -> R,
 ) {
     private val limitedDispatcher = Dispatchers.Default.limitedParallelism(4)
@@ -118,6 +121,8 @@ class ExtensionLoader<T, R>(
                 PackageManager.GET_META_DATA
             )
         }
+
+        instead(appInfo, packageInfo)?.let { return listOf(it) }
 
         return instances
             .getOrPut(packageInfo.instanceKey()) { createInstances(packageInfo, appInfo) }

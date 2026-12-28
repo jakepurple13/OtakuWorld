@@ -107,13 +107,13 @@ private data class SavedId(val file: File, val savedAt: Long)
 private val SavedDownload.id get() = SavedId(episode.file, episode.savedAt)
 
 /** Without the tenths of a whole number, such as "8 GB". */
-private fun size(bytes: Long) = formatBytes(bytes).replace(".0 ", " ")
+internal fun sizeText(bytes: Long) = formatBytes(bytes).replace(".0 ", " ")
 
-private val DownloadDrive.space get() = "${size(freeBytes)} free of ${size(totalBytes)}"
+private val DownloadDrive.space get() = "${sizeText(freeBytes)} free of ${sizeText(totalBytes)}"
 
 /** The name comes last, because a long one is cut off. */
 private val SavedDownload.detail: String
-    get() = listOfNotNull(size(episode.sizeBytes), "Watched".takeIf { watched }, episode.sidecar?.chapterName).joinToString()
+    get() = listOfNotNull(sizeText(episode.sizeBytes), "Watched".takeIf { watched }, episode.sidecar?.chapterName).joinToString()
 
 /** The downloads that run beside the episodes that are saved. */
 @Composable
@@ -461,8 +461,8 @@ private fun FreeUpPanel(
                 key = "delete",
                 title = when (chosen.size) {
                     0 -> "Choose what to delete"
-                    1 -> "Delete 1 episode, ${size(chosen.single().sizeBytes)}"
-                    else -> "Delete ${chosen.size} episodes, ${size(chosen.sumOf { it.sizeBytes })}"
+                    1 -> "Delete 1 episode, ${sizeText(chosen.single().sizeBytes)}"
+                    else -> "Delete ${chosen.size} episodes, ${sizeText(chosen.sumOf { it.sizeBytes })}"
                 },
                 icon = Icons.Default.Delete,
                 closes = chosen.isNotEmpty(),

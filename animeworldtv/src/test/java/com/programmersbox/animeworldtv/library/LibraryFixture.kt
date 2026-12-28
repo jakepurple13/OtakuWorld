@@ -5,8 +5,10 @@ import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
@@ -23,6 +25,9 @@ import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.data.BackupPlace
+import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
@@ -42,8 +47,12 @@ import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.tvPromptsModule
 import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
+import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
 import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
@@ -75,9 +84,13 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
+import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
@@ -86,16 +99,17 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.domain.moodtags.ListSuggester
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
+import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
-import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
@@ -103,19 +117,19 @@ import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsV
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManager
-import java.lang.reflect.Proxy
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
@@ -129,15 +143,20 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toKotlinLocalDate
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.parameter.parametersOf
+import org.koin.dsl.bind
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Library in the real shell over databases in memory, with Details as the page a title opens. */
 class LibraryFixture(private val compose: AndroidComposeTestRule<*, out ComponentActivity>) {
@@ -187,6 +206,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 
     val updates = MutableStateFlow(emptyList<NotificationItem>())
 
+    var cardSize by mutableStateOf(TvCardSize.Normal)
+
     /** The pages don't hear about changes of [updates] while this is true. */
     @Volatile
     var updatesAreLate = false
@@ -203,6 +224,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     var startedYesterday = 0
     val episodesWatched = mutableListOf<ChapterWatched>()
 
+    /** Answers for everything but the day before. */
+    var aiText: AiText = NoAiText
+
     /** Writes the summary of the day before. Without one that is up to the template. */
     var summaryEngine: SummaryEngine? = null
 
@@ -216,6 +240,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     val downloads = MutableStateFlow(emptyList<QueuedDownload>())
     val notifier = DefaultInAppNotifier(MainScope())
     var downloadQueue: DownloadQueueSource? = null
+
+    /** The connected phones, and what they got. */
+    val phones = MutableStateFlow(emptyList<BackupPlace.Phone>())
+    val sent = CopyOnWriteArrayList<Pair<String, String>>()
     val chaptersWatched = MutableStateFlow(emptyList<ChapterWatched>())
 
     private val startEpisode = StartEpisode()
@@ -356,11 +384,12 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
     }
 
-    /** As the real index: every word has to begin a word of the title or of the description. */
+    /** As the real index: every word, or one with OR, has to begin a word of the title or of the description. */
     private fun DbModel.hit(match: String): FavoriteFtsHit? {
         val words = Regex("\"([^\"]*)\"").findAll(match).map { it.groupValues[1].lowercase() }.toList()
         fun String.has(word: String) = lowercase().split(" ").any { it.startsWith(word) }
-        if (!words.all { title.has(it) || description.has(it) }) return null
+        fun isIn(word: String) = title.has(word) || description.has(word)
+        if (if (" OR " in match) words.none(::isIn) else !words.all(::isIn)) return null
         val inTitle = words.any { title.has(it) }
         return FavoriteFtsHit(
             url = url,
@@ -388,6 +417,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         entry<VideoScreen>(metadata = FullScreenMetadata) { key -> TvButton("Player of ${key.showName}", onClick = {}) }
         entry<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
         entry<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
+        entry<OverviewOptionsKey> { OverviewOptionsPage() }
         entry<Screen.CustomListScreen.CustomListItem> { key -> ListScreen(key.uuid, koinViewModel { parametersOf(key) }) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) { key ->
             val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
@@ -400,24 +430,18 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
     }
 
-    private val noAi = proxy<AiText> { method, _ ->
-        when {
-            method.startsWith("availab") -> flowOf(null)
-            method.startsWith("automatic") -> flowOf(AutomaticAi.Off)
-            else -> error(method)
-        }
-    }
-    private val moodRepository = MoodRepository(itemDao, noAi)
-    val moodsOfLists by lazy { ListMoodRepository(itemDao, lists.dao, noAi, moodRepository) }
+    private val moodRepository by lazy { MoodRepository(itemDao, aiText) }
+    val moodsOfLists by lazy { ListMoodRepository(itemDao, lists.dao, aiText, moodRepository) }
 
     fun show(page: TvDestination = TvDestination.Library) {
         // A TV keeps the focused item further from the edge than other devices do
         shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         otakuDataStore = TestPreferences()
         val signedOut = proxy<AuthManager> { method, _ -> if (method == "isLoggedIn") false else error(method) }
+        val alerter = SystemAlerter(itemDao, compose.activity, "tv")
         val repository = FavoritesRepository(
             dao = itemDao,
-            systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
+            systemAlerter = alerter,
             authManager = signedOut,
             sourceRepository = sources,
         )
@@ -431,6 +455,21 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             single { EpisodeFiles(storage) { downloadQueue?.observe() ?: downloads } }
             single { downloadQueue ?: DownloadQueueSource(storage) }
             single {
+                val settingsMigration = DataStoreHandling().let {
+                    AiSettingsMigration(it, { error("no key store") }, DataStoreAiSettings(it), AiNotices(it))
+                }
+                val places = BackupPlaces(
+                    files = get(),
+                    backup = Backup(unused(), Zipper(compose.activity, emptyList(), unused()), settingsMigration, null),
+                    work = File(compose.activity.cacheDir, "places"),
+                    scope = MainScope(),
+                    rowsOnly = { _, _ -> error("unused") },
+                    phones = phones,
+                    sendToPhone = { file, name, _ -> sent += name to file.readText() },
+                )
+                ListFiles(places, lists.repository, notifier)
+            }
+            single {
                 GenericAnimeTv(
                     context = compose.activity,
                     storageHolder = StorageHolder(),
@@ -441,29 +480,29 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     notifier = get(),
                     appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
                 )
-            }
+            } bind KmpGenericInfo::class
             single { moodsOfLists }
+            // The definitions of the app
+            includes(tvPromptsModule())
+            single { aiText }
+            single { itemDao }
+            single { ListSuggester(moodRepository, moodsOfLists, aiText) }
+            single { NotificationRepository(compose.activity, itemDao) }
+            single<UpdateCheckReportStore> { reportStore }
+            single { UpdateSummaryCache() }
             single { startEpisode }
-            single { TitleEdits(bookmarkRepository, moodRepository, repository) }
+            single { DailyOverviewSettings(DataStoreHandling()) }
+            viewModel { DailyOverviewSettingsViewModel(get()) }
+            single { TitleEdits(bookmarkRepository, moodRepository, repository, IncognitoRepository(itemDao, alerter)) }
             viewModel { SavedViewModel(bookmarkRepository, notesDao, repository, historyDao, lists.repository) }
-            viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
+            viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, aiText, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
             viewModel { ContinuingViewModel(historyDao, repository) }
             viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources, get()) }
             viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
             viewModel {
-                NotificationScreenViewModel(
-                    db = itemDao,
-                    notificationRepository = NotificationRepository(compose.activity, itemDao),
-                    aiText = noAi,
-                    reportStore = reportStore,
-                    summaryCache = UpdateSummaryCache(),
-                    genericInfo = get<GenericAnimeTv>(),
-                )
-            }
-            viewModel {
                 val template = TemplateEngine()
-                val overviewSettings = DailyOverviewSettings(DataStoreHandling())
+                val overviewSettings = get<DailyOverviewSettings>()
                 savedSummary?.let {
                     val yesterday = java.time.LocalDate.now().minusDays(1).toKotlinLocalDate()
                     runBlocking { overviewSettings.cache(DailySummary(yesterday, SummaryEngineId.Local, it)) }
@@ -478,16 +517,16 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     template = template,
                 )
             }
-            viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, noAi) }
+            viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, aiText) }
             viewModel { HistoryViewModel(ShownHistory(historyDao, repository)).apply { addCloseable { historyModelsCleared++ } } }
             viewModel { OtakuListViewModel(lists.dao, get()) }
-            viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, noAi, get(), moodRepository) }
+            viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, aiText, get(), moodRepository) }
             viewModel {
                 FavoriteViewModel(
                     sourceRepository = sources,
                     favoritesRepository = repository,
                     searchRepository = FavoritesSearchRepository(itemDao, notesDao),
-                    aiText = noAi,
+                    aiText = aiText,
                     moodRepository = moodRepository,
                 )
             }
@@ -496,12 +535,14 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         compose.setContent {
             KoinIsolatedContext(koin) {
                 CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
-                    TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
+                    TvTheme(cardSize = cardSize) { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
         }
         compose.waitForIdle()
     }
+
+    fun moodsOf(uuid: String): List<String> = runBlocking { moodsOfLists.moods(uuid).first()!!.pinned }
 
     /** Opens the Lists tab, right after [show]. */
     fun openLists() = openTab(1)
@@ -546,7 +587,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 }
 
 /** Checks that run only when a test says so. */
-class TestWork : WorkRepository {
+open class TestWork : WorkRepository {
     override val manualCheck = MutableStateFlow(emptyList<WorkInfoKmp>())
     override val allWorkCheck = MutableStateFlow(emptyList<WorkInfoKmp>())
 
@@ -554,7 +595,7 @@ class TestWork : WorkRepository {
     val checks = CopyOnWriteArrayList<Thread>()
     val retries = AtomicInteger()
 
-    override fun pruneWork() = error("unused")
+    override fun pruneWork(): Unit = error("unused")
 
     override fun checkManually() {
         checks += Thread.currentThread()

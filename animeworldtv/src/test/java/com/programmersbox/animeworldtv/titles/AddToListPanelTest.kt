@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -20,10 +21,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.kmpuiviews.domain.moodtags.ListSuggestion
+import com.programmersbox.kmpuiviews.domain.moodtags.ListSuggestions
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -47,10 +53,11 @@ class AddToListPanelTest {
 
     private val lists by lazy { TestLists(compose.activity) }
     private val card = TitleCard("key", "Ember", "About Ember", "ember", "ember.jpg", "hoshi", source = null)
+    private var fit = noListFit()
     private var held by mutableStateOf<TitleCard?>(null)
 
     private fun open() {
-        val koin = koinApplication { modules(module { single { lists.repository } }) }
+        val koin = koinApplication { modules(module { single { lists.repository }; single { fit } }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
                 TvTheme {
@@ -102,6 +109,40 @@ class AddToListPanelTest {
         compose.pressBack()
         control("Short ones").assertDoesNotExist()
         assertFocused("Cover")
+    }
+
+    @Test
+    fun lists_that_fit_are_marked() {
+        lists.put("Rainy days", "harbor", "lantern")
+        lists.put("Short ones", "ember")
+        lists.put("Zebra")
+        val prompts = mutableListOf<String>()
+        val answers = MutableStateFlow<ListSuggestions>(ListSuggestions.Loading)
+        fit = ListFit(TestAi(), isIncognito = { false }, suggest = { prompts += it.title; answers })
+        open()
+        assertFocused("Rainy days")
+        down()
+        assertFocused("Short ones")
+        assertEquals(listOf("Ember"), prompts)
+        answers.value = ListSuggestions.Ready(listOf("Short ones", "Rainy days").map { ListSuggestion(it, listOf("cozy")) }, listOf("cozy"))
+        compose.waitForIdle()
+        // Nothing moves
+        assertFocused("Short ones")
+        control("Rainy days").assert(hasText("✦ Fits this title, 2 titles"))
+        // It is on that one already
+        control("Short ones").assert(hasText("1 title"))
+        control("Zebra").assert(hasText("0 titles"))
+        compose.pressBack()
+        compose.runUntil { answers.subscriptionCount.value == 0 }
+    }
+
+    @Test
+    fun an_incognito_title_is_not_sent_to_a_model() {
+        lists.put("Rainy days")
+        fit = ListFit(TestAi(), isIncognito = { it.url == "ember" }, suggest = { error("asked about ${it.title}") })
+        open()
+        assertFocused("Rainy days")
+        control("Rainy days").assert(hasText("0 titles"))
     }
 
     // The database puts the list that changed last first

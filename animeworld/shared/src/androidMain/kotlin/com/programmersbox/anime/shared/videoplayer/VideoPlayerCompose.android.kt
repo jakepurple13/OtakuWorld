@@ -912,7 +912,7 @@ private fun buildExoPlayer(
  * works in 8-bit RGBA and would clip it.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private class UpscalingApplier {
+class UpscalingApplier {
     private val mode = UpscalingModeHolder(Upscaling.Off)
     private var installed: Triple<ExoPlayer, IntSize, Boolean>? = null
 
@@ -984,7 +984,7 @@ private class UpscalingOverlay {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun Tracks.hasHdrVideo(): Boolean = groups.any { group ->
+fun Tracks.hasHdrVideo(): Boolean = groups.any { group ->
     group.type == C.TRACK_TYPE_VIDEO &&
         (0 until group.length).any { group.isTrackSelected(it) && ColorInfo.isTransferHdr(group.getTrackFormat(it).colorInfo) }
 }

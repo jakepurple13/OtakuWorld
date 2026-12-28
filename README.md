@@ -36,6 +36,7 @@ English | [中文](README-zh.md)
 |---|---|---|---|
 | <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld** | Read manga with a list or page-by-page reader. Download chapters to read offline. Uses [Mihon](https://mihon.app/)/Tachiyomi extensions. | Android, Windows, macOS, Linux |
 | <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld** | Stream and download anime with a built-in player, subtitles, and Chromecast. Uses [Aniyomi](https://aniyomi.org/) extensions and [CloudStream](https://github.com/recloudstream/cloudstream) plugins. | Android, Windows, macOS, Linux |
+| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld TV** | AnimeWorld for your TV, made for the remote. Link your phone to set it up, play on it, and type. | Android TV, Google TV |
 | <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. | Android, Windows, macOS, Linux |
 
 The apps don't include any sources. You add sources as extensions from the in-app **Extensions**
@@ -185,6 +186,15 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 - Desktop: libVLC player bundled in the app, progressive/HLS/DASH downloads, local video library
   folders, and subtitle generation with whisper.cpp
 
+### AnimeWorld TV
+- Stream and download anime on Android TV and Google TV, using only the remote
+- Home with Continue watching and new episodes, search across every source, favorites, lists,
+  history, and notes
+- Built-in player with the same three styles, subtitles, upscaling, and autoplay of the next episode
+- Link a phone with a QR code to set up the TV, play episodes on it, and type for it
+- Downloads and backups on the TV or a USB drive, sync, in-app updates, and a screensaver
+- [How to install and use it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
+
 ### NovelWorld
 - Read novels from installed extensions in the built-in reader, on Android and Desktop
 
@@ -212,6 +222,7 @@ nothing needs to change to run/build locally!
 ./gradlew :mangaworld:assembleNoFirebaseDebug
 ./gradlew :animeworld:assembleNoFirebaseDebug
 ./gradlew :novelworld:assembleNoFirebaseDebug
+./gradlew :animeworldtv:assembleNoFirebaseDebug
 ./gradlew test
 ```
 
@@ -233,6 +244,7 @@ The build uses Kotlin 2.4.20, Gradle 9.7.1, and Java 21.
 | `kmpuiviews` | Shared Compose Multiplatform UI, ViewModels, and navigation |
 | `mihonsupport` | Mihon extension runtime and loader |
 | `mangaworld`, `animeworld`, `novelworld` | Each app, with `:shared` and `:desktop` submodules |
+| `animeworldtv` | AnimeWorld for Android TV |
 
 More detail: [Multiplatform Roadmap](Multiplatform%20Roadmap.md) ·
 [Writing a JS/TS extension](docs/js_ts_extension.md) ·
@@ -299,39 +311,15 @@ If you want to add a new source or have a change that might make the app better
 - Add me (@jakepurple13) as a reviewer
 
 <details>
-<summary><b>AnimeWorldTV and Otaku Manager (not currently built)</b></summary>
+<summary><b>Otaku Manager (not currently built)</b></summary>
 
-AnimeWorldTV, Otaku Manager, and the `app` sync manager are commented out of `settings.gradle.kts`
-and are not currently built. The instructions below are kept for reference.
-
-AnimeWorldTV:
-- Stream Anime/TV/Movies from various different video sites
-- Watch in a built-in video player
-- Sync favorites with AnimeWorld
-- Includes an opening skipper (just skips ahead 90 seconds)
-- Available only on Android TV devices
+Otaku Manager and the `app` sync manager are commented out of `settings.gradle.kts` and are not
+currently built. The description below is kept for reference.
 
 Otaku Manager:
 - View all favorites across all OtakuWorld applications. Requires you to login.
 - Made using pure Jetpack Compose. No Xml for any views.
 
-#### Instructions to Install/Update AnimeWorldTV
-1. Download animeworldtv-release.apk
-
-If using `adb`:
-
-2.
-```sh
-adb install animeworldtv-release.apk
-```
-
-If not using `adb`:
-
-2. Follow [Android Authority][aa]'s steps
-
 </details>
 
 Disclaimer: I am not affiliated with Tachiyomi app or any fork hosted on GitHub.
-
-[//]: # (Reference Links)
-  [aa]: <https://www.androidauthority.com/sideloading-apps-on-android-tv-1189896/>

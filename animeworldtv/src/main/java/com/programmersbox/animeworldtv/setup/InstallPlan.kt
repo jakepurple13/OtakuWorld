@@ -21,6 +21,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -158,12 +159,14 @@ class ExtensionSetup(
 
     private suspend fun installAll(beforePrompts: suspend () -> Unit) {
         val plan = asking.withLock { plan() }
+        // Now, because one that somebody else installs before its turn is left out
+        val confirm = plan.confirm.map { it to installer.install(it) }
         // If one hangs, so will the next
         for (remote in plan.automatic) if (!install(remote)) break
         beforePrompts()
-        _asks.value = plan.confirm.isNotEmpty()
+        _asks.value = confirm.isNotEmpty()
         // If nobody has answered one, nobody will answer the next
-        for (remote in plan.confirm) if (!confirm(remote)) break
+        for ((remote, install) in confirm) if (!confirm(remote, install)) break
     }
 
     /** Asks the repos, and shows what there is nothing to do for. */
@@ -227,9 +230,12 @@ class ExtensionSetup(
     }
 
     /** False if nobody has answered. */
-    private suspend fun confirm(remote: KmpRemoteSources): Boolean = oneAtATime.withLock {
+    private suspend fun confirm(
+        remote: KmpRemoteSources,
+        install: Flow<DownloadAndInstallStatus> = installer.install(remote),
+    ): Boolean = oneAtATime.withLock {
         // Not part of the time to answer, because a video can take longer
-        installer.awaitFront() && awaitPermission(remote) && install(remote)
+        installer.awaitFront() && awaitPermission(remote) && install(remote, install)
     }
 
     /** False if the user hasn't allowed it. */
@@ -248,11 +254,14 @@ class ExtensionSetup(
 
     /** False if nothing happened for too long. */
     @OptIn(FlowPreview::class)
-    private suspend fun install(remote: KmpRemoteSources): Boolean {
+    private suspend fun install(
+        remote: KmpRemoteSources,
+        install: Flow<DownloadAndInstallStatus> = installer.install(remote),
+    ): Boolean {
         val id = remote.packageName
         show(id, InstallStatus.Installing)
         try {
-            installer.install(remote).timeout(waiting).collect {
+            install.timeout(waiting).collect {
                 when (it) {
                     DownloadAndInstallStatus.Installed -> show(id, InstallStatus.Installed)
                     DownloadAndInstallStatus.Cancelled, DownloadAndInstallStatus.PermissionRequired -> show(id, InstallStatus.Skipped, SKIPPED)
@@ -268,7 +277,7 @@ class ExtensionSetup(
             return false
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) { // Errors too: a catalog can be made for another version of this app
             Log.w(TAG, "An install failed: ${e::class.simpleName}")
             show(id, InstallStatus.Failed, "Couldn't be installed")
         }

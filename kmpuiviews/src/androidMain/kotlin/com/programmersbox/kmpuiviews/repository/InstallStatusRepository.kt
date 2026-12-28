@@ -25,6 +25,9 @@ class InstallStatusRepository {
     }
 
     @Synchronized
+    fun tempFile(sessionId: Int): File? = tempFiles[sessionId]
+
+    @Synchronized
     fun consumeTempFile(sessionId: Int): File? = tempFiles.remove(sessionId)
 
     fun clear(sessionId: Int) {

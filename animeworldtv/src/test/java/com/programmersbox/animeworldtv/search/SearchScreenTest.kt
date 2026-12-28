@@ -13,8 +13,13 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -25,6 +30,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -38,6 +44,7 @@ import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.extensions.UntrustedSource
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.LinkServer
@@ -51,6 +58,8 @@ import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.NewSettingsHandling
@@ -62,6 +71,7 @@ import com.programmersbox.favoritesdatabase.ExceptionDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.HistoryItem
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
@@ -119,11 +129,23 @@ class SearchScreenTest {
         @Volatile
         var titles: List<String>? = emptyList()
 
+        /** What the pages after the first have. Null fails, and one that isn't here has nothing. */
+        val pages = ConcurrentHashMap<Int, () -> List<String>>()
+
+        /** The pages after the first that were asked for. */
+        val asked = CopyOnWriteArrayList<Int>()
+
         /** Searches for a text that is in here wait until it completes. */
         val gates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
 
         override suspend fun search(searchText: CharSequence, page: Int, list: List<KmpItemModel>): List<KmpItemModel> {
-            gates[searchText.toString()]?.await()
+            if (page > 1) {
+                asked += page
+                gates["$searchText $page"]?.await()
+            } else {
+                gates[searchText.toString()]?.await()
+            }
+            val titles = if (page > 1) pages[page]?.invoke().orEmpty() else titles
             return titles?.map { KmpItemModel(it, "", "$baseUrl/$it", "", this) } ?: error("down")
         }
     }
@@ -136,6 +158,7 @@ class SearchScreenTest {
     private val favorites = MutableStateFlow(emptyList<DbModel>())
     private val connected = MutableStateFlow(true)
     private var incognito = emptySet<String>()
+    private val order = MutableStateFlow(emptyList<SourceOrder>())
 
     /** What was asked of the databases, in order. */
     private val daoCalls = CopyOnWriteArrayList<String>()
@@ -147,6 +170,7 @@ class SearchScreenTest {
             "doesIncognitoSourceExistSync" -> args[0] in incognito
             "getIncognitoSourceSync" -> null
             "insertFavorite" -> favorites.update { it + args[0] as DbModel }
+            "getSourceOrder" -> order
             else -> error(name)
         }
     }
@@ -204,6 +228,8 @@ class SearchScreenTest {
     @After
     fun tearDown() = viewModelStore.clear()
 
+    private var cardSize by mutableStateOf(TvCardSize.Normal)
+
     private fun install(vararg installed: Source) =
         sources.setSources(installed.map { KmpSourceInformation(it, it.serviceName, null, it.serviceName) })
 
@@ -236,12 +262,15 @@ class SearchScreenTest {
             single { StartEpisode() }
             single { PlatformDataStoreHandling() }
             single { favoritesRepository }
+            single { itemDao }
+            single { sources }
             single { lists.repository }
+            single { noListFit() }
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
                 CompositionLocalProvider(LocalNav3Actions provides navigation, LocalLinkTyping provides typing) {
-                    TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
+                    TvTheme(cardSize = cardSize) { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
         }
@@ -261,7 +290,7 @@ class SearchScreenTest {
 
     private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())
     private fun icon(description: String) = compose.onNode(hasContentDescription(description) and hasClickAction())
-    private fun assertFocused(text: String) = control(text).assertIsFocused()
+    private fun assertFocused(text: String) = compose.onNode(hasText(text) and hasClickAction() and isFocused()).assertExists()
 
     /** Sources answer on other threads. */
     private fun waitForText(text: String) = compose.waitUntil(5_000) {
@@ -903,6 +932,58 @@ class SearchScreenTest {
     }
 
     @Test
+    fun another_size_of_cards_keeps_the_title() {
+        hoshi.titles = List(40) { "Show $it" }
+        kitsune.titles = List(40) { "Film $it" }
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 26)
+        val title = compose.onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertTrue(title, "26" in title)
+        fun check() {
+            val card = compose.onNode(isFocused() and hasText(title)).getBoundsInRoot()
+            assertEquals(cardSize.cover.width, card.width)
+            assertTrue("$cardSize: $card", card.left >= 390.dp && card.right <= 960.dp - TvSizes.SafeX)
+            assertTrue("$cardSize: $card", card.top >= 0.dp && card.bottom <= 540.dp)
+        }
+        listOf(TvCardSize.Large, TvCardSize.Small, TvCardSize.Normal, TvCardSize.Small).forEach {
+            cardSize = it
+            compose.waitForIdle()
+            check()
+        }
+        // As in the app, where the size changes on another page
+        listOf(TvCardSize.Large, TvCardSize.Small, TvCardSize.Large).forEach {
+            compose.press(Key.DirectionCenter)
+            cardSize = it
+            compose.waitForIdle()
+            compose.pressBack()
+            check()
+        }
+    }
+
+    @Test
+    fun larger_cards_keep_the_last_title_of_a_row() {
+        cardSize = TvCardSize.Small
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 11)
+        val title = compose.onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertTrue(title, "11" in title)
+        compose.press(Key.DirectionCenter)
+        cardSize = TvCardSize.Large
+        compose.waitForIdle()
+        compose.pressBack()
+        val card = compose.onNode(isFocused() and hasText(title)).getBoundsInRoot()
+        assertTrue("$card", card.left >= 390.dp && card.right <= 960.dp - TvSizes.SafeX)
+    }
+
+    @Test
     fun right_and_left() {
         show()
         search("na", shows = "Show 0")
@@ -913,7 +994,7 @@ class SearchScreenTest {
 
         compose.press(Key.DirectionRight)
         val first = compose.onNode(isFocused()).getBoundsInRoot()
-        assertEquals(TvSizes.CoverWidth, first.width)
+        assertEquals(TvCardSize.Normal.cover.width, first.width)
         compose.press(Key.DirectionRight, times = 2)
         // The rows are in the order in which their sources answered
         compose.press(Key.DirectionDown)
@@ -1051,6 +1132,121 @@ class SearchScreenTest {
         assertFocused("Show 0")
     }
 
+    /** The titles of the covers of one row that are composed, from left to right. */
+    private fun covers(prefix: String) = compose.onAllNodes(hasText(prefix, substring = true) and hasClickAction()).fetchSemanticsNodes()
+        .map { it.config[SemanticsProperties.Text].first().text }
+
+    @Test
+    fun more_results() {
+        hoshi.titles = List(3) { "Show $it" }
+        kitsune.titles = listOf("Film 0")
+        // A page can repeat titles of the ones before it
+        hoshi.pages[2] = { listOf("Show 2", "Show 3", "Show 4") }
+        val gate = CompletableDeferred<Unit>()
+        hoshi.gates["na 2"] = gate
+        order.value = listOf(SourceOrder("hoshi", "hoshi", 0), SourceOrder("kitsune", "kitsune", 1))
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionRight, times = 3)
+        assertFocused("More")
+
+        // Two quick presses load one page
+        compose.press(Key.DirectionCenter, times = 2)
+        assertFocused("Loading")
+        gate.complete(Unit)
+        waitForText("Show 3")
+        compose.waitForIdle()
+        assertFocused("Show 3")
+        assertEquals(listOf(2), hoshi.asked.toList())
+        // The row has scrolled
+        assertEquals(listOf("Show 1", "Show 2", "Show 3", "Show 4"), covers("Show") - "Show 0")
+
+        // Nothing more is there, which only the next page tells
+        compose.press(Key.DirectionRight, times = 2)
+        assertFocused("More")
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { compose.onAllNodes(isFocused() and hasText("Show 4")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf(2, 3), hoshi.asked.toList())
+        // The one that is left is of the other row
+        compose.onAllNodes(hasText("More") and hasClickAction()).assertCountEquals(1)
+
+        // They are still there after a visit to a title
+        compose.press(Key.DirectionCenter)
+        compose.pressBack()
+        assertFocused("Show 4")
+    }
+
+    @Test
+    fun a_page_that_fails_can_be_tried_again() {
+        hoshi.titles = listOf("Show 0")
+        kitsune.titles = emptyList()
+        hoshi.pages[2] = { error("down") }
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        waitForText("Try again")
+        compose.waitForIdle()
+        assertFocused("Try again")
+        control("Show 0").assertExists()
+
+        hoshi.pages[2] = { listOf("Show 1") }
+        compose.press(Key.DirectionCenter)
+        waitForText("Show 1")
+        compose.waitForIdle()
+        assertFocused("Show 1")
+        assertEquals(listOf(2, 2), hoshi.asked.toList())
+    }
+
+    @Test
+    fun a_new_search_ends_the_loading_of_more() {
+        hoshi.titles = listOf("Show 0")
+        kitsune.titles = emptyList()
+        hoshi.pages[2] = { listOf("Late") }
+        val gate = CompletableDeferred<Unit>()
+        hoshi.gates["na 2"] = gate
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        assertFocused("Loading")
+        compose.runUntil { hoshi.asked.size == 1 }
+
+        hoshi.titles = listOf("New")
+        search("r", shows = "New")
+        awaitAnswers()
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertFocused("New")
+        control("More").assertExists()
+        control("Late").assertDoesNotExist()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        waitForText("Late")
+    }
+
+    @Test
+    fun the_rows_follow_the_order_of_the_sources() {
+        order.value = listOf(SourceOrder("kitsune", "kitsune", 0), SourceOrder("hoshi", "hoshi", 1))
+        val gate = CompletableDeferred<Unit>()
+        kitsune.gates["na"] = gate
+        show()
+        search("na", shows = "Show 0")
+        gate.complete(Unit)
+        waitForText("Film 0")
+        compose.waitForIdle()
+        assertTrue(control("Film 0").getBoundsInRoot().top < control("Show 0").getBoundsInRoot().top)
+
+        order.value = listOf(SourceOrder("hoshi", "hoshi", 0), SourceOrder("kitsune", "kitsune", 1))
+        compose.runUntil { control("Film 0").getBoundsInRoot().top > control("Show 0").getBoundsInRoot().top }
+    }
+
     // A TV has nothing to unlock with
     @Test
     fun an_incognito_title_opens_like_any_other() {
@@ -1146,5 +1342,15 @@ class SearchScreenTest {
         } finally {
             Composer.setTracer(null)
         }
+    }
+
+    @Test
+    fun extensions_that_wait_for_the_user_are_not_called_missing() {
+        install()
+        sources.setSources(listOf(KmpSourceInformation(UntrustedSource("A", "Untrusted", canTrust = true), "A", null, "package.A")))
+        show()
+        waitForText("Trust extensions")
+        compose.waitForIdle()
+        assertFocused("Trust extensions")
     }
 }

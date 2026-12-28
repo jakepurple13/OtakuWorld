@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -47,12 +49,15 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.ui.CoverShape
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.NoCover
+import com.programmersbox.animeworldtv.ui.OnCardSizeChange
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvMoreCard
 import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
@@ -77,6 +82,7 @@ private const val RETRY = "retry"
 private const val SEARCH_ANYWAY = "searchAnyway"
 
 private const val RECENT_PREFIX = "recent:"
+private const val MORE_PREFIX = "more:"
 
 /** One line of the results. [focusKeys] are what can have focus in it, from left to right. */
 internal sealed interface SearchLine {
@@ -99,8 +105,9 @@ internal sealed interface SearchLine {
         override val focusKeys = copies.map { it.key }
     }
 
-    data class Covers(override val key: String, val source: String, val covers: List<Result>) : SearchLine {
-        override val focusKeys = covers.map { it.key }
+    /** @param more null when the source has no more */
+    data class Covers(override val key: String, val source: String, val covers: List<Result>, val more: MoreCard?) : SearchLine {
+        override val focusKeys = covers.map { it.key } + listOfNotNull(more?.key)
     }
 
     data class Failed(override val key: String, val source: SourceSearch) : SearchLine {
@@ -110,14 +117,22 @@ internal sealed interface SearchLine {
 
 internal data class Result(val key: String, val item: KmpItemModel, val source: String)
 
+/** The last card of a row, which loads the next page. */
+internal data class MoreCard(val key: String, val status: More.Status, val source: SourceSearch)
+
 private val SourceSearch.name get() = source.apiService.displayName
 
 internal fun recentLines(recent: List<HistoryItem>): List<SearchLine> =
     listOf(SearchLine.Heading(if (recent.isEmpty()) "Search every source at once" else "Recent searches")) +
         recent.map(SearchLine::Recent)
 
-/** Every focus key has the number of the search in it, so new results never look like the old ones. */
-internal fun GlobalSearchUiState.Results.lines(): List<SearchLine> = buildList {
+/**
+ * Every focus key has the number of the search in it, so new results never look like the old ones.
+ *
+ * @param more by [rowKey]
+ * @param order the place of each package. Those with the same are in the order in which they answered.
+ */
+internal fun GlobalSearchUiState.Results.lines(more: Map<String, More>, order: Map<String, Int>): List<SearchLine> = buildList {
     card?.let { card ->
         val copies = card.copies.mapNotNull { copy ->
             sources
@@ -126,9 +141,17 @@ internal fun GlobalSearchUiState.Results.lines(): List<SearchLine> = buildList {
         }
         add(SearchLine.Best(card.title, copies))
     }
-    rows.mapTo(this) { row ->
-        val key = "$generation:${row.source.key}"
-        SearchLine.Covers("row:$key", row.source.name, row.covers.map { Result("cover:$key:${it.url}", it, row.source.name) })
+    // As Browse sorts them
+    rows.sortedBy { order[it.source.source.packageName] ?: 0 }.mapTo(this) { row ->
+        val key = rowKey(row.source)
+        val next = more[key] ?: More()
+        SearchLine.Covers(
+            key = "row:$key",
+            source = row.source.name,
+            covers = (row.covers + next.items).map { Result("cover:$key:${it.url}", it, row.source.name) },
+            // Another one for every page, so that focus goes on to what it brought
+            more = MoreCard("$MORE_PREFIX${next.page}:$key", next.status, row.source).takeIf { next.status != More.Status.End },
+        )
     }
     sources.filter { it.outcome == SourceOutcome.Failed }.mapTo(this) { SearchLine.Failed("failed:$generation:${it.key}", it) }
 }
@@ -358,9 +381,15 @@ private fun CoverRow(
     onHold: (HeldCover) -> Unit,
     modifier: Modifier,
 ) {
+    val listState = rememberLazyListState()
+    OnCardSizeChange {
+        val index = row.focusKeys.indexOf(memory.lastKey)
+        if (index >= 0) listState.requestScrollToItem(index)
+    }
     Column(modifier) {
         Heading(row.source, Modifier.padding(start = CardGrowth))
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(start = CardGrowth, end = TvSizes.SafeX),
             horizontalArrangement = Arrangement.spacedBy(CardGap),
         ) {
@@ -373,6 +402,21 @@ private fun CoverRow(
                     onHold = onHold,
                     modifier = Modifier.animateItem().focusMemory(memory, cover.key),
                 )
+            }
+            row.more?.let { more ->
+                item(key = more.key) {
+                    val (text, icon) = when (more.status) {
+                        More.Status.Loading -> "Loading" to Icons.Default.HourglassEmpty
+                        More.Status.Failed -> "Try again" to Icons.Default.Refresh
+                        else -> "More" to Icons.AutoMirrored.Filled.ArrowForward
+                    }
+                    TvMoreCard(
+                        text = text,
+                        icon = icon,
+                        onClick = { actions.loadMore(more.source) },
+                        modifier = Modifier.animateItem().focusMemory(memory, more.key),
+                    )
+                }
             }
         }
     }
@@ -412,6 +456,7 @@ internal class HeldCover(val result: Result, val handoff: CoverHandoff)
 /** Where the first covers will be. It stands still, because a slow TV is busy loading. */
 @Composable
 private fun LoadingRow() {
+    val size = LocalCardSize.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(CardGap),
         modifier = Modifier
@@ -420,7 +465,8 @@ private fun LoadingRow() {
             .padding(start = CardGrowth, top = TvSizes.SafeY + 34.dp)
             .semantics { contentDescription = "Loading" },
     ) {
-        repeat(5) { Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape)) }
+        // The keyboard takes the place of two
+        repeat(size.columns - 2) { Box(Modifier.size(size.cover).background(NoCover, CoverShape)) }
     }
 }
 
@@ -464,6 +510,12 @@ internal class SearchFocus(val memory: TvFocusMemory, private val places: Mutabl
         fun nearest(rows: List<List<String>>) =
             rows.firstNotNullOfOrNull { other -> (listOfNotNull(rowPlaces[other.first()]) + other).firstOrNull { it in left } }
         if (row.first().startsWith(RECENT_PREFIX)) return nearest(below)
+        if (row[index].startsWith(MORE_PREFIX)) {
+            // The first of the new covers, or the last one if there are none
+            val before = row.getOrNull(index - 1)
+            val now = newRows.find { before in it }.orEmpty()
+            now.getOrNull(now.indexOf(before) + 1)?.takeIf { before != null && !it.startsWith(MORE_PREFIX) }?.let { return it }
+        }
         return (row.drop(index + 1) + row.take(index).reversed()).firstOrNull { it in left }
             ?: nearest(below + above)
             ?: newRows.firstOrNull()?.first()

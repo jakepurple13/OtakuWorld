@@ -48,7 +48,7 @@ internal suspend fun addRepoLink(
     link: String,
     saved: List<String>,
     catalogs: List<KmpExternalCustomApiServicesCatalog>,
-    add: (String) -> Unit,
+    add: suspend (String) -> Unit,
 ): String? {
     if (link.isBlank()) return "Type the link first."
     if (savedRepoMatching(link, saved) != null) return "You already added this repo."

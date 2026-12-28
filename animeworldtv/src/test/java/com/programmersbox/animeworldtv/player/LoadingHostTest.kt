@@ -788,9 +788,9 @@ class LoadingHostTest {
         compose.press(Key.DirectionCenter)
         assertTrue(loader.state?.step is EpisodeLoadStep.ChooseSource)
 
-        compose.mainClock.autoAdvance = true
+        // The clock stays stopped: closing the panel takes longer than the time that the next screen ignores OK
         pressOk()
-        waitForStep { it == EpisodeLoadStep.Resolving("1080p") }
+        waitForStepWithoutDrawing { it == EpisodeLoadStep.Resolving("1080p") }
 
         // Nor does the second press of that cancel what was chosen
         drawUntilFocused("Cancel")

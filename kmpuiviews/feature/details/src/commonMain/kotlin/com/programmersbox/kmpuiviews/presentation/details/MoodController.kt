@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.details
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,6 +41,7 @@ class MoodController(
     /** The row shows only for favorites. */
     val visible: StateFlow<Boolean> = isFavorite.stateIn(scope, SharingStarted.Eagerly, false)
 
+    private var suggestion: Job? = null
     private val _suggesting = MutableStateFlow(false)
     val suggesting: StateFlow<Boolean> = _suggesting.asStateFlow()
 
@@ -74,7 +76,7 @@ class MoodController(
         val url = url ?: return
         if (_suggesting.value) return
         _suggesting.value = true
-        scope.launch {
+        suggestion = scope.launch {
             try {
                 if (repository.suggest(url, title, description)) {
                     // Stay "suggesting" until the moods reach the row, so its placeholders resolve into them in place
@@ -86,6 +88,11 @@ class MoodController(
                 _suggesting.value = false
             }
         }
+    }
+
+    /** Moods that are there already stay. */
+    fun stopSuggesting() {
+        suggestion?.cancel()
     }
 
     fun toggle(mood: String) = edit { repository.toggle(it, mood) }

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Hd
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -40,18 +43,21 @@ import com.programmersbox.anime.shared.episodesOldestFirst
 import com.programmersbox.anime.shared.gridItemKeys
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.videoplayer.formatSpeed
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.allowedUpscaling
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.kmpmodels.KmpChapterModel
 import java.util.Locale
 
-/** The panels over the player. The last three open from [Picture], and go back to it. */
-enum class PlayerPanel { Episodes, Subtitles, Picture, Speed, PictureSize, Audio }
+/** The panels over the player. The last four open from [Picture], and go back to it. */
+enum class PlayerPanel { Episodes, Subtitles, Picture, Speed, PictureSize, Upscaling, Audio }
 
 /** The panel under this one. */
 private val PlayerPanel.parent: PlayerPanel?
     get() = when (this) {
-        PlayerPanel.Speed, PlayerPanel.PictureSize, PlayerPanel.Audio -> PlayerPanel.Picture
+        PlayerPanel.Speed, PlayerPanel.PictureSize, PlayerPanel.Upscaling, PlayerPanel.Audio -> PlayerPanel.Picture
         PlayerPanel.Episodes, PlayerPanel.Subtitles, PlayerPanel.Picture -> null
     }
 
@@ -108,6 +114,7 @@ private const val DIM = .2f
  * @param onOpen gets null to close all of them
  * @param autoplay whether the next episode plays by itself after this one
  * @param onSwitch stops the video and loads the episode, which may be the one that plays
+ * @param onOpenStyles opens the page with every option of the subtitles, over these panels
  */
 @Composable
 internal fun PlayerPanels(
@@ -117,17 +124,23 @@ internal fun PlayerPanels(
     autoplay: Boolean,
     onAutoplay: (Boolean) -> Unit,
     onSwitch: (KmpChapterModel) -> Unit,
+    onOpenStyles: () -> Unit,
 ) {
     val player: Player? = viewModel.session.player
     val playback = rememberPlayback(player)
     val nowPlaying = viewModel.nowPlaying
 
     EpisodesPanel(open == PlayerPanel.Episodes, viewModel, onSwitch, onDismiss = { onOpen(null) })
-    SubtitlesPanel(open == PlayerPanel.Subtitles, viewModel, playback, onDismiss = { onOpen(null) })
+    SubtitlesPanel(open == PlayerPanel.Subtitles, viewModel, playback, onOpenStyles, onDismiss = { onOpen(null) })
+    val pictureVisible = open == PlayerPanel.Picture || open?.parent == PlayerPanel.Picture
+    LaunchedEffect(pictureVisible) { if (pictureVisible) viewModel.findUpscalingSupport() }
+    val upscalingSupport = viewModel.upscalingSupport ?: UpscalingSupport.None
     PicturePanel(
-        visible = open == PlayerPanel.Picture || open?.parent == PlayerPanel.Picture,
+        visible = pictureVisible,
         playback = playback,
         pictureSize = viewModel.pictureSize,
+        upscaling = viewModel.upscaling.run { if (this != Upscaling.Off && viewModel.isHdr) "$label, but not for HDR videos" else label }
+            .takeIf { upscalingSupport != UpscalingSupport.None },
         nowPlaying = nowPlaying,
         server = viewModel.server,
         autoplay = autoplay,
@@ -156,6 +169,17 @@ internal fun PlayerPanels(
         label = ::formatSpeed,
         isSelected = { it == playback.speed },
         onChoose = { player?.setPlaybackSpeed(it) },
+        onDismiss = ::back,
+    )
+    ChoicePanel(
+        visible = open == PlayerPanel.Upscaling,
+        title = "Upscaling",
+        icon = Icons.Default.Hd,
+        choices = allowedUpscaling(upscalingSupport),
+        label = { it.label },
+        detail = { it.tvDetail },
+        isSelected = { it == viewModel.upscaling },
+        onChoose = viewModel::changeUpscaling,
         onDismiss = ::back,
     )
     ChoicePanel(
@@ -260,7 +284,13 @@ private fun episodeItems(
 }
 
 @Composable
-private fun SubtitlesPanel(visible: Boolean, viewModel: TvPlayerViewModel, playback: Playback, onDismiss: () -> Unit) {
+private fun SubtitlesPanel(
+    visible: Boolean,
+    viewModel: TvPlayerViewModel,
+    playback: Playback,
+    onOpenStyles: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val session = viewModel.session
     val style by session.subtitleSettings.style.collectAsState(SubtitleStyle())
     val tracks = session.textTracks.filter { it.group.isSupported }
@@ -292,6 +322,16 @@ private fun SubtitlesPanel(visible: Boolean, viewModel: TvPlayerViewModel, playb
                         viewModel.changeSubtitles { it.copy(raisePercent = it.raisePercent + direction) }
                     }
                 )
+                add(
+                    TvPanelItem(
+                        key = "styles",
+                        title = "Font, color and edge",
+                        icon = Icons.Default.Palette,
+                        trailing = Icons.Default.ChevronRight,
+                        closes = false,
+                        onClick = onOpenStyles,
+                    )
+                )
             }
         },
         onDismiss = onDismiss,
@@ -300,9 +340,17 @@ private fun SubtitlesPanel(visible: Boolean, viewModel: TvPlayerViewModel, playb
 }
 
 /** One of several, applied at once. The panel stays open, because the result shows on the video. */
-private fun choice(key: String, title: String, icon: ImageVector, selected: Boolean, onChoose: () -> Unit) = TvPanelItem(
+private fun choice(
+    key: String,
+    title: String,
+    icon: ImageVector,
+    selected: Boolean,
+    detail: String? = null,
+    onChoose: () -> Unit,
+) = TvPanelItem(
     key = key,
     title = title,
+    detail = detail,
     icon = icon,
     // Focus hides the color of the selected row
     trailing = Icons.Default.Check.takeIf { selected },
@@ -322,11 +370,13 @@ private fun level(key: String, title: String, percent: Int, icon: ImageVector, o
     onLeftRight = onChange,
 ) { onChange(1) }
 
+/** @param upscaling the mode. Null when this TV can't upscale, and until that is known. */
 @Composable
 private fun PicturePanel(
     visible: Boolean,
     playback: Playback,
     pictureSize: TvPictureSize,
+    upscaling: String?,
     nowPlaying: NowPlaying?,
     server: String?,
     autoplay: Boolean,
@@ -351,6 +401,7 @@ private fun PicturePanel(
         items = buildList {
             add(opens(PlayerPanel.PictureSize, "Picture size", pictureSize.name, Icons.Default.AspectRatio))
             add(opens(PlayerPanel.Speed, "Speed", formatSpeed(playback.speed), Icons.Default.Speed))
+            if (upscaling != null) add(opens(PlayerPanel.Upscaling, "Upscaling", upscaling, Icons.Default.Hd))
             if (audio.size > 1) {
                 add(opens(PlayerPanel.Audio, "Audio track", audio.find { it.selected }?.label, Icons.Default.Audiotrack))
             }
@@ -388,6 +439,7 @@ private fun <T> ChoicePanel(
     icon: ImageVector,
     choices: List<T>,
     label: (T) -> String,
+    detail: (T) -> String? = { null },
     isSelected: (T) -> Boolean,
     onChoose: (T) -> Unit,
     onDismiss: () -> Unit,
@@ -396,7 +448,7 @@ private fun <T> ChoicePanel(
     title = title,
     subtitle = "Changes show right away",
     items = choices.mapIndexed { index, choice ->
-        choice("$index", label(choice), icon, isSelected(choice)) { onChoose(choice) }
+        choice("$index", label(choice), icon, isSelected(choice), detail(choice)) { onChoose(choice) }
     },
     onDismiss = onDismiss,
     // The panel under it already does

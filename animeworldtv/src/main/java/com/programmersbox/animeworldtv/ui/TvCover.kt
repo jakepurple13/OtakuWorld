@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -88,7 +89,7 @@ fun TvCoverBackground(
             .drawBehind {
                 drawRect(plain)
                 drawRect(radial(wash.value, Offset(size.width * .55f, 0f), size.width * .6f))
-                drawRect(radial(glow.value.copy(alpha = .4f), Offset(size.width * .88f, size.height * .12f), size.width * .5f))
+                drawRect(radial(glow.value.copy(alpha = GLOW_ALPHA), Offset(size.width * .88f, size.height * .12f), size.width * .5f))
             }
     ) {
         if (image == null && !imageUrl.isNullOrBlank()) {
@@ -116,7 +117,7 @@ fun TvCoverBackground(
 private fun radial(color: Color, center: Offset, radius: Float) =
     Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center, radius)
 
-/** [wash] is dark enough for white text. [glow] is the brighter accent in the corner. */
+/** Text reads on [wash], also where [glow], the brighter accent in the corner, is over it. */
 internal data class CoverColors(val wash: Color, val glow: Color)
 
 /** Slow, so call it off the main thread. Null when the bitmap can't be read. */
@@ -129,7 +130,13 @@ internal suspend fun ImageBitmap.coverColors(): CoverColors? = try {
     }.generatePalette()
     val dark = palette.darkVibrantSwatch ?: palette.darkMutedSwatch ?: palette.dominantSwatch
     val bright = palette.vibrantSwatch ?: palette.lightVibrantSwatch ?: palette.mutedSwatch ?: dark
-    if (dark == null || bright == null) null else CoverColors(Color(dark.rgb).darkened(), Color(bright.rgb))
+    if (dark == null || bright == null) null else {
+        val wash = Color(dark.rgb).darkenedUntil { it.luminance() <= MAX_LUMINANCE }
+        CoverColors(
+            wash = wash,
+            glow = Color(bright.rgb).darkenedUntil { it.copy(alpha = GLOW_ALPHA).compositeOver(wash).luminance() <= MAX_LUMINANCE },
+        )
+    }
 } catch (e: CancellationException) {
     throw e
 } catch (_: Exception) {
@@ -137,10 +144,13 @@ internal suspend fun ImageBitmap.coverColors(): CoverColors? = try {
     null
 }
 
-private const val MAX_WASH_LUMINANCE = .1f
+internal const val GLOW_ALPHA = .4f
 
-private fun Color.darkened(): Color {
+/** The dimmed text in a row, which is a little lighter than the page, still has a contrast of 4.5 on this. */
+private const val MAX_LUMINANCE = .05f
+
+private inline fun Color.darkenedUntil(isDark: (Color) -> Boolean): Color {
     var color = this
-    while (color.luminance() > MAX_WASH_LUMINANCE) color = lerp(color, Color.Black, .2f)
+    while (!isDark(color)) color = lerp(color, Color.Black, .1f)
     return color
 }

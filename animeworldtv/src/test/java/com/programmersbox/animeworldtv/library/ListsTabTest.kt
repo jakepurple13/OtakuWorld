@@ -13,12 +13,19 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
+import com.programmersbox.animeworldtv.downloads.TestDrives
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.favoritesdatabase.CustomList
+import com.programmersbox.favoritesdatabase.CustomListInfo
+import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.kmpuiviews.presentation.Screen
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -89,6 +97,94 @@ class ListsTabTest {
         assertFocused("New list")
         compose.press(Key.DirectionUp, times = 2)
         assertFocused("Lists")
+    }
+
+    @Test
+    fun a_list_comes_from_a_file() {
+        val drives = TestDrives()
+        library.storage = drives.context
+        val folder = File(drives.usb, "Backups").apply { mkdirs() }
+        fun list(name: String, locked: Boolean = false) = CustomList(
+            CustomListItem("id-$name", name, useBiometric = locked, supabaseId = "row", isDirty = false),
+            listOf("Ember", "Harbor", "Ember").map {
+                CustomListInfo(uuid = "id-$name", title = it, description = "", url = it, imageUrl = "", source = "hoshi", supabaseId = "row", isDirty = false)
+            },
+        )
+        fun write(name: String, vararg lists: CustomList) = File(folder, name).writeText(Json.encodeToString(lists.toList()))
+        write("Rainy days.json", list("Rainy days"))
+        write("Private.json", list("Private", locked = true))
+        File(folder, "other.json").writeText("{}")
+        File(folder, "huge.json").writeText("[" + " ".repeat(5_000_000) + "]")
+        // The same list is here already
+        library.lists.all.value = listOf(list("Rainy days"))
+        show()
+
+        control("Import a list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        library.waitFor(hasText("Rainy days.json"))
+        control("Rainy days.json").assert(hasText("2 titles · SanDisk USB drive"))
+        control("Locked list").assertExists()
+        listOf("Private", "other", "huge").forEach { compose.onNode(hasText(it, substring = true)).assertDoesNotExist() }
+        control("Rainy days.json").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { library.notifier.banners.value.any { it.title == "The list was imported" } }
+        val (old, new) = library.lists.all.value.partition { it.item.uuid == "id-Rainy days" }
+        assertEquals(1, old.size)
+        new.single().run {
+            assertEquals("Rainy days", item.name)
+            assertEquals(listOf("Ember", "Harbor"), list.map { it.url })
+            assertTrue(list.all { it.uuid == item.uuid })
+            // New rows for the sync too
+            assertTrue(item.isDirty && item.supabaseId == null && list.all { it.isDirty && it.supabaseId == null })
+        }
+
+        control("Import a list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        library.waitFor(hasText("Locked list"))
+        control("Locked list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { library.notifier.banners.value.any { it.subtitle == "A locked list doesn't show on a TV" } }
+        assertTrue(library.lists.all.value.any { it.item.name == "Private" && it.item.useBiometric })
+        compose.onNode(hasText("Private", substring = true)).assertDoesNotExist()
+        drives.delete()
+    }
+
+    @Test
+    fun a_list_that_cannot_be_stored() {
+        val drives = TestDrives()
+        library.storage = drives.context
+        val list = CustomList(CustomListItem("id", "Rainy days"), emptyList())
+        File(drives.usb, "Backups").apply { mkdirs() }.let { File(it, "a.json").writeText(Json.encodeToString(listOf(list))) }
+        library.lists.isFull = true
+        show()
+        control("Import a list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        library.waitFor(hasText("a.json"))
+        control("a.json").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { library.notifier.banners.value.any { it.title == "Couldn't import the list" } }
+        drives.delete()
+    }
+
+    @Test
+    fun without_files_there_is_nothing_to_import() {
+        val drives = TestDrives()
+        library.storage = drives.context
+        show()
+        control("Import a list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        library.waitFor(hasText("No lists found"))
+        compose.pressBack()
+        assertFocused("Import a list")
+        drives.delete()
+    }
+
+    @Test
+    fun a_chosen_cover_is_the_only_one() {
+        library.lists.put("Rainy days", *titles(12))
+        library.lists.all.update { lists -> lists.map { it.copy(item = it.item.copy(coverImageUrl = "https://hoshi.example/a.jpg")) } }
+        show()
+        assertEquals(1, covers("Rainy days"))
     }
 
     @Test

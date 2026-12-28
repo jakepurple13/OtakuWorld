@@ -5,6 +5,9 @@ import com.programmersbox.anime.shared.link.ContinueRow
 import com.programmersbox.anime.shared.link.INCOGNITO_KEY
 import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.link.forBackup
+import com.programmersbox.animeworldtv.data.BackupParts
+import com.programmersbox.animeworldtv.data.TV_SETTINGS_KEY
+import com.programmersbox.animeworldtv.data.TvSettings
 import com.programmersbox.animeworldtv.extensions.addRepoLink
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.BookmarkDao
@@ -32,11 +35,14 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.savedRepoM
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.Backup
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.DecodeSequenceMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.decodeToSequence
 import java.io.File
 import java.io.IOException
@@ -49,10 +55,12 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "SetupRestore"
 
+private const val LISTS_KEY = "lists.json"
+
 /** The parts of a backup that a phone may restore here, with their names for the user. */
-private val PARTS = mapOf(
+internal val SetupParts = mapOf(
     "favorites.json" to "Favorites",
-    "lists.json" to "Lists",
+    LISTS_KEY to "Lists",
     "notes.json" to "Notes",
     "bookmarks.json" to "Bookmarks",
     "notifications.json" to "Saved notifications",
@@ -75,8 +83,16 @@ private const val MAX_REPOS = 50
 private val REPO_TIME = 20.seconds
 
 /**
- * Puts what a phone sent into this TV. It is checked first, for two reasons: the phone's backup is made for a device that
- * is empty, and nobody knows what is in the file.
+ * What a backup has for this TV.
+ *
+ * @param counts how many rows each of its [BackupParts] has. Null for one that can't be read.
+ * @param hasOthers whether there is more in it, which a TV doesn't restore
+ */
+data class BackupContents(val counts: Map<String, Int?>, val hasOthers: Boolean)
+
+/**
+ * Puts what a phone sent, or a backup, into this TV. It is checked first, for two reasons: the phone's backup is made for a
+ * device that is empty, and nobody knows what is in the file.
  */
 class SetupRestore(
     private val itemDao: ItemDao,
@@ -88,6 +104,7 @@ class SetupRestore(
     private val favorites: FavoritesRepository,
     private val backup: Backup,
     private val settings: NewSettingsHandling,
+    private val isSignedIn: () -> Boolean = { false },
     private val catalogs: () -> List<KmpExternalCustomApiServicesCatalog>,
 ) {
     // As lenient as the backup itself: the phone's app can be newer
@@ -98,40 +115,98 @@ class SetupRestore(
 
     // region Backup
 
-    /** Restores the parts of [file] with these [keys], and returns the names of those that it couldn't. */
-    suspend fun backup(file: File, keys: Set<String>): List<String> {
-        val allowed = keys intersect PARTS.keys
-        val checkedFile = File(file.parentFile, "checked.zip")
+    /**
+     * Restores the parts of [file] with these [keys], and returns the names of those that it couldn't.
+     *
+     * @param work the folder for what was checked
+     * @param onPurpose whether the user restores a backup of their own. Then what was deleted here since comes back. In a
+     * setup it stays deleted.
+     */
+    suspend fun backup(file: File, keys: Set<String>, work: File? = file.parentFile, onPurpose: Boolean = false): List<String> {
+        val parts = if (onPurpose) BackupParts else SetupParts
+        val allowed = keys intersect parts.keys
+        val checkedFile = File(work, "checked.zip")
         val checked = mutableSetOf<String>()
+        val revival = if (onPurpose) Revival(System.currentTimeMillis(), isSignedIn()) else null
         ZipOutputStream(checkedFile.outputStream().buffered()).use { out ->
-            // Two times, because the order in the file is up to the phone
-            for (part in listOf(allowed intersect setOf(INCOGNITO_KEY), allowed - INCOGNITO_KEY)) {
-                if (part.isNotEmpty()) check(file, part, out, checked)
+            // More than once, because the order in the file is up to the phone. The lists come first: what is incognito has
+            // the names of titles, and which of them may be shown depends on the locks. The lists themselves show the same
+            // titles with it as without. Everything else comes after it, so that nothing incognito gets into it.
+            for (part in listOf(setOf(LISTS_KEY), setOf(INCOGNITO_KEY), allowed - LISTS_KEY - INCOGNITO_KEY)) {
+                (part intersect allowed).let { if (it.isNotEmpty()) check(file, it, out, checked, revival) }
             }
         }
         val restored = mutableSetOf<String>()
         backup.restoreBackup(checkedFile.forBackup(), checked) {
             if (it.success && it.error == null) restored += it.key
         }
-        return PARTS.filterKeys { it in allowed && it !in restored }.values.toList()
+        return parts.filterKeys { it in allowed && it !in restored }.values.toList()
+    }
+
+    /**
+     * Copies the backup [from] without the rows that are deleted. It has the limits of a restore.
+     *
+     * @return the parts that are in [to] now
+     */
+    suspend fun rowsOnly(from: File, to: File): Set<String> = withContext(Dispatchers.IO) {
+        val copied = mutableSetOf<String>()
+        ZipOutputStream(to.outputStream().buffered()).use { out ->
+            eachPart(from, BackupParts.keys) { name, part ->
+                out.putNextEntry(ZipEntry(name))
+                if (canRead(name) { copyRows(name, part, out) }) copied += name
+            }
+        }
+        copied
+    }
+
+    /** The links of the repos in this backup. Adding them takes long, and it is up to [repos]. */
+    suspend fun repoLinks(file: File): List<String> = withContext(Dispatchers.IO) {
+        var links = emptyList<String>()
+        eachPart(file, setOf(TV_SETTINGS_KEY)) { name, part -> canRead(name) { links = readSettings(part).repos } }
+        links.distinct().filter { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
+    /** What is in [file]. Nothing if it isn't a backup, or isn't there. */
+    suspend fun contents(file: File): BackupContents = withContext(Dispatchers.IO) {
+        val counts = mutableMapOf<String, Int?>()
+        var hasOthers = false
+        eachPart(file, BackupParts.keys, onOther = { hasOthers = true }) { name, part ->
+            var count: Int? = null
+            canRead(name) { count = copyRows(name, part, to = null) }
+            counts[name] = count
+        }
+        BackupContents(counts, hasOthers)
     }
 
     /**
      * Copies what of these [keys] can be read and is new here to [out], and adds the keys to [checked]. A part is read and
      * written row by row, so it is never in memory as a whole. What was written of a part that can't be read stays in [out],
-     * but nobody reads it without its key.
+     * but nobody reads it without its key. The rows of this TV change only once all of the part was read.
      */
-    private suspend fun check(file: File, keys: Set<String>, out: ZipOutputStream, checked: MutableSet<String>) {
+    private suspend fun check(file: File, keys: Set<String>, out: ZipOutputStream, checked: MutableSet<String>, revival: Revival?) =
+        eachPart(file, keys) { name, part ->
+            out.putNextEntry(ZipEntry(name))
+            val isRead = canRead(name) {
+                val changes = Changes()
+                copyNewRows(name, part, out, revival, changes)
+                changes.make(if (name == LISTS_KEY) listDao::runInTransaction else itemDao::runInTransaction)
+            }
+            if (isRead) checked += name
+        }
+
+    /** Reads the parts of [file] with these [keys], as far as it can be read. */
+    private inline fun eachPart(file: File, keys: Set<String>, onOther: () -> Unit = {}, read: (name: String, part: InputStream) -> Unit) {
         val seen = mutableSetOf<String>()
         try {
             ZipInputStream(file.inputStream().buffered()).use { zip ->
                 val part = PartStream(zip)
                 while (true) {
                     val name = zip.nextEntry?.name ?: break
-                    if (name in keys && seen.add(name)) {
+                    if (name !in keys) {
+                        onOther()
+                    } else if (seen.add(name)) {
                         part.start()
-                        out.putNextEntry(ZipEntry(name))
-                        if (canRead(name) { copyNewRows(name, part, out) }) checked += name
+                        read(name, part)
                     }
                     if (!part.skipRest()) return
                 }
@@ -188,54 +263,107 @@ class SetupRestore(
         false
     }
 
+    /** What has to change in the rows of this TV, because restoring only adds some. */
+    private class Changes {
+        private val all = mutableListOf<suspend () -> Unit>()
+
+        fun add(change: suspend () -> Unit) {
+            all += change
+        }
+
+        suspend fun make(inTransaction: suspend (suspend () -> Unit) -> Unit) {
+            if (all.isNotEmpty()) inTransaction { all.forEach { it() } }
+        }
+    }
+
+    /** Copies the rows without those that are deleted, and returns how many. Of the settings, how many there are. */
+    private fun copyRows(key: String, from: InputStream, to: OutputStream?): Int = when (key) {
+        INCOGNITO_KEY -> copyRows<IncognitoSource>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "lists.json" -> copyRows<CustomList>(from, to) { row -> row.takeUnless { it.item.isDeleted }?.withoutDeleted() }
+        "favorites.json" -> copyRows<DbModel>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "chapters_watched.json" -> copyRows<ChapterWatched>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "notes.json" -> copyRows<NoteItem>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "bookmarks.json" -> copyRows<BookmarkedChapter>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "notifications.json" -> copyRows<NotificationItem>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "recently_viewed.json" -> copyRows<RecentModel>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "history.json" -> copyRows<HistoryItem>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "heat_map.json" -> copyRows<HeatMapItem>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "source_order.json" -> copyRows<SourceOrder>(from, to) { row -> row.takeUnless { it.isDeleted } }
+        "skipped_update_sources.json" -> copyRows<SkippedUpdateSource>(from, to) { it }
+        TV_SETTINGS_KEY -> readSettings(from).also { to?.write(json.encodeToString(it).toByteArray()) }.size
+        else -> error(key)
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun readSettings(from: InputStream): TvSettings = json.decodeFromStream(from)
+
+    /**
+     * How rows come back that aren't here any more. The account may know that they were deleted, and the sync reads before
+     * it sends, so only what is newer than that survives it. Without an account a row keeps its times, or it would win over
+     * a newer one of an account that signs in later.
+     */
+    private class Revival(val now: Long, val isSignedIn: Boolean)
+
     /** Copies the rows without those that are deleted, or that are here already and not older. */
-    private suspend fun copyNewRows(key: String, from: InputStream, to: OutputStream): Unit = when (key) {
-        INCOGNITO_KEY -> copyIncognitoSources(from, to)
-        "lists.json" -> copyLists(from, to)
+    private suspend fun copyNewRows(key: String, from: InputStream, to: OutputStream, revival: Revival?, changes: Changes): Unit = when (key) {
+        INCOGNITO_KEY -> copyIncognitoSources(from, to, revival, changes)
+        "lists.json" -> copyLists(from, to, revival, changes)
+        TV_SETTINGS_KEY -> to.write(json.encodeToString(readSettings(from)).toByteArray())
         "favorites.json" -> copyNewRows(
-            from, to, itemDao.getAllFavoritesSync(), DbModel::url, DbModel::updatedAt, { maxOf(it.createdAt, it.updatedAt) }, DbModel::isDeleted,
+            from, to, revival, changes, itemDao.getAllFavoritesSync(), DbModel::url, DbModel::updatedAt, { maxOf(it.createdAt, it.updatedAt) }, DbModel::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         "chapters_watched.json" -> copyNewRows(
-            from, to, itemDao.getAllChaptersSync(), ChapterWatched::url, ChapterWatched::updatedAt,
+            from, to, revival, changes, itemDao.getAllChaptersSync(), ChapterWatched::url, ChapterWatched::updatedAt,
             { maxOf(it.createdAt, it.updatedAt) }, ChapterWatched::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         "notes.json" -> copyNewRows(
-            from, to, notesDao.getAllNotesSync(), NoteItem::itemUrl, { maxOf(it.timestamp, it.updatedAt) }, NoteItem::updatedAt, NoteItem::isDeleted,
+            from, to, revival, changes, notesDao.getAllNotesSync(), NoteItem::itemUrl, { maxOf(it.timestamp, it.updatedAt) }, NoteItem::updatedAt, NoteItem::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         "bookmarks.json" -> copyNewRows(
-            from, to, bookmarkDao.getAllBookmarksSync(), BookmarkedChapter::chapterUrl, BookmarkedChapter::timestamp,
+            from, to, revival, changes, bookmarkDao.getAllBookmarksSync(), BookmarkedChapter::chapterUrl, BookmarkedChapter::timestamp,
             BookmarkedChapter::updatedAt, BookmarkedChapter::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         "notifications.json" -> copyNewRows(
-            from, to, itemDao.getAllNotifications(), NotificationItem::url, NotificationItem::createdAt,
+            from, to, revival, changes, itemDao.getAllNotifications(), NotificationItem::url, NotificationItem::createdAt,
             NotificationItem::updatedAt, NotificationItem::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
+            replace = { itemDao.upsertNotification(it) },
         )
 
         "recently_viewed.json" -> copyNewRows(
-            from, to, historyDao.getAllRecentlyViewedSync(), RecentModel::url, RecentModel::timestamp, RecentModel::updatedAt, RecentModel::isDeleted,
+            from, to, revival, changes, historyDao.getAllRecentlyViewedSync(), RecentModel::url, RecentModel::timestamp, RecentModel::updatedAt, RecentModel::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         "history.json" -> copyNewRows(
-            from, to, historyDao.getAllHistorySync(), HistoryItem::searchText, HistoryItem::time, HistoryItem::updatedAt, HistoryItem::isDeleted,
+            from, to, revival, changes, historyDao.getAllHistorySync(), HistoryItem::searchText, HistoryItem::time, HistoryItem::updatedAt, HistoryItem::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         // The higher count of a day
         "heat_map.json" -> copyNewRows(
-            from, to, heatMapDao.getAllHeatMapsSync(), HeatMapItem::time, { it.count.toLong() },
+            from, to, revival, changes, heatMapDao.getAllHeatMapsSync(), HeatMapItem::time, { it.count.toLong() },
             { maxOf(it.createdAt, it.updatedAt) }, HeatMapItem::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
         )
 
         "source_order.json" -> copyNewRows(
-            from, to, itemDao.getSourceOrderSync(), SourceOrder::source, SourceOrder::updatedAt,
+            from, to, revival, changes, itemDao.getSourceOrderSync(), SourceOrder::source, SourceOrder::updatedAt,
             { maxOf(it.createdAt, it.updatedAt) }, SourceOrder::isDeleted,
+            { copy(updatedAt = it, isDirty = true) },
+            replace = { itemDao.updateSourceOrder(it) },
         )
 
         "skipped_update_sources.json" ->
-            copyNewRows(from, to, itemDao.getAllSkippedUpdateSourcesSync(), SkippedUpdateSource::source, { 0 }, { 0 }, { false })
+            copyNewRows(from, to, revival, changes, itemDao.getAllSkippedUpdateSourcesSync(), SkippedUpdateSource::source, { 0 }, { 0 }, { false }, { this })
 
         else -> error(key)
     }
@@ -244,15 +372,21 @@ class SetupRestore(
      * @param here the rows of the TV, also the deleted ones
      * @param version the higher one wins
      * @param savedAt when a row was saved or deleted. Together with [version], because not every table keeps it.
+     * @param changedAt the row as if it was changed at that time
+     * @param replace for the tables where restoring adds rows, but changes none
      */
     private inline fun <reified T, K> copyNewRows(
         from: InputStream,
         to: OutputStream,
+        revival: Revival?,
+        changes: Changes,
         here: List<T>,
         key: (T) -> K,
         version: (T) -> Long,
         savedAt: (T) -> Long,
         isDeleted: (T) -> Boolean,
+        changedAt: T.(Long) -> T,
+        noinline replace: (suspend (T) -> Unit)? = null,
     ) {
         val versions = HashMap<K, Long>()
         val deletions = HashMap<K, Long>()
@@ -260,56 +394,101 @@ class SetupRestore(
         copyRows<T>(from, to) { row ->
             val versionHere = versions[key(row)]
             val deletedAt = deletions[key(row)]
-            row.takeIf {
-                !isDeleted(it) && (versionHere == null || versionHere < version(it)) &&
-                    (deletedAt == null || deletedAt < maxOf(version(it), savedAt(it)))
+            when {
+                isDeleted(row) || (versionHere != null && versionHere >= version(row)) -> null
+                revival == null -> row.takeIf { deletedAt == null || deletedAt < maxOf(version(it), savedAt(it)) }
+                else -> {
+                    val back = if (revival.isSignedIn || deletedAt != null) row.changedAt(revival.now) else row
+                    if (replace != null && (versionHere != null || deletedAt != null)) changes.add { replace(back) }
+                    back
+                }
             }
         }
     }
 
-    /** One row after the other. Leaves out those that [change] makes null. */
+    /** One row after the other. Leaves out those that [change] makes null, and returns how many are left. */
     @OptIn(ExperimentalSerializationApi::class)
-    private inline fun <reified T> copyRows(from: InputStream, to: OutputStream, change: (T) -> T?) {
-        var separator = "["
+    private inline fun <reified T> copyRows(from: InputStream, to: OutputStream?, change: (T) -> T?): Int {
+        var count = 0
         for (row in json.decodeToSequence<T>(from, DecodeSequenceMode.ARRAY_WRAPPED)) {
             val changed = change(row) ?: continue
-            to.write((separator + json.encodeToString(changed)).toByteArray())
-            separator = ","
+            to?.write(((if (count == 0) "[" else ",") + json.encodeToString(changed)).toByteArray())
+            count++
         }
-        to.write(if (separator == "[") "[]".toByteArray() else "]".toByteArray())
+        to?.write((if (count == 0) "[]" else "]").toByteArray())
+        return count
     }
 
     /**
      * Restoring adds rows, but changes none. So what is incognito on the phone is made so here first, also if the source was
-     * deleted here: hiding too much does less harm.
+     * deleted here: hiding too much does less harm. A backup of the user's own does that only if it is newer than what is here.
      */
-    private suspend fun copyIncognitoSources(from: InputStream, to: OutputStream) {
-        val here = itemDao.getAllIncognitoSourcesSync().associate { it.source to it.isIncognito }
+    private suspend fun copyIncognitoSources(from: InputStream, to: OutputStream, revival: Revival?, changes: Changes) {
+        val here = itemDao.getAllIncognitoSourcesSync().associateBy { it.source }
         copyRows<IncognitoSource>(from, to) { row ->
             if (row.isDeleted) return@copyRows null
-            if (row.isIncognito && here[row.source] == false) itemDao.updateIncognitoSource(row.source, true)
-            row.takeIf { it.source !in here }
+            val rowHere = here[row.source]
+            val hides = row.isIncognito && rowHere?.isIncognito == false
+            when {
+                rowHere != null && revival != null -> {
+                    if (rowHere.isDeleted) {
+                        changes.add { itemDao.updateIncognitoSource(row.copy(updatedAt = revival.now, isDirty = true)) }
+                    } else if (hides && row.updatedAt > rowHere.updatedAt) {
+                        changes.add { itemDao.updateIncognitoSource(rowHere.copy(isIncognito = true, updatedAt = revival.now, isDirty = true)) }
+                    }
+                    null
+                }
+
+                hides -> null.also { changes.add { itemDao.updateIncognitoSource(row.source, true) } }
+                rowHere != null -> null
+                revival?.isSignedIn == true -> row.copy(updatedAt = revival.now, isDirty = true)
+                else -> row
+            }
         }
     }
 
     /**
      * Restoring adds lists and titles, but changes none. So a list that is locked on the phone is locked here first, before
-     * it gets more titles. A list that was deleted here stays so.
+     * it gets more titles. With a [revival], only if it is newer than the one here, or a list that was unlocked since would
+     * vanish. A list that was deleted here stays so, unless there is a revival.
      */
-    private suspend fun copyLists(from: InputStream, to: OutputStream) = copyRows<CustomList>(from, to) { sent ->
+    private suspend fun copyLists(from: InputStream, to: OutputStream, revival: Revival?, changes: Changes) {
+        copyRows<CustomList>(from, to) { sent -> newRows(sent, revival, changes) }
+    }
+
+    /** What to add for the list [sent]. */
+    private suspend fun newRows(sent: CustomList, revival: Revival?, changes: Changes): CustomList? {
         val list = sent.withoutDeleted()
+        if (list.item.isDeleted) return null
         val here = listDao.getCustomListItemWithDeleted(list.item.uuid)
-        if (list.item.isDeleted || here?.item?.isDeleted == true) return@copyRows null
-        if (here == null) return@copyRows list
-        if (list.item.useBiometric && !here.item.useBiometric) listDao.updateBiometric(list.item.uuid, true)
+            ?: return if (revival?.isSignedIn == true) list.changedAt(revival.now) else list
+        val locks = list.item.useBiometric && (revival == null || list.item.updatedAt > here.item.updatedAt)
+        if (here.item.isDeleted) {
+            if (revival == null) return null
+            // What is left of it would keep the new rows out
+            changes.add { listDao.removeList(here) }
+            return list.copy(item = list.item.copy(useBiometric = locks || here.item.useBiometric)).changedAt(revival.now)
+        }
+        if (locks && !here.item.useBiometric) changes.add { listDao.updateBiometric(list.item.uuid, true) }
         // The same title has another ID if it was added here too
         val titles = here.list.groupBy { it.url }
-        list.copy(
+        if (revival == null) return list.copy(
             list = list.list.filter { title ->
                 titles[title.url].orEmpty().all { it.isDeleted && it.updatedAt < maxOf(title.createdAt, title.updatedAt) }
             }
         )
+        val missing = list.list.filter { title -> titles[title.url].orEmpty().all { it.isDeleted } }
+        val ids = missing.mapTo(mutableSetOf()) { it.uniqueId }
+        val deleted = here.list.filter { it.isDeleted && it.uniqueId in ids }
+        deleted.forEach { changes.add { listDao.removeItem(it) } }
+        val back = list.copy(list = missing)
+        return if (revival.isSignedIn || deleted.isNotEmpty()) back.changedAt(revival.now) else back
     }
+
+    private fun CustomList.changedAt(now: Long) = CustomList(
+        item = item.copy(updatedAt = now, isDirty = true),
+        list = list.map { it.copy(updatedAt = now, isDirty = true) },
+    )
 
     // endregion
 

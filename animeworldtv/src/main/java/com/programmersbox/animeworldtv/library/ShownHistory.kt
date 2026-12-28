@@ -2,6 +2,8 @@ package com.programmersbox.animeworldtv.library
 
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import kotlinx.coroutines.flow.Flow
@@ -17,5 +19,13 @@ class ShownHistory(private val all: HistoryDao, private val favoritesRepository:
     private fun <T> Flow<List<T>>.shown(url: (T) -> String, source: (T) -> String): Flow<List<T>> =
         combine(favoritesRepository.incognitoNames()) { rows, incognito ->
             rows.filterNot { incognito.hides(url(it), source(it)) }
+        }
+}
+
+/** The updates without what is incognito, for the text that a model writes about them. */
+class ShownUpdates(private val all: ItemDao, private val favoritesRepository: FavoritesRepository) : ItemDao by all {
+    override fun getAllNotificationsFlow(): Flow<List<NotificationItem>> =
+        combine(all.getAllNotificationsFlow(), favoritesRepository.incognitoNames()) { updates, incognito ->
+            updates.filterNot { incognito.hides(it.url, it.source) }
         }
 }

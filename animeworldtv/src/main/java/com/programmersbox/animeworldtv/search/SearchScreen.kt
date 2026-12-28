@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,23 +31,27 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.extensions.NoExtensionsMessage
+import com.programmersbox.animeworldtv.extensions.waitForTrust
 import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
-import com.programmersbox.animeworldtv.ui.TvButton
-import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.HistoryItem
+import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.favoritesdatabase.toDbModel
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiState
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
@@ -58,9 +61,11 @@ import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -83,12 +88,18 @@ private const val EXTENSIONS = "extensions"
  * @param progress null when nothing was searched
  * @param recent the recent searches, the latest first
  * @param favorites the URLs of all favorites
+ * @param more what was loaded beyond the first page, by [rowKey]
+ * @param order the place of each package among the sources
+ * @param extensionsWait whether some are installed that don't run until the user trusts them
  */
-data class SearchUi(
+internal data class SearchUi(
     val results: GlobalSearchUiState,
     val progress: SearchProgress?,
     val recent: List<HistoryItem>,
     val favorites: Set<String>,
+    val more: Map<String, More> = emptyMap(),
+    val order: Map<String, Int> = emptyMap(),
+    val extensionsWait: Boolean = false,
 )
 
 class SearchActions(
@@ -100,6 +111,8 @@ class SearchActions(
     val holdResults: () -> Unit,
     val retry: (SourceSearch) -> Unit,
     val retryAll: () -> Unit,
+    /** Loads the next page of a source into its row. */
+    val loadMore: (SourceSearch) -> Unit,
     val searchNow: () -> Unit,
     /** Searches what is typed without waiting for more. */
     val searchTyped: () -> Unit,
@@ -109,8 +122,10 @@ class SearchActions(
 /**
  * The results to show for [states]. The search itself has none to show from the first new letter on, and this keeps the
  * old ones until there are others. It is a view model so that they are still there after a visit to Details.
+ *
+ * @param sourceOrder as it is stored
  */
-internal class ShownResults(states: StateFlow<GlobalSearchUiState>) : ViewModel() {
+internal class ShownResults(states: StateFlow<GlobalSearchUiState>, sourceOrder: Flow<List<SourceOrder>>) : ViewModel() {
     private val nothing: GlobalSearchUiState = GlobalSearchUiState.Start("")
 
     val state: StateFlow<GlobalSearchUiState> = states
@@ -122,6 +137,11 @@ internal class ShownResults(states: StateFlow<GlobalSearchUiState>) : ViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, nothing)
+
+    /** The place of each package. Known at once after a visit to Details, so the rows don't move then. */
+    val order: StateFlow<Map<String, Int>> = sourceOrder
+        .map { rows -> rows.associate { it.source to it.order } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyMap())
 }
 
 /** Something is typed, but no source has found anything for it so far. */
@@ -169,12 +189,14 @@ data class FindTitle(val title: String, val id: String = UUID.randomUUID().toStr
 @Composable
 fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val session = viewModel.session
-    val shownResults = viewModel { ShownResults(session.state) }
+    val itemDao = koinInject<ItemDao>()
+    val shownResults = viewModel { ShownResults(session.state, itemDao.getSourceOrder()) }
+    val moreResults = viewModel { MoreResults(session.state, shownResults.state) }
     val favoritesRepository = koinInject<FavoritesRepository>()
     val notifier = koinInject<InAppNotifier>()
     val navActions = checkNotNull(LocalNav3Actions.current)
     val startEpisode = koinInject<StartEpisode>()
-    val actions = remember(viewModel, shownResults, favoritesRepository, navActions, startEpisode) {
+    val actions = remember(viewModel, shownResults, moreResults, favoritesRepository, navActions, startEpisode) {
         SearchActions(
             searchAgain = { viewModel.submit(it.searchText) },
             removeRecent = viewModel::deleteRecent,
@@ -202,6 +224,9 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
                 viewModel.stopEditing()
                 session.retryAll()
             },
+            loadMore = { source ->
+                (shownResults.state.value as? GlobalSearchUiState.Results)?.let { moreResults.load(it, source) }
+            },
             searchNow = {
                 viewModel.stopEditing()
                 session.searchNow()
@@ -210,7 +235,7 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
                 val query = viewModel.searchText.text.trim().toString()
                 if (query.isNotEmpty() && query != session.lastQuery) session.search(query)
             },
-            getExtensions = navActions::extensionList,
+            getExtensions = navActions::goToExtensions,
         )
     }
     val onVoice = rememberVoiceSearch(
@@ -231,6 +256,9 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val shown by shownState
     val recent by viewModel.recent.collectAsState()
     val favorites by viewModel.favoriteUrls.collectAsState()
+    val more by moreResults.state.collectAsState()
+    val order by shownResults.order.collectAsState()
+    val installed by koinInject<SourceRepository>().sources.collectAsState()
     // The state changes with every letter, and this doesn't
     val progress by remember(state, shownState) {
         derivedStateOf {
@@ -244,7 +272,11 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     }
     SearchContent(
         text = viewModel.searchText,
-        ui = remember(shown, progress, recent, favorites) { SearchUi(shown, progress, recent, favorites) },
+        ui = remember(shown, progress, recent, favorites, more, order, installed) {
+            // The search also asks those that don't run
+            val results = if (installed.isNotEmpty() && installed.all { it.apiService.notWorking }) GlobalSearchUiState.NoSources else shown
+            SearchUi(results, progress, recent, favorites, more, order, installed.waitForTrust())
+        },
         actions = actions,
         onVoice = onVoice,
     )
@@ -256,10 +288,10 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
     val places = rememberSaveable { HashMap<String, String>() }
     val focus = remember(memory) { SearchFocus(memory, places) }
     val noSources = ui.results is GlobalSearchUiState.NoSources
-    val lines = remember(ui.results, ui.recent) {
+    val lines = remember(ui.results, ui.recent, ui.more, ui.order) {
         when (val results = ui.results) {
             is GlobalSearchUiState.Start -> recentLines(ui.recent)
-            is GlobalSearchUiState.Results -> results.lines()
+            is GlobalSearchUiState.Results -> results.lines(ui.more, ui.order)
             else -> emptyList()
         }
     }
@@ -273,18 +305,13 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
 
     Box(Modifier.fillMaxSize()) {
         if (noSources) {
-            TvPageMessage(
+            NoExtensionsMessage(
                 title = "Nothing to search yet",
-                text = "Extensions connect the app to sites. Add one to search it.",
-            ) {
-                TvButton(
-                    text = "Get extensions",
-                    icon = Icons.Default.Extension,
-                    primary = true,
-                    onClick = actions.getExtensions,
-                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                )
-            }
+                wait = ui.extensionsWait,
+                then = "to search it.",
+                onClick = actions.getExtensions,
+                modifier = Modifier.focusMemory(memory, EXTENSIONS),
+            )
         } else {
             Row(Modifier.padding(start = TvSizes.ContentStart).typeInto(text, LocalIsTopPage.current)) {
                 TypedFromPhone(text, onDone = actions.searchTyped) {

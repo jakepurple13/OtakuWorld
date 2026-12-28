@@ -8,11 +8,40 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.about.AppUpdateScreen
+import com.programmersbox.animeworldtv.about.ErrorsScreen
+import com.programmersbox.animeworldtv.about.LicensesKey
+import com.programmersbox.animeworldtv.about.LicensesScreen
+import com.programmersbox.animeworldtv.about.ReleaseNotesDetailScreen
+import com.programmersbox.animeworldtv.about.ReleaseNotesScreen
+import com.programmersbox.animeworldtv.about.TasksScreen
+import com.programmersbox.animeworldtv.account.AccountKey
+import com.programmersbox.animeworldtv.account.AccountScreen
+import com.programmersbox.animeworldtv.account.AccountWork
+import com.programmersbox.animeworldtv.account.SignInKey
+import com.programmersbox.animeworldtv.account.SignInScreen
+import com.programmersbox.animeworldtv.account.StatisticsKey
+import com.programmersbox.animeworldtv.account.StatisticsScreen
+import com.programmersbox.animeworldtv.account.SyncAdvancedKey
+import com.programmersbox.animeworldtv.account.SyncAdvancedScreen
+import com.programmersbox.animeworldtv.account.SyncTablesKey
+import com.programmersbox.animeworldtv.account.SyncTablesScreen
 import com.programmersbox.animeworldtv.browse.BrowseScreen
+import com.programmersbox.animeworldtv.data.BackupKey
+import com.programmersbox.animeworldtv.data.BackupScreen
+import com.programmersbox.animeworldtv.data.RestoreContentsKey
+import com.programmersbox.animeworldtv.data.RestoreContentsScreen
+import com.programmersbox.animeworldtv.data.RestoreKey
+import com.programmersbox.animeworldtv.data.RestoreScreen
+import com.programmersbox.animeworldtv.data.StorageKey
+import com.programmersbox.animeworldtv.data.StorageScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.downloads.DownloadsScreen
 import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
+import com.programmersbox.animeworldtv.extensions.ReposKey
+import com.programmersbox.animeworldtv.extensions.ReposScreen
+import com.programmersbox.animeworldtv.extensions.SourcePreferencesScreen
 import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryScreen
@@ -24,11 +53,23 @@ import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
+import com.programmersbox.animeworldtv.settings.IncognitoPage
+import com.programmersbox.animeworldtv.settings.PlayerStyleKey
+import com.programmersbox.animeworldtv.settings.PlayerStyleScreen
+import com.programmersbox.animeworldtv.settings.SettingsScreen
+import com.programmersbox.animeworldtv.settings.SkippedSourcesKey
+import com.programmersbox.animeworldtv.settings.SkippedSourcesPage
+import com.programmersbox.animeworldtv.settings.SourceOrderKey
+import com.programmersbox.animeworldtv.settings.SourceOrderPage
+import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
+import com.programmersbox.animeworldtv.settings.SubtitleStylePage
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupPairKey
 import com.programmersbox.animeworldtv.setup.SetupScreen
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
+import com.programmersbox.animeworldtv.setup.SetupStyleKey
+import com.programmersbox.animeworldtv.setup.SetupStyleScreen
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.WelcomeScreen
 import com.programmersbox.animeworldtv.setup.isFinished
@@ -37,11 +78,14 @@ import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
+import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
 import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -63,7 +107,16 @@ fun tvNavGraph(): Module = module {
     navigation<TvDownloads> { DownloadsScreen() }
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
     navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
+    navigation<Screen.Settings> { SettingsScreen() }
+    navigation<PlayerStyleKey> { PlayerStyleScreen() }
+    navigation<SubtitleStyleKey> { SubtitleStylePage(koinInject()) }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
+    navigation<ReposKey> { ReposScreen() }
+    navigation<SourceOrderKey> { SourceOrderPage(koinInject(), koinInject()) }
+    navigation<SkippedSourcesKey> { SkippedSourcesPage() }
+    navigation<Screen.IncognitoScreen> { IncognitoPage(koinInject(), koinInject(), koinInject(), koinInject(), koinInject()) }
+    navigation<OverviewOptionsKey> { OverviewOptionsPage() }
+    navigation<Screen.SourcePreferences> { SourcePreferencesScreen(it.serviceName) }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
     navigation<PairPhone> {
         val navActions = LocalNavActions.current
@@ -71,6 +124,21 @@ fun tvNavGraph(): Module = module {
         val close = { navActions.remove(PairPhone) }
         PairScreen(onUseRemote = close, onLinked = close)
     }
+    navigation<AccountKey> { AccountScreen() }
+    navigation<SignInKey> { SignInScreen() }
+    navigation<SyncTablesKey> { SyncTablesScreen(koinViewModel(), koinInject<AccountWork>()::syncChanges) }
+    navigation<SyncAdvancedKey> { SyncAdvancedScreen() }
+    navigation<StatisticsKey> { StatisticsScreen() }
+    navigation<BackupKey> { BackupScreen() }
+    navigation<RestoreKey> { RestoreScreen() }
+    navigation<RestoreContentsKey> { RestoreContentsScreen(it.path) }
+    navigation<StorageKey> { StorageScreen() }
+    navigation<Screen.AppUpdate> { AppUpdateScreen() }
+    navigation<Screen.ReleaseNotesScreen> { ReleaseNotesScreen() }
+    navigation<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
+    navigation<Screen.WorkerInfoScreen> { TasksScreen() }
+    navigation<Screen.ExceptionScreen> { ErrorsScreen() }
+    navigation<LicensesKey> { LicensesScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
         val pages = koinInject<SetupPages>()
         val navActions = LocalNavActions.current
@@ -88,10 +156,13 @@ fun tvNavGraph(): Module = module {
     }
     navigation<SetupStepsKey>(metadata = FullScreenMetadata) { SetupScreen() }
     navigation<SetupExtensionsKey>(metadata = FullScreenMetadata) { ExtensionsScreen(onNext = koinInject<SetupPages>()::finish) }
+    navigation<SetupStyleKey>(metadata = FullScreenMetadata) { SetupStyleScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }
     navigation<VideoScreen>(metadata = FullScreenMetadata) {
+        // As in the phone's player
+        RecordTimeSpentDoing()
         val anime = koinInject<GenericAnimeTv>()
         val navActions = LocalNavActions.current
         PlayerScreen(

@@ -7,19 +7,30 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+// OTAKU: the Compose compiler adds the static field $stable upstream, and plugins that hold one of these classes read
+// it. 0 means stable, 8 unstable (a List). The companions must stay public: plugins call serializer() on them.
+@Suppress("ConstPropertyName", "unused")
 class AniListApi {
     @Serializable
     data class Title(
         @JsonProperty("english") @SerialName("english") val english: String?,
         @JsonProperty("romaji") @SerialName("romaji") val romaji: String?,
-    )
+    ) {
+        companion object {
+            const val `$stable`: Int = 0
+        }
+    }
 
     @Serializable
     data class CoverImage(
         @JsonProperty("medium") @SerialName("medium") val medium: String?,
         @JsonProperty("large") @SerialName("large") val large: String?,
         @JsonProperty("extraLarge") @SerialName("extraLarge") val extraLarge: String?,
-    )
+    ) {
+        companion object {
+            const val `$stable`: Int = 0
+        }
+    }
 
     @Serializable
     data class RecommendedMedia(
@@ -32,7 +43,11 @@ class AniListApi {
     data class RecommendationConnection(
         @JsonProperty("edges") @SerialName("edges") val edges: List<RecommendationEdge> = emptyList(),
         @JsonProperty("nodes") @SerialName("nodes") val nodes: List<Recommendation> = emptyList(),
-    )
+    ) {
+        companion object {
+            const val `$stable`: Int = 8
+        }
+    }
 
     @Serializable
     data class RecommendationEdge(
@@ -56,7 +71,11 @@ class AniListApi {
     data class SeasonNextAiringEpisode(
         @JsonProperty("episode") @SerialName("episode") val episode: Int?,
         @JsonProperty("timeUntilAiring") @SerialName("timeUntilAiring") val timeUntilAiring: Int?,
-    )
+    ) {
+        companion object {
+            const val `$stable`: Int = 0
+        }
+    }
 
     @Serializable
     data class MediaTitle(
@@ -73,5 +92,9 @@ class AniListApi {
         @JsonProperty("lastPage") @SerialName("lastPage") val lastPage: Int?,
         @JsonProperty("perPage") @SerialName("perPage") val perPage: Int?,
         @JsonProperty("hasNextPage") @SerialName("hasNextPage") val hasNextPage: Boolean?,
-    )
+    ) {
+        companion object {
+            const val `$stable`: Int = 0
+        }
+    }
 }

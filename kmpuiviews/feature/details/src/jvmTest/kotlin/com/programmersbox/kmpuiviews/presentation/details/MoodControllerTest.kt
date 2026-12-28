@@ -95,6 +95,36 @@ class MoodControllerTest {
     }
 
     @Test
+    fun `a stopped suggestion adds nothing and can start again`() = moodTest { scope ->
+        val gate = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val ai = FakeAiText(output = { _, _ ->
+            flow {
+                try {
+                    gate.await()
+                } finally {
+                    stopped.complete(Unit)
+                }
+                emit("cozy")
+            }
+        })
+        val c = scope.controller(ai)
+        c.stopSuggesting()
+        c.canSuggest.await { it }
+        c.suggest("Frieren", "An elf mage")
+        c.suggesting.await { it }
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (ai.runs.isEmpty()) kotlinx.coroutines.delay(5) } }
+        c.stopSuggesting()
+        withContext(Dispatchers.Default) { withTimeout(5_000) { stopped.await() } }
+        c.canSuggest.await { it }
+        assertEquals(emptyList(), c.moods.value)
+
+        gate.complete(Unit)
+        c.suggest("Frieren", "An elf mage")
+        c.moods.await { it == listOf("cozy") }
+    }
+
+    @Test
     fun `removing the last mood brings the chip back`() = moodTest { scope ->
         val c = scope.controller()
         c.toggle("dark")

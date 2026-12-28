@@ -16,7 +16,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import java.io.File
 import java.util.UUID
 
-class DownloadStateRepository(
+open class DownloadStateRepository(
     private val context: Context,
     private val downloadAndInstaller: DownloadAndInstaller,
     private val statusStore: AppUpdateStatusStore,
@@ -58,6 +58,9 @@ class DownloadStateRepository(
         val file = File(context.cacheDir, "${url.toUri().lastPathSegment}.apk")
         if (!file.exists()) return false
         val archiveVersion = context.packageManager.getPackageArchiveInfo(file.path, 0)?.versionName
-        return isCachedApkUsable(archiveVersion, context.appVersion).also { usable -> if (!usable) file.delete() }
+        return isUsable(archiveVersion).also { usable -> if (!usable) file.delete() }
     }
+
+    /** Whether a downloaded file with [archiveVersion] of the app is still worth an install. */
+    protected open fun isUsable(archiveVersion: String?): Boolean = isCachedApkUsable(archiveVersion, context.appVersion)
 }

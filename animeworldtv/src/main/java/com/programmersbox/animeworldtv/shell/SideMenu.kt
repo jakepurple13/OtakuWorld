@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,11 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -85,7 +86,7 @@ enum class TvDestination(val key: NavKey, val label: String, val icon: ImageVect
     Library(Screen.FavoriteScreen, "Library", Icons.Default.Favorite),
     Updates(Screen.NotificationScreen, "Updates", Icons.Default.Notifications),
     Downloads(TvDownloads, "Downloads", Icons.Default.Download),
-    Extensions(Screen.ExtensionListScreen, "Extensions", Icons.Default.Extension),
+    Settings(Screen.Settings, "Settings", Icons.Default.Settings),
 }
 
 /**
@@ -204,6 +205,8 @@ internal fun SideMenu(
                 .padding(horizontal = 10.dp, vertical = TvSizes.SafeY),
         ) {
             TvDestination.entries.forEach { destination ->
+                // At the bottom, apart from the others
+                if (destination == TvDestination.Settings) Spacer(Modifier.weight(1f))
                 SideMenuItem(
                     destination = destination,
                     isCurrent = destination == current,

@@ -11,6 +11,7 @@ import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -36,8 +37,14 @@ class TvFront(
     /** An episode plays, or is about to. */
     private val isWatching: Boolean get() = loader.isWatching(navigation.backStack.lastOrNull())
 
+    /** [isWatching] as it changes. */
+    val watching: Flow<Boolean> = snapshotFlow { isWatching }
+
     /** No page may open by itself now. */
     val isBusy: Boolean get() = isWatching || textPanels > 0
+
+    /** A page of Android may open now: this app is in front, and the user isn't busy. */
+    val isFree: Boolean get() = isResumed.value && !isBusy
 
     fun follow(lifecycle: Lifecycle) = lifecycle.addObserver(
         LifecycleEventObserver { _, event ->
@@ -52,6 +59,11 @@ class TvFront(
     /** Suspends while [isBusy]. */
     suspend fun awaitFree() {
         snapshotFlow { isBusy }.first { !it }
+    }
+
+    /** Suspends while the user types something. An episode ends that. */
+    suspend fun awaitTyped() {
+        snapshotFlow { textPanels == 0 || isWatching }.first { it }
     }
 
     /**

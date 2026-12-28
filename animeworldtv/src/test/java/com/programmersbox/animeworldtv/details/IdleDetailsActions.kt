@@ -20,4 +20,9 @@ val IdleDetailsActions = DetailsActions(
     cancelDownload = {},
     playDownload = {},
     deleteDownload = {},
+    setIncognito = {},
+    summarize = {},
+    stopSummary = {},
+    suggestMoods = {},
+    stopMoods = {},
 )

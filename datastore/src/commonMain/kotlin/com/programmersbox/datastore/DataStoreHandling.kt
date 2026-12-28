@@ -205,11 +205,19 @@ class DataStoreHandling {
 
     companion object {
         private const val TV_DOWNLOAD_DRIVE = "tvDownloadDrive"
+
+        /** AnimeWorld TV: how it looks. The values are in its module. */
+        const val TV_THEME_COLOR = "tvThemeColor"
+        const val TV_CUSTOM_COLOR = "tvCustomColor"
+        const val TV_CARD_SIZE = "tvCardSize"
         private const val AI_MODEL = "aiModel"
         private const val AI_OWN_MODEL_FILE = "aiOwnModelFile"
         private const val AI_GEMMA_FILES_DELETED = "aiGemmaFilesDeleted"
 
-        /** Settings about the model files and drives of this device. They mean nothing on another one, so backups skip them. */
-        val deviceOnlyKeys = setOf(AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE)
+        /** Settings about the model files, drives and screen of this device. They mean nothing on another one, so backups skip them. */
+        val deviceOnlyKeys = setOf(
+            AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE,
+            TV_THEME_COLOR, TV_CUSTOM_COLOR, TV_CARD_SIZE,
+        )
     }
 }

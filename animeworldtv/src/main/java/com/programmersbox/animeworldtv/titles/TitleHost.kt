@@ -14,6 +14,7 @@ import com.programmersbox.animeworldtv.player.LoadingLayout
 import com.programmersbox.animeworldtv.player.LoadingPage
 import com.programmersbox.animeworldtv.player.resumingAt
 import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -65,7 +66,7 @@ fun rememberTitleActions(opener: TitleOpener): TitleActions {
             },
             cancel = opener::cancel,
             setFavorite = opener::setFavorite,
-            getExtensions = navActions::extensionList,
+            getExtensions = navActions::goToExtensions,
         )
     }
 }

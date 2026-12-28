@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -19,16 +21,14 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 
-/** How many covers a row of [TvCoverGrid] has. */
-internal const val COVER_COLUMNS = 7
 internal val CoverColumnGap = 21.dp
 internal val CoverRowGap = 20.dp
-private val GridWidth = TvSizes.CoverWidth * COVER_COLUMNS + CoverColumnGap * (COVER_COLUMNS - 1)
 
 /**
- * A page's grid of covers.
+ * A page's grid of covers, with as many columns as [LocalCardSize] says.
  *
  * @param rows as for [keepColumn]
+ * @param keys the key of every item in the grid, in order. For a grid with more than covers.
  */
 @Composable
 internal fun TvCoverGrid(
@@ -36,20 +36,41 @@ internal fun TvCoverGrid(
     memory: TvFocusMemory,
     rows: List<List<String>>,
     modifier: Modifier = Modifier,
+    keys: List<String>? = null,
     content: LazyGridScope.() -> Unit,
-) = LazyVerticalGrid(
-    columns = GridCells.Fixed(COVER_COLUMNS),
-    state = state,
-    // The top leaves room for a focused cover to grow
-    contentPadding = PaddingValues(top = 12.dp, bottom = TvSizes.SafeY),
-    horizontalArrangement = Arrangement.spacedBy(CoverColumnGap),
-    verticalArrangement = Arrangement.spacedBy(CoverRowGap),
-    modifier = modifier
-        .width(GridWidth)
-        .fillMaxHeight()
-        .keepColumn(state, memory, rows),
-    content = content,
-)
+) {
+    val size = LocalCardSize.current
+    OnCardSizeChange {
+        val index = (keys ?: rows.flatten()).indexOf(memory.lastKey)
+        if (index >= 0) state.requestScrollToItem(index)
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(size.columns),
+        state = state,
+        // The top leaves room for a focused cover to grow
+        contentPadding = PaddingValues(top = 12.dp, bottom = TvSizes.SafeY),
+        horizontalArrangement = Arrangement.spacedBy(CoverColumnGap),
+        verticalArrangement = Arrangement.spacedBy(CoverRowGap),
+        modifier = modifier
+            .width(size.cover.width * size.columns + CoverColumnGap * (size.columns - 1))
+            .fillMaxHeight()
+            .keepColumn(state, memory, rows),
+        content = content,
+    )
+}
+
+/**
+ * Runs [scroll] when the cards got another size, also while the page was away. What had focus last can be off screen then,
+ * and focus would go to something else. Put it before the list.
+ */
+@Composable
+internal fun OnCardSizeChange(scroll: () -> Unit) {
+    val size = LocalCardSize.current
+    val shown = rememberSaveable { arrayOf(size) }
+    if (shown[0] == size) return
+    shown[0] = size
+    Snapshot.withoutReadObservation(scroll)
+}
 
 /**
  * Makes Up and Down stay in their column of a `LazyVerticalGrid`, at any speed. Put it on the grid.
@@ -64,7 +85,7 @@ internal fun TvCoverGrid(
  */
 @Composable
 fun Modifier.keepColumn(state: LazyGridState, memory: TvFocusMemory, rows: List<List<String>>): Modifier {
-    val keeper = remember { ColumnKeeper() }
+    val keeper = remember(LocalCardSize.current) { ColumnKeeper() }
     return onKeyEvent {
         if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
         when (it.key) {

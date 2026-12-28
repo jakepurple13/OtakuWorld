@@ -48,6 +48,10 @@ data object SetupStepsKey : NavKey
 @Serializable
 data object SetupExtensionsKey : NavKey
 
+/** The styles of the player, after the last step of either way. */
+@Serializable
+data object SetupStyleKey : NavKey
+
 /** Nothing is left to do, and nothing went wrong. */
 val SetupState.isFinished get() = isOver && steps.all { it.status == SetupStatus.Done }
 
@@ -146,7 +150,11 @@ class SetupPages(
         snapshotFlow { WelcomeKey !in navigation.backStack || navigation.backStack.last() == WelcomeKey }.first { it }
         // Another one can have come in since
         val isFinished = shown.value?.let { it.key == setup && it.isFinished } == true
-        if (isFinished && WelcomeKey in navigation.backStack) done()
+        if (isFinished && WelcomeKey in navigation.backStack) {
+            // Whoever has left the steps isn't asked for a style
+            dismiss()
+            navigation.homeScreenNavigate(TvHome)
+        }
     }
 
     /** On top of whatever is open. */
@@ -158,6 +166,18 @@ class SetupPages(
     }
 
     // endregion
+
+    /**
+     * For a page that the user chose outside of the app. After what the user types now. Not over the first run or an episode,
+     * and not after them either: [onDropped] runs then.
+     */
+    fun openOnTop(onDropped: () -> Unit = {}, open: () -> Unit) {
+        scope.launch {
+            isReady.first { it }
+            front.awaitTyped()
+            if (!front.isBusy && WelcomeKey !in navigation.backStack) open() else onDropped()
+        }
+    }
 
     // region What the user chooses
 
@@ -179,16 +199,33 @@ class SetupPages(
         if (WelcomeKey in navigation.backStack) navigation.navigate(SetupExtensionsKey)
     }
 
-    /** One of the ways ends here. The first run doesn't come again. */
-    fun finish() {
-        scope.launch { saveAsSetUp() }
-        if (WelcomeKey in navigation.backStack) navigation.homeScreenNavigate(TvHome) else navigation.remove(SetupStepsKey)
-    }
+    /** One of the ways ends here. The first run doesn't come again, and goes on with the player's style. */
+    fun finish() = end {}
 
     /** As [finish], for a user who has seen how the setup ended. */
-    fun done() {
-        dismiss()
-        finish()
+    fun done() = end(::dismiss)
+
+    /** [onEnd] runs together with the change of the page, or the steps would show something else before it. */
+    private fun end(onEnd: () -> Unit) {
+        if (WelcomeKey !in navigation.backStack) {
+            scope.launch { saveAsSetUp() }
+            onEnd()
+            navigation.remove(SetupStepsKey)
+            return
+        }
+        val page = navigation.backStack.last()
+        val setup = setups.value?.key
+        // On its own, so that a slow one goes on when nobody waits for it anymore
+        val saving = scope.launch { saveAsSetUp() }
+        scope.launch {
+            // First, so that nothing that happens on the next page can bring the first run back
+            withTimeoutOrNull(patience) { saving.join() }
+            // The user has gone on, a phone plays something, or the steps show another setup. The way ends there again.
+            if (navigation.backStack.last() != page || setups.value?.key != setup) return@launch
+            onEnd()
+            navigation.homeScreenNavigate(TvHome)
+            navigation.navigate(SetupStyleKey)
+        }
     }
 
     private fun dismiss() {

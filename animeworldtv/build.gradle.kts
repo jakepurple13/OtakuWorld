@@ -1,5 +1,8 @@
 plugins {
     `otaku-application`
+    // The list of libraries and their licenses
+    id("com.mikepenz.aboutlibraries.plugin")
+    id("com.mikepenz.aboutlibraries.plugin.android")
     id("kotlinx-serialization")
 }
 
@@ -8,6 +11,29 @@ android {
 
     defaultConfig {
         applicationId = "com.programmersbox.animeworldtv"
+
+        providers.gradleProperty("releaseAbis").orNull?.let { abis ->
+            ndk { abiFilters += abis.split(",") }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            //For testing
+            if (System.getenv("CI") == null)
+                signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    // The APK is sideloaded from GitHub, so compress dex and native libs to shrink the download.
+    // Costs extra install-time extraction and on-disk space.
+    packaging {
+        dex.useLegacyPackaging = true
+        jniLibs.useLegacyPackaging = true
+        // The barcode scanner's library: a TV has no camera, and the shared code only loads it to scan
+        jniLibs.excludes += "**/libbarhopper_v3.so"
     }
 
     testOptions.unitTests.isIncludeAndroidResources = true
@@ -38,6 +64,8 @@ dependencies {
     implementation(platform(commonLibs.supabase.bom))
     implementation(commonLibs.supabase.auth)
     implementation(commonLibs.supabase.postgrest)
+    // Whether the sync has a network
+    implementation(commonLibs.connectivity.core)
 
     //Custom Libraries
     implementation(Deps.jakepurple13Libs)
@@ -51,16 +79,22 @@ dependencies {
     implementation(androidLibs.materialYou)
     implementation(androidLibs.materialWindow)
     implementation(commonLibs.kmpalette.core)
+    // Only to clear its cache. The shared code loads images with it.
+    implementation(androidLibs.glide)
+    implementation(commonLibs.material.kolor)
     implementation(commonLibs.bundles.datastoreLibs)
 
     implementation(androidLibs.bundles.media3)
     implementation(androidLibs.exoplayeruicompose)
 
     implementation(commonLibs.ktorAndroid)
+    // Downloads the AI models
+    implementation(commonLibs.ktorOkHttp)
     // The server for linked phones
     implementation(commonLibs.ktorNetwork)
     implementation(commonLibs.ktorWebsockets)
 
+    implementation(commonLibs.aboutLibrariesCore)
     implementation(commonLibs.qrose)
     // zxing, for QR codes with a lot of text: qrose makes them too dense for a camera
     implementation(desktopLibs.core)
@@ -72,7 +106,6 @@ dependencies {
     testImplementation(androidLibs.workTesting)
     testImplementation(commonLibs.ktorCio)
     testImplementation(commonLibs.ktorMock)
-    testImplementation(commonLibs.connectivity.core)
     testImplementation(composeBom)
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)

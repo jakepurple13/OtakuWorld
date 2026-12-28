@@ -1,13 +1,18 @@
 package com.programmersbox.animeworldtv.details
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -29,6 +35,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -38,13 +45,19 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
+import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.contrast
+import com.programmersbox.animeworldtv.ui.everyLook
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.domain.aitext.AiEngineInfo
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import com.programmersbox.kmpuiviews.presentation.components.QrCodeInfo
@@ -132,17 +145,35 @@ class DetailsScreenTest {
         cancelDownload = { calls += "cancel ${it.name}" },
         playDownload = { calls += "play file ${it.name}" },
         deleteDownload = { calls += "delete file ${it.name}" },
+        setIncognito = { on ->
+            calls += "incognito $on"
+            ui = ui.copy(incognito = if (on) TitleIncognito.Title else TitleIncognito.No)
+        },
+        summarize = {
+            calls += "summarize"
+            ui = ui.copy(summary = AiTextState.Loading)
+        },
+        stopSummary = {
+            calls += "stop summary"
+            ui = ui.copy(summary = AiTextState.Idle)
+        },
+        suggestMoods = {
+            calls += "suggest moods"
+            ui = ui.copy(canSuggestMoods = false, suggestingMoods = true)
+        },
+        stopMoods = { calls += "stop moods" },
     )
 
+    private var colors by mutableStateOf(TvColors)
     private val lists by lazy { TestLists(compose.activity) }
 
     private fun start(state: DetailsUi) {
         ui = state
-        val koin = koinApplication { modules(module { single { lists.repository } }) }
+        val koin = koinApplication { modules(module { single { lists.repository }; single { noListFit() } }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
                 val pages = rememberSaveableStateHolder()
-                TvTheme { if (onScreen) pages.SaveableStateProvider("details") { DetailsContent(ui, actions) } }
+                TvTheme(colors) { if (onScreen) pages.SaveableStateProvider("details") { DetailsContent(ui, actions) } }
             }
         }
     }
@@ -774,6 +805,35 @@ class DetailsScreenTest {
         compose.onNode(isFocused() and hasText(longText)).assertExists()
     }
 
+    /** The text of a button is always readable, but the main one has to stand out too. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_main_button_stands_out_on_every_cover() {
+        start(DetailsUi(item, show(3)))
+        compose.press(Key.DirectionRight)
+        // The two that leave the brightest page, and none
+        listOf(0xFFFFFF00, 0xFF8888FF, null).forEach { cover ->
+            val image = cover?.let { Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(it.toInt()) }.asImageBitmap() }
+            everyLook().filterKeys { "amoled=false" in it }.forEach { (name, look) ->
+                colors = look
+                update(ui.copy(cover = image, coverColors = image != null))
+                val button = control("Play episode 1").getBoundsInRoot()
+                val y = (button.top + button.bottom) / 2
+                fun around(): Pair<Color, Color> {
+                    val picture = compose.onRoot().captureToImage().toPixelMap()
+                    return compose.density.run {
+                        picture[(button.left - 4.dp).roundToPx(), y.roundToPx()] to picture[(button.left + 6.dp).roundToPx(), y.roundToPx()]
+                    }
+                }
+                // The colors are found on another thread
+                compose.runUntil { (around().first == look.background) == (image == null) }
+                val (page, shape) = around()
+                assertEquals(name, look.primary, shape)
+                assertTrue("$cover, $name: ${contrast(shape, page)}", contrast(shape, page) >= 3f)
+            }
+        }
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun a_title_opens_on_the_phone() {
@@ -887,6 +947,36 @@ class DetailsScreenTest {
     }
 
     @Test
+    fun a_title_can_be_incognito() {
+        start(DetailsUi(item, show(3)))
+        val says = hasText("Hoshi Stream, 3 episodes · Incognito")
+        compose.onNode(says).assertDoesNotExist()
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Make incognito")
+        compose.press(Key.DirectionCenter)
+        compose.onNode(says).assertExists()
+        assertMoreFocused()
+
+        compose.press(Key.DirectionCenter)
+        goDownTo("Turn off incognito")
+        compose.press(Key.DirectionCenter)
+        compose.onNode(says).assertDoesNotExist()
+        assertEquals(listOf("incognito true", "incognito false"), calls)
+    }
+
+    // The title alone can't be taken out of it
+    @Test
+    fun a_title_of_an_incognito_source() {
+        start(DetailsUi(item, show(3), incognito = TitleIncognito.Source))
+        compose.onNodeWithText("Hoshi Stream, 3 episodes · Incognito source").assertExists()
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Mark all as watched")
+        listOf("Make incognito", "Turn off incognito").forEach { control(it).assertDoesNotExist() }
+    }
+
+    @Test
     fun bookmark_an_episode() {
         val isBookmarked = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Bookmarked")
         start(DetailsUi(item, show(3)))
@@ -996,5 +1086,175 @@ class DetailsScreenTest {
         update(ui.copy(info = show(50), watched = watched(1..30)))
         assertFocused("Play episode 31")
         control("25–48").assertIsSelected()
+    }
+
+    private val model = AiEngineInfo("Model", onDevice = true, destination = null)
+
+    private fun openMore() {
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Read description")
+    }
+
+    @Test
+    fun a_short_summary() {
+        start(DetailsUi(item, show(3), description = "A long story", canSummarize = true))
+        openMore()
+        goDownTo("Short summary")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("summarize"), calls)
+        compose.onNodeWithText("Writing…").assertIsDisplayed()
+        compose.onNode(announced and hasText("Writing…")).assertExists()
+        update(ui.copy(summary = AiTextState.Streaming("- A road", model)))
+        // Not the text, which would be read again with each word
+        compose.onNode(announced).assert(hasText("Written by AI on this TV"))
+        compose.onNode(announced and hasText("- A road")).assertDoesNotExist()
+        compose.onNodeWithText("- A road").assertIsDisplayed()
+        compose.onNodeWithText("Written by AI on this TV").assertIsDisplayed()
+
+        update(ui.copy(summary = AiTextState.Error("no memory")))
+        compose.onNodeWithText("no memory").assertDoesNotExist()
+        compose.onNode(announced).assert(hasText("That didn't work this time."))
+        compose.press(Key.DirectionDown)
+        assertFocused("Try again")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("summarize", "summarize"), calls)
+        update(ui.copy(summary = AiTextState.Done("- A road\n- A lantern", model)))
+        compose.onNodeWithText("- A road\n- A lantern").assertIsDisplayed()
+
+        compose.pressBack()
+        assertMoreFocused()
+        assertEquals("stop summary", calls.last())
+    }
+
+    @Test
+    fun leaving_the_page_stops_its_summary() {
+        start(DetailsUi(item, show(3), canSummarize = true))
+        openMore()
+        goDownTo("Short summary")
+        compose.press(Key.DirectionCenter)
+        onScreen = false
+        compose.waitForIdle()
+        assertEquals(listOf("summarize", "stop summary"), calls)
+    }
+
+    // While the engine is gone, the shared code does nothing and says nothing
+    @Test
+    fun a_summary_that_never_begins() {
+        start(DetailsUi(item, show(3), canSummarize = true))
+        openMore()
+        goDownTo("Short summary")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(summary = AiTextState.Idle))
+        compose.onNodeWithText("Writing…").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(11_000)
+        compose.press(Key.DirectionDown)
+        assertFocused("Try again")
+    }
+
+    @Test
+    fun moods_from_a_model() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Suggest moods")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("suggest moods"), calls)
+        assertFocused("Choosing moods…")
+        compose.press(Key.DirectionCenter)
+        assertEquals(1, calls.size)
+        update(ui.copy(moods = listOf("cozy", "dark"), suggestingMoods = false))
+        // It says what was chosen, and stays where it is
+        assertFocused("Added: cozy, dark")
+        compose.press(Key.DirectionCenter)
+        assertEquals(1, calls.size)
+
+        compose.pressBack()
+        assertMoreFocused()
+        assertEquals(listOf("suggest moods", "stop moods"), calls)
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("New mood")
+        compose.press(Key.DirectionDown)
+        assertFocused("New mood")
+    }
+
+    // Only what the model chose is its work
+    @Test
+    fun a_mood_by_hand_is_not_the_models() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Suggest moods")
+        compose.press(Key.DirectionCenter)
+        goUpTo("cozy")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(moods = listOf("cozy", "dark"), suggestingMoods = false))
+        assertFocused("cozy")
+        // Neither is one that comes later
+        update(ui.copy(moods = listOf("cozy", "dark", "rainy")))
+        goDownTo("Added: dark")
+        control("Added: dark").assert(hasText("rainy", substring = true).not())
+    }
+
+    @Test
+    fun a_new_mood_is_not_the_models_either() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Suggest moods")
+        compose.press(Key.DirectionCenter)
+        goUpTo("New mood")
+        compose.press(Key.DirectionCenter)
+        write("Snow day")
+        update(ui.copy(moods = ui.moods + "dark", suggestingMoods = false))
+        goDownTo("Added: dark")
+        control("Added: dark").assert(hasText("snow", substring = true, ignoreCase = true).not())
+    }
+
+    @Test
+    fun a_chosen_mood_leaves_the_suggestion_where_it_is() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(moods = listOf("cozy"), canSuggestMoods = false))
+        goDownTo("Suggest moods")
+        control("Suggest moods").assert(hasText("Only while no mood is chosen"))
+        compose.press(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun without_a_model_there_is_nothing_of_it() {
+        start(DetailsUi(item, show(3), description = "A long story", favorite = true, updatesOff = false))
+        openMore()
+        compose.press(Key.DirectionDown, times = 12)
+        control("Short summary").assertDoesNotExist()
+        goDownToFromTop("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("New mood")
+        compose.press(Key.DirectionDown)
+        assertFocused("New mood")
+        control("Suggest moods").assertDoesNotExist()
+    }
+
+    private val announced = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    private fun goUpTo(text: String) {
+        repeat(40) {
+            if (compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isNotEmpty()) return
+            compose.press(Key.DirectionUp)
+        }
+        assertFocused(text)
+    }
+
+    private fun goDownToFromTop(text: String) {
+        compose.press(Key.DirectionUp, times = 12)
+        goDownTo(text)
     }
 }

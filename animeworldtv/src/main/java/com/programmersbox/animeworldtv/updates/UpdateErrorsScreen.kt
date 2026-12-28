@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
@@ -31,11 +32,13 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.details.RowGrowth
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleHost
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.titles.titles
+import com.programmersbox.animeworldtv.ui.AiPanel
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.KeepFocusInView
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
@@ -50,15 +53,19 @@ import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.ui.rememberWhile
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.updatecheck.ItemFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.failureMessage
+import com.programmersbox.kmpuiviews.domain.updatecheck.knownError
 import com.programmersbox.kmpuiviews.presentation.updatecheck.FailureGroup
 import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsMessage
 import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsViewModel
 import com.programmersbox.kmpuiviews.presentation.updatecheck.groupFailures
 import com.programmersbox.kmpuiviews.presentation.updatecheck.message
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import org.koin.compose.koinInject
@@ -141,6 +148,12 @@ fun UpdateErrorsScreen(
     // The errors themselves, because a check may solve them while their panel is open
     var opened by remember { mutableStateOf<SourceErrors?>(null) }
     var onPhone by remember { mutableStateOf<QrChoice?>(null) }
+    val canExplain by viewModel.explainAvailable.collectAsState()
+    val incognito = koinInject<FavoritesRepository>().stored { incognitoNames() }
+    // Not one that the app has words for, and nothing of an incognito title goes to a model
+    val unknown = opened?.titles?.map { it.first }.orEmpty()
+        .find { it.knownError() == null && incognito?.hides(it.url, it.source) == false }
+    var explaining by remember { mutableStateOf<ItemFailure?>(null) }
 
     val covered by rememberUpdatedState(opener.state != null)
     val isTopPage = LocalIsTopPage.current
@@ -244,8 +257,22 @@ fun UpdateErrorsScreen(
                             )
                         )
                     }
-                },
+                } + listOfNotNull(
+                    TvPanelItem("explain", "Explain the error", icon = Icons.Default.AutoAwesome) { explaining = unknown }
+                        .takeIf { canExplain && unknown != null }
+                ),
                 onDismiss = { opened = null },
+            )
+            // Still known when the panel closes, to stop it then
+            val explained = rememberWhile(explaining != null, explaining)
+            AiPanel(
+                visible = explaining != null,
+                title = "What this means",
+                subtitle = explained?.title,
+                state = explained?.let { viewModel.explanation(it).collectAsState().value } ?: AiTextState.Idle,
+                onStart = { if (explained != null) viewModel.explain(explained) },
+                onStop = { if (explained != null) viewModel.stopExplaining(explained) },
+                onDismiss = { explaining = null },
             )
             TvQrPanel(onPhone != null, "Send to phone", listOfNotNull(onPhone), onDismiss = { onPhone = null })
 

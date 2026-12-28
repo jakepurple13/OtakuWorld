@@ -1,31 +1,46 @@
 package com.programmersbox.animeworldtv.titles
 
 import android.content.Context
+import com.programmersbox.animeworldtv.ai.NoAiText
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.repository.ListRepository
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.lang.reflect.Proxy
 
+/** For tests without a model. */
+fun noListFit() = ListFit(NoAiText, isIncognito = { error("unused") }, suggest = { error("unused") })
+
 /** The user's lists in memory, behind the real repository. Not signed in. */
 class TestLists(context: Context) {
     val all = MutableStateFlow(emptyList<CustomList>())
+
+    /** Nothing new can be written. */
+    var isFull = false
 
     val dao = proxy<ListDao> { method, args ->
         when (method) {
             "getAllLists" -> all
             "getCustomListItemFlow" -> all.map { lists -> lists.find { it.item.uuid == args[0] } }
+            "getCustomListItem" -> all.value.find { it.item.uuid == args[0] }
             "create" -> all.update { listOf(CustomList(CustomListItem(uuid = args[0] as String, name = args[0] as String), emptyList())) + it }
             "updateFullList" -> (args[0] as CustomListItem).let { item ->
                 all.update { lists -> lists.map { if (it.item.uuid == item.uuid) it.copy(item = item) else it } }
             }
             "removeList" -> all.update { lists -> lists.filterNot { it.item.uuid == (args[0] as CustomList).item.uuid } }
-            "createList" -> 1L.also { all.update { listOf(CustomList(args[0] as CustomListItem, emptyList())) + it } }
+            "updateCoverImageUrl" -> all.update { lists ->
+                lists.map { if (it.item.uuid == args[0]) it.copy(item = it.item.copy(coverImageUrl = args[1] as String)) else it }
+            }
+            "addItem" -> all.update { lists ->
+                lists.map { if (it.item.uuid == (args[0] as CustomListInfo).uuid) it.copy(list = it.list + args[0] as CustomListInfo) else it }
+            }
+            "createList" -> if (isFull) throw IOException("disk is full") else 1L.also { all.update { listOf(CustomList(args[0] as CustomListItem, emptyList())) + it } }
             "addToList" -> add(args.take(6).map { it as String })
             "removeItem" -> all.update { lists -> lists.map { it.copy(list = it.list - args[0] as CustomListInfo) } }
             else -> error(method)

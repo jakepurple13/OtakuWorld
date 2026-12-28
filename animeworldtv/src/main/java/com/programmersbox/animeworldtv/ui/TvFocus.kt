@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -349,6 +350,19 @@ internal class FocusFallback(private val whileEmpty: String) {
         }
         keys = newKeys
         return key
+    }
+
+    companion object {
+        /** For a page whose items can go while another page is over it. */
+        fun saver(whileEmpty: String) = listSaver<FocusFallback, String>(
+            save = { listOf(it.key) + it.keys },
+            restore = { saved ->
+                FocusFallback(whileEmpty).apply {
+                    key = saved.first()
+                    keys = saved.drop(1)
+                }
+            },
+        )
     }
 }
 

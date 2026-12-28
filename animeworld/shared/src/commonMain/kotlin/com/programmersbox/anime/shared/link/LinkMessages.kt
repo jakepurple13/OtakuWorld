@@ -26,13 +26,22 @@ sealed interface LinkMessage
 
 @Serializable
 @SerialName("PairRequest")
-data class PairRequest(val code: String, val phoneName: String) : LinkMessage {
+data class PairRequest(
+    val code: String,
+    val phoneName: String,
+    /** It knows [BackupStart]. False from an older app. */
+    val takesBackups: Boolean = false,
+) : LinkMessage {
     override fun toString() = "PairRequest(phoneName=$phoneName)"
 }
 
 @Serializable
 @SerialName("Login")
-data class Login(val token: String) : LinkMessage {
+data class Login(
+    val token: String,
+    /** As in [PairRequest]. */
+    val takesBackups: Boolean = false,
+) : LinkMessage {
     override fun toString() = "Login(…)"
 }
 
@@ -101,6 +110,37 @@ data class SetupPassword(
     val id: Long = 0,
 ) : LinkMessage {
     override fun toString() = "SetupPassword(…)"
+}
+
+/** How the phone is doing with the backup of a [BackupStart]. */
+@Serializable
+@SerialName("BackupReply")
+data class BackupReply(
+    /** The [BackupStart.id]. */
+    val id: Long,
+    val status: BackupStatus,
+    /** How many bytes it has. */
+    val received: Long = 0,
+) : LinkMessage
+
+/** All but the first two are the end. */
+@Serializable
+enum class BackupStatus {
+    Receiving,
+
+    /** The phone has everything, and asks its user where to save it. */
+    Asking,
+    Saved,
+    Declined,
+    Busy,
+    TooBig,
+
+    /** Its storage has no space. */
+    Full,
+
+    /** The app isn't in front, so it can't ask. */
+    Background,
+    Failed,
 }
 
 // endregion
@@ -184,6 +224,38 @@ data class SetupProgress(
 @Serializable
 @SerialName("SetupRefused")
 data class SetupRefused(val why: LinkRefusal) : LinkMessage
+
+/**
+ * A backup of the TV, for a phone that [takes backups][Login.takesBackups]. Its pieces follow after the first [BackupReply].
+ *
+ * @param name of the file
+ */
+@Serializable
+@SerialName("BackupStart")
+data class BackupStart(val id: Long, val name: String, val bytes: Long) : LinkMessage
+
+/** The next piece, in order. At most [MAX_BYTES], and never more than [MAX_AHEAD] that the phone hasn't replied to. */
+@Serializable
+@SerialName("BackupData")
+class BackupData(@Serializable(with = Base64Bytes::class) val bytes: ByteArray) : LinkMessage {
+    init {
+        require(bytes.size <= MAX_BYTES) { "A piece of a backup has at most $MAX_BYTES bytes, not ${bytes.size}" }
+    }
+
+    override fun equals(other: Any?) = other is BackupData && bytes.contentEquals(other.bytes)
+    override fun hashCode() = bytes.contentHashCode()
+    override fun toString() = "BackupData(${bytes.size} bytes)"
+
+    companion object {
+        const val MAX_BYTES = 64 * 1024
+        const val MAX_AHEAD = 8 * MAX_BYTES
+    }
+}
+
+/** That was all of it. */
+@Serializable
+@SerialName("BackupEnd")
+data class BackupEnd(val id: Long) : LinkMessage
 
 @Serializable
 data class SetupStep(val kind: SetupKind, val status: SetupStatus, val detail: String? = null)

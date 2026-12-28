@@ -5,17 +5,25 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModelStore
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.programmersbox.animeworldtv.extensions.WaitingToInstall
 import com.programmersbox.animeworldtv.extensions.isApk
+import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.installViaCatalogs
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.logFailures
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -26,13 +34,18 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** How [ExtensionSetup] installs. */
+/** How the Extensions page and [ExtensionSetup] install. */
 interface ExtensionInstaller {
-    /** Asks the repos anew. Before everything else. */
+    /** Asks the repos anew. Before [catalogs] and [installed]. */
     suspend fun refresh()
 
     /** What the repos have, by the name of the catalog, in the order of the Extensions page. */
@@ -41,7 +54,12 @@ interface ExtensionInstaller {
     /** The packages that this TV has. */
     suspend fun installed(): Set<String>
 
-    /** Ends when the install has ended, however that was. If nobody collects it anymore, the install is given up. */
+    /**
+     * Ends when the install has ended, however that was. If nobody collects it anymore, the install is given up. While it waits
+     * for others or for the user to be there, it says so again and again, so that only silence means that nobody answers.
+     *
+     * What somebody else installs between this call and the start is left out.
+     */
     fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus>
     fun canInstallApks(): Boolean
 
@@ -64,17 +82,21 @@ fun installQueue(context: Context): Flow<Map<String, WorkInfo.State>> = WorkMana
  * The one behind the Extensions page, but its own instance, because that page can close.
  *
  * @param queue the installs that run one after the other, by the ID that they have in [downloads]
+ * @param ownInstallers the catalogs that may install an extension themselves
  * @param reload finds out again which extensions are installed
- * @param isPackage whether Android has an app with this package name
+ * @param installedVersion the version of the app that Android has with this package name, or null if it has none
+ * @param sayAgain how often an install says that it still waits. Shorter than what the callers have patience for.
  */
 class ViewModelInstaller(
     private val newViewModel: () -> ExtensionListViewModel,
     private val downloads: DownloadStateInterface,
     private val queue: Flow<Map<String, WorkInfo.State>>,
+    private val ownInstallers: () -> List<KmpExternalCustomApiServicesCatalog>,
     private val reload: suspend () -> Unit,
-    private val isPackage: (String) -> Boolean,
+    private val installedVersion: (String) -> String?,
     private val canInstall: () -> Boolean,
     private val isInFront: suspend () -> Boolean,
+    private val sayAgain: Duration = 1.minutes,
 ) : ExtensionInstaller {
     private val store = ViewModelStore()
     private lateinit var viewModel: ExtensionListViewModel
@@ -98,25 +120,57 @@ class ViewModelInstaller(
     override suspend fun installed(): Set<String> = withContext(Dispatchers.Main) {
         // Android knows more than the list of extensions, for example one that doesn't load
         val offered = viewModel.catalogs.values.filterIsInstance<CatalogUi.Loaded>().flatMap { it.items }.map { it.remote.packageName }
-        viewModel.installedPackages + offered.filter(isPackage)
+        viewModel.installedPackages + offered.filter { installedVersion(it) != null }
     }
 
-    override fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus> = flow {
+    /** For the APKs of everybody who installs, or Android would ask about two at once. */
+    private val turn = Mutex()
+
+    override fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus> {
+        if (!remote.isApk) return flow { installNow(remote) }.flowOn(Dispatchers.Main)
+        val versionBefore = installedVersion(remote.packageName)
+        return channelFlow {
+            val waits = launch(Dispatchers.Default) {
+                while (true) {
+                    delay(sayAgain)
+                    send(WaitingToInstall)
+                }
+            }
+            turn.withLock {
+                val version = installedVersion(remote.packageName)
+                // One that had this version before is broken, or nobody would install it
+                val isDone = version != versionBefore && version == remote.version
+                // Waiting can have taken long, and the user can be busy with something else now
+                val mayAsk = isDone || isInFront()
+                waits.cancelAndJoin()
+                when {
+                    isDone -> send(DownloadAndInstallStatus.Installed)
+                    !mayAsk -> send(DownloadAndInstallStatus.Cancelled)
+                    else -> flow { installNow(remote) }.collect(::send)
+                }
+            }
+        }.flowOn(Dispatchers.Main)
+    }
+
+    private suspend fun FlowCollector<DownloadAndInstallStatus>.installNow(remote: KmpRemoteSources) {
         val link = remote.downloadLink
         // What waits in the chain fails without a try when the one before it fails, and that one ends a while after it said so
         val before = if (remote.isApk) queue.first { work -> work.values.all { it.isFinished } }.keys else emptySet()
 
+        emit(DownloadAndInstallStatus.Installing)
+        var failure: Exception? = null
+        if (installViaCatalogs(ownInstallers(), remote) { failure = it }) {
+            if (failure == null) logFailures(reload)
+            return emit(
+                failure?.let { DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, it.message ?: "Unknown error") }
+                    ?: DownloadAndInstallStatus.Installed
+            )
+        }
+
         val install = Install(link, before)
         var isOver = false
         try {
-            viewModel.install(remote)
-            emit(DownloadAndInstallStatus.Installing)
-            // A catalog that installs it itself. It has nothing to do with an APK.
-            val status = snapshotFlow { viewModel.catalogInstalls[link] }.first { it != DownloadAndInstallStatus.Installing }
-            if (status != null || !remote.isApk) {
-                isOver = true
-                return@flow emit(status ?: DownloadAndInstallStatus.Installed)
-            }
+            downloads.downloadAndInstall(link)
             emitAll(
                 combine(downloads.downloadList, queue, install::status)
                     .filterNotNull()
@@ -129,9 +183,9 @@ class ViewModelInstaller(
             )
         } finally {
             // Or Android's page would come up at some later time
-            if (!isOver && remote.isApk) withContext(NonCancellable) { giveUp(install) }
+            if (!isOver) withContext(NonCancellable) { giveUp(install) }
         }
-    }.flowOn(Dispatchers.Main)
+    }
 
     /** @param before the work that was there already */
     private class Install(private val link: String, private val before: Set<String>) {

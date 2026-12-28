@@ -60,19 +60,25 @@ private fun rowKey(phone: LinkedPhone) = "phone:${phone.id}"
 @Serializable
 data object LinkedPhonesKey : NavKey
 
+/** Null until they are read. */
+@Composable
+internal fun LinkedPhones.collectPhones(): List<LinkedPhone>? {
+    val phones by remember(this) {
+        phones.catch {
+            Log.w(TAG, "The linked phones can't be read", it)
+            emit(emptyList())
+        }.flowOn(Dispatchers.IO)
+    }.collectAsState(null)
+    return phones
+}
+
 @Composable
 fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkServer = koinInject()) {
     val navActions = LocalNavActions.current
     val scope = rememberCoroutineScope()
     val memory = rememberTvFocusMemory()
     val connected by server.connected.collectAsState()
-    // Null until they are read
-    val loaded by remember(linkedPhones) {
-        linkedPhones.phones.catch {
-            Log.w(TAG, "The linked phones can't be read", it)
-            emit(emptyList())
-        }.flowOn(Dispatchers.IO)
-    }.collectAsState(null)
+    val loaded = linkedPhones.collectPhones()
     val phones = loaded.orEmpty()
     var opened by remember { mutableStateOf<LinkedPhone?>(null) }
 

@@ -99,7 +99,7 @@ class TvBackTest {
 
     @Test
     fun back_closes_only_the_panel_on_a_page_above_another_and_after_the_app_was_in_the_background() {
-        shell.actions.navigate(Screen.ExtensionListScreen)
+        shell.actions.navigate(Screen.Settings)
         shell.show()
         compose.hold(Key.DirectionCenter)
         assertTrue(shell.panelOpen)
@@ -118,8 +118,8 @@ class TvBackTest {
         compose.press(Key.DirectionRight)
 
         repeat(2) { round ->
-            compose.runOnIdle { shell.actions.homeScreenNavigate(TvDestination.Extensions.key) }
-            shell.assertFocused("extensions 0")
+            compose.runOnIdle { shell.actions.homeScreenNavigate(TvDestination.Settings.key) }
+            shell.assertFocused("settings 0")
             if (round == 1) compose.press(Key.DirectionLeft)
             assertEquals(round == 1, shell.menuIsOpen)
 

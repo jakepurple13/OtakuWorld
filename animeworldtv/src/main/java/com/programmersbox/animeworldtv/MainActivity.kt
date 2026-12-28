@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
@@ -8,10 +9,13 @@ import androidx.lifecycle.lifecycleScope
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
+import com.programmersbox.animeworldtv.shell.TvLinks
 import com.programmersbox.animeworldtv.shell.TvRoot
+import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
@@ -50,10 +54,15 @@ class MainActivity : FragmentActivity() {
         get<TvFront>().follow(lifecycle)
         get<SetupReceiver>()
         get<SetupPages>()
+        get<TvAppearance>()
         get<LinkHost>().follow(lifecycle)
 
         // Its first use reads the key store
-        lifecycleScope.launch(Dispatchers.Default) { get<SyncManager>().start() }
+        lifecycleScope.launch(Dispatchers.Default) {
+            get<SyncManager>().start()
+            // Syncs when the internet comes back
+            get<AccountWork>()
+        }
 
         if (BuildConfig.SHOW_EXAMPLES) {
             lifecycleScope.launch(Dispatchers.Default) {
@@ -73,8 +82,18 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        get<TvLinks>().goOnWithUpdate()
+
+        // The intent of a restored activity was followed before
+        if (savedInstanceState == null) get<TvLinks>().follow(intent)
+
         setContent {
             TvRoot()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        get<TvLinks>().follow(intent)
     }
 }

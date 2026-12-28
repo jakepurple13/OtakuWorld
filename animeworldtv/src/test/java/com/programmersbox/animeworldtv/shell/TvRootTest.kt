@@ -2,25 +2,38 @@ package com.programmersbox.animeworldtv.shell
 
 import android.app.Application
 import android.content.pm.PackageInfo
+import android.graphics.Bitmap
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -46,33 +59,51 @@ import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.about.TestDownloads
+import com.programmersbox.animeworldtv.about.WantedUpdate
+import com.programmersbox.animeworldtv.about.release
+import com.programmersbox.animeworldtv.about.testNotes
+import com.programmersbox.animeworldtv.account.TestSync
+import com.programmersbox.animeworldtv.about.testUpdates
+import com.programmersbox.animeworldtv.account.testSignIn
+import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.TestAi
+import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.FilesContext
+import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
+import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.extensions.remoteItem
+import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LinkedPhones
+import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.readInvite
+import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
-import com.programmersbox.animeworldtv.passTime
-import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.player.testUpscaling
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.animeworldtv.settings.PlayerStyleKey
+import com.programmersbox.animeworldtv.settings.SettingsSection
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
@@ -80,22 +111,35 @@ import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
+import com.programmersbox.animeworldtv.setup.SetupStyleKey
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.setup.TvUse
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.titles.noListFit
+import com.programmersbox.animeworldtv.ui.TvAppearance
+import com.programmersbox.animeworldtv.ui.TvCardSize
+import com.programmersbox.animeworldtv.ui.TvColors
+import com.programmersbox.animeworldtv.ui.TvThemeColor
+import com.programmersbox.animeworldtv.ui.tvCardSize
+import com.programmersbox.animeworldtv.ui.tvColors
+import com.programmersbox.animeworldtv.ui.tvThemeColor
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
+import com.programmersbox.datastore.ColorBlindnessType
+import com.programmersbox.datastore.ColorVisionMode
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ActivityDao
 import com.programmersbox.favoritesdatabase.BlurHashDao
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NoteItem
 import com.programmersbox.favoritesdatabase.NotesDao
@@ -116,13 +160,18 @@ import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
-import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -135,14 +184,18 @@ import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
+import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
@@ -161,8 +214,14 @@ import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.supabaseintegration.repository.ActivityRepository
+import com.programmersbox.telemetry.Analytics
+import com.programmersbox.telemetry.CrashReporter
+import com.programmersbox.telemetry.NoOpAnalytics
+import com.programmersbox.telemetry.NoOpCrashReporter
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -172,11 +231,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -200,6 +262,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.programmersbox.animeworldtv.account.proxy as testProxy
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -226,9 +289,12 @@ class TvRootTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val actions = Navigation3Actions(TvHome)
+    private var release: AppUpdate.AppUpdates? = null
+    private lateinit var updates: AppUpdateRepository
+    private var storedSettings: Flow<Settings> = flowOf(Settings())
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
-            override val data = flowOf(Settings())
+            override val data get() = storedSettings
             override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
         }
     )
@@ -360,15 +426,7 @@ class TvRootTest {
         }
     }
 
-    private val noAi: AiText by lazy {
-        proxy {
-            when {
-                it.startsWith("availab") -> flowOf(null)
-                it.startsWith("automatic") -> flowOf(AutomaticAi.Off)
-                else -> null
-            }
-        }
-    }
+    private var aiText: AiText = NoAiText
     private val noReport = proxy<UpdateCheckReportStore> { if (it == "getReport") flowOf(null) else error(it) }
 
     private val bookmarks = BookmarkRepository(
@@ -435,6 +493,7 @@ class TvRootTest {
     ) { emptyList() }
 
     private var favoriteCount = 0
+    private val covers = SharedCoverBitmaps()
 
     /** Of a TV without extensions that don't load. */
     private fun use() = TvUse(itemDao, proxy { emptyList<Any>() }, proxy { emptyList<Any>() }, settings, sources, { emptyList() }) { false }
@@ -442,12 +501,34 @@ class TvRootTest {
     private lateinit var setupReceiver: () -> SetupReceiver
     private lateinit var setupPages: () -> SetupPages
 
+    /** Seconds that were watched. */
+    private val secondsWatched = CopyOnWriteArrayList<Long>()
+    private val activity = testProxy<ActivityDao> { method, args ->
+        when (method) {
+            "incrementSeconds" -> secondsWatched.add(args[0] as Long)
+            "markDirtyNow" -> Unit
+            else -> error(method)
+        }.let { }
+    }
+
     private val surroundings = module {
         single { actions }
         single { server }
         single { LinkTyping(server) }
         single { linkedPhones }
+        single { testSignIn() }
+        single<ActivityDao> { activity }
+        single { ActivityRepository(activity, get(), TestSync().manager) }
         single { ExtensionSetup(installer) }
+        single {
+            ExtensionInstalls(object : ExtensionInstaller by installer {
+                override fun install(remote: KmpRemoteSources) = flow<DownloadAndInstallStatus> {
+                    installs += remote.name
+                    awaitCancellation()
+                }
+            })
+        }
+        viewModel { ReposViewModel(settings) { emptyList() } }
         single {
             SetupReceiver(
                 server, setupRestore(), get(),
@@ -459,11 +540,25 @@ class TvRootTest {
         single { SetupPages(actions, get<SetupReceiver>().state, get(), get(), get(), use()) }
         single<InAppNotifier> { DefaultInAppNotifier() }
         single { settings }
+        single { testUpdates { release }.also { updates = it } }
+        single<DownloadStateInterface> { TestDownloads() }
+        single { AppUpdateStatusStore() }
+        single { WantedUpdate(compose.activity) }
+        viewModel {
+            val build = ReleaseNotesBuildInfo("AnimeWorldTV", "34.0.0", isPrerelease = false)
+            AppUpdateViewModel(it.get(), get(), testNotes(), get(), get(), get(), build)
+        }
+        single { TvAppearance(get()) }
         single { currentSource }
         single { sources }
         single { DateTimeFormatHandler(compose.activity) }
         single<ItemDao> { itemDao }
         single { DataStoreHandling() }
+        single { DailyOverviewSettings(get()) }
+        single { testUpscaling() }
+        single { TvAi(DeviceSpecs(0, runsLocalModels = false)) {} }
+        single<Analytics> { NoOpAnalytics }
+        single<CrashReporter> { NoOpCrashReporter }
         viewModel {
             RecentViewModel(
                 dao = itemDao,
@@ -490,22 +585,24 @@ class TvRootTest {
         viewModel { UpdatesViewModel(itemDao, favorites, noReport, TestWork()) }
         viewModel {
             val repository = NotificationRepository(compose.activity, itemDao)
-            NotificationScreenViewModel(itemDao, repository, noAi, noReport, UpdateSummaryCache(), get())
+            NotificationScreenViewModel(itemDao, repository, aiText, noReport, UpdateSummaryCache(), get())
         }
         viewModel {
             FavoriteViewModel(
                 sourceRepository = sources,
                 favoritesRepository = favorites,
                 searchRepository = FavoritesSearchRepository(itemDao, unused()),
-                aiText = noAi,
-                moodRepository = MoodRepository(itemDao, noAi),
+                aiText = aiText,
+                moodRepository = MoodRepository(itemDao, aiText),
             )
         }
-        single { SharedCoverBitmaps() }
+        single { covers }
         single { StorageHolder() }
         single { startEpisode }
-        single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites) }
-        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), get(), noAi, unused()) }
+        single { IncognitoRepository(itemDao, SystemAlerter(itemDao, compose.activity, "tv")) }
+        single { noListFit() }
+        single { TitleEdits(bookmarks, MoodRepository(itemDao, aiText), favorites, get()) }
+        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), get(), aiText, unused()) }
         single<NotesDao> { notesDao }
         single<TranslationModelHandler> { proxy { if (it == "isAvailable") canTranslate else error(it) } }
         single<TranslationHandler> {
@@ -521,6 +618,7 @@ class TvRootTest {
                 favoritesRepository = favorites,
                 continueWatching = testContinueWatchingLog(compose.activity),
                 remote = PlayerRemote(compose.activity),
+                upscalingProbe = testUpscaling(),
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }
@@ -554,9 +652,9 @@ class TvRootTest {
                 imageModifier = ImageModifier(compose.activity),
                 bookmarkRepository = bookmarks,
                 sharedCoverBitmaps = get(),
-                aiText = noAi,
+                aiText = aiText,
                 tldrCache = TldrCache(),
-                moodRepository = MoodRepository(itemDao, noAi),
+                moodRepository = MoodRepository(itemDao, aiText),
                 crashReporter = unused(),
                 settings = settings,
             )
@@ -595,25 +693,34 @@ class TvRootTest {
 
     private inline fun <reified T> unused() = proxy<T> { error(it) }
 
-    private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) =
+    private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) = proxyWithArguments<T> { method, _ -> answer(method) }
+
+    private inline fun <reified T> proxyWithArguments(crossinline answer: (String, Array<Any?>) -> Any?) =
         Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { self, method, args ->
             // Compose compares what it remembers
-            if (method.name == "equals") self === args[0] else answer(method.name)
+            if (method.name == "equals") self === args[0] else answer(method.name, args ?: emptyArray())
         } as T
 
-    private val itemDao = proxy<ItemDao> {
-        when (it) {
-            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow", "getAllIncognitoSources" -> flowOf(emptyList<Any>())
+    private val incognito = MutableStateFlow(emptyList<IncognitoSource>())
+    private val itemDao = proxyWithArguments<ItemDao> { method, args ->
+        when (method) {
+            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
             "getAllNotificationCount" -> flowOf(0)
             "getAllFavoritesSync" -> List(favoriteCount) { it }
             "getAllChaptersSync" -> emptyList<Any>()
+            "getAllIncognitoSources" -> incognito
+            "insertIncognitoSource" -> incognito.update { it + args[0] as IncognitoSource }
+            "updateIncognitoSource" -> incognito.update { rows ->
+                rows.map { if (it.source == args[0]) it.copy(isIncognito = args[1] as Boolean) else it }
+            }
+            "deleteIncognitoSource" -> incognito.update { rows -> rows.filterNot { it.source == args[0] } }
             "getIncognitoSourceByName" -> emptyFlow<Any>()
             "getIncognitoSourceSync" -> null
             "doesIncognitoSourceExistSync" -> false
             "containsItem" -> flowOf(false)
-            "getAllChapters", "favoriteMoodRows", "listMoodsFlow" -> flowOf(emptyList<Any>())
+            "getAllChapters", "favoriteMoodRows", "listMoodsFlow", "getSkippedUpdateSources" -> flowOf(emptyList<Any>())
             "getDbModel", "moodsFlow" -> flowOf(null)
-            else -> error(it)
+            else -> error(method)
         }
     }
 
@@ -674,12 +781,110 @@ class TvRootTest {
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
-        compose.onNodeWithText("Add a repo link").assertExists()
-        waitFor(isFocused() and hasText("Hoshi"))
+        waitFor(isFocused() and hasText("Account and sync"))
+        waitFor(isFocused() and hasText("No linked phones"))
+        assertEquals(TvDestination.Settings.key, actions.backStack.last())
 
         compose.pressBack()
         waitFor(isFocused() and hasText("Hoshi 0"))
         assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun an_update_is_on_home_until_it_is_put_off() {
+        release = release()
+        // Another test may have allowed it
+        shadowOf(compose.activity.packageManager).setCanRequestPackageInstalls(false)
+        showHome("Hoshi 0")
+        runBlocking { updates.check() }
+        waitFor(hasText("App update"))
+        waitForFocus("Hoshi 0")
+        compose.press(Key.DirectionDown)
+        waitForFocus("Update")
+        ok()
+        waitForFocus("Allow installs")
+        assertEquals(listOf(TvHome, Screen.AppUpdate(startDownload = false)), actions.backStack.toList())
+
+        compose.press(Key.DirectionDown)
+        waitForFocus("Remind me later")
+        ok()
+        // Its row is gone, and focus is on what was above it
+        waitForFocus("Hoshi 0")
+        compose.runUntil { compose.onAllNodes(hasText("App update")).fetchSemanticsNodes().isEmpty() }
+        waitForFocus("Hoshi 0")
+        assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun settings_opens_extensions_and_linked_phones() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        compose.press(Key.DirectionRight)
+        waitFor(isFocused() and hasText("Sync account") and hasText("Not signed in"))
+        compose.press(Key.DirectionDown, times = 2)
+        waitFor(isFocused() and hasText("Linked phones"))
+        ok()
+        waitForFocus("Link a phone")
+        assertEquals(listOf(TvHome, Screen.Settings, LinkedPhonesKey), actions.backStack.toList())
+        compose.pressBack()
+        waitForFocus("Linked phones")
+
+        compose.pressBack()
+        waitForFocus("Account and sync")
+        compose.press(Key.DirectionDown)
+        waitForFocus("2 installed")
+        compose.press(Key.DirectionRight)
+        waitForFocus("Install, update, remove")
+        ok()
+        waitForFocus("Hoshi")
+        assertEquals(listOf(TvHome, Screen.Settings, Screen.ExtensionListScreen), actions.backStack.toList())
+        compose.pressBack()
+        waitForFocus("Install, update, remove")
+    }
+
+    @Test
+    fun settings_opens_the_incognito_page() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        repeat(SettingsSection.entries.size) {
+            if (compose.onAllNodes(isFocused() and hasText("Privacy")).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        waitForFocus("Nothing is incognito")
+        compose.press(Key.DirectionRight)
+        waitForFocus("Incognito")
+        ok()
+        waitForFocus("Hoshi")
+        assertEquals(listOf(TvHome, Screen.Settings, Screen.IncognitoScreen), actions.backStack.toList())
+        ok()
+        compose.runUntil { incognito.value.isNotEmpty() }
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Incognito") and hasText("1 incognito"))
+        assertEquals(listOf(TvHome, Screen.Settings), actions.backStack.toList())
+    }
+
+    @Test
+    fun settings_opens_the_player_styles() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        compose.press(Key.DirectionDown, times = 2)
+        waitForFocus("Player")
+        compose.press(Key.DirectionRight)
+        waitForFocus("Player style")
+        ok()
+        waitForFocus("Full-width bars that slide in")
+        assertEquals(listOf(TvHome, Screen.Settings, PlayerStyleKey), actions.backStack.toList())
+        compose.press(Key.DirectionRight)
+        compose.pressBack()
+        waitForFocus("Player style")
+        assertEquals(PlayerStyle.Classic, runBlocking { videoPlayerStyle.get() })
+
+        ok()
+        waitForFocus("Full-width bars that slide in")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitFor(isFocused() and hasText("Player style") and hasText("Floating"))
+        assertEquals(listOf(TvHome, Screen.Settings), actions.backStack.toList())
+        assertEquals(PlayerStyle.Floating, runBlocking { videoPlayerStyle.get() })
     }
 
     @Test
@@ -1026,7 +1231,7 @@ class TvRootTest {
         chooseIcon("Find in other sources")
         waitFor(isFocused() and hasText("a"))
 
-        compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Settings.key) }
         compose.runOnIdle { actions.goToDetails(item, OpenedFrom.RECENT) }
         // The page moved up as it was
         waitFor(isFocused() and hasContentDescription("Find in other sources"))
@@ -1039,7 +1244,7 @@ class TvRootTest {
         assertEquals(second, actions.backStack.last())
         compose.pressBack()
         compose.waitForIdle()
-        assertEquals(TvDestination.Extensions.key, actions.backStack.last())
+        assertEquals(TvDestination.Settings.key, actions.backStack.last())
         // From a page of the menu it goes home
         compose.pressBack()
         waitFor(isFocused() and hasText("Hoshi 0"))
@@ -1082,15 +1287,15 @@ class TvRootTest {
         compose.runOnIdle { actions.details(found, OpenedFrom.SEARCH) }
         waitFor(isFocused() and hasText("Play episode 1"))
         val details = actions.backStack.last()
-        compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Settings.key) }
         compose.runOnIdle { actions.goToDetails(found, OpenedFrom.SEARCH) }
         waitFor(isFocused() and hasText("Play episode 1"))
-        assertEquals(listOf(TvDestination.Extensions.key, details), actions.backStack.takeLast(2))
+        assertEquals(listOf(TvDestination.Settings.key, details), actions.backStack.takeLast(2))
         assertEveryPageIsThereOnce()
 
         compose.pressBack()
         compose.waitForIdle()
-        assertEquals(TvDestination.Extensions.key, actions.backStack.last())
+        assertEquals(TvDestination.Settings.key, actions.backStack.last())
 
         // The part it was in before still works
         compose.runOnIdle { actions.goToMenuPage(TvDestination.Browse.key) }
@@ -1229,6 +1434,73 @@ class TvRootTest {
     }
 
     @Test
+    fun a_model_sums_up_a_description_unless_it_is_incognito() {
+        val ai = TestAi(AiFeature.Tldr to "- A street\n- A lantern")
+        aiText = ai
+        hoshi.description = "A street with lanterns. ".repeat(20)
+        fun openMore() {
+            chooseIcon("More")
+            waitFor(isFocused() and hasText("Read description"))
+        }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        openMore()
+        waitFor(hasText("Short summary"))
+        incognito.value = listOf(IncognitoSource("https://Hoshi.example/0", "Hoshi 0", isIncognito = true))
+        compose.runUntil { compose.onAllNodes(hasText("Short summary")).fetchSemanticsNodes().isEmpty() }
+        assertEquals(emptyList<String>(), ai.prompts)
+
+        incognito.value = emptyList()
+        waitFor(hasText("Short summary"))
+        repeat(8) {
+            if (compose.onAllNodes(isFocused() and hasText("Short summary")).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        compose.press(Key.DirectionCenter)
+        waitFor(hasText("- A lantern", substring = true))
+        assertEquals(1, ai.prompts.size)
+    }
+
+    @Test
+    fun a_title_becomes_incognito_and_back() {
+        val says = hasText("Incognito", substring = true) and !hasClickAction()
+        fun choose(text: String) {
+            waitFor(isFocused() and hasText("Read description"))
+            repeat(8) {
+                if (compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+            }
+            compose.press(Key.DirectionCenter)
+        }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.onNode(says).assertDoesNotExist()
+        chooseIcon("More")
+        choose("Make incognito")
+        compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf(IncognitoSource("https://Hoshi.example/0", "Hoshi 0", isIncognito = true)), incognito.value)
+        waitFor(isFocused() and hasContentDescription("More"))
+        compose.press(Key.DirectionCenter)
+        choose("Turn off incognito")
+        compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isEmpty() }
+        assertEquals(emptyList<IncognitoSource>(), incognito.value)
+
+        incognito.value = listOf(IncognitoSource("Hoshi", "Hoshi", isIncognito = true))
+        waitFor(hasText("Incognito source", substring = true))
+        incognito.value = listOf(IncognitoSource("https://Hoshi.example/1", "Hoshi 1", isIncognito = true))
+        // Another title
+        compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun incognito_has_a_page() {
+        show()
+        compose.runOnIdle { actions.incognito() }
+        waitFor(isFocused() and hasText("Hoshi"))
+        compose.onNode(hasText("Kitsune") and hasClickAction()).assertExists()
+    }
+
+    @Test
     fun a_title_whose_extension_is_gone_says_so() {
         show()
         compose.runOnIdle { actions.details("Old show", "", "https://old.example", "", "old", OpenedFrom.OTHER) }
@@ -1260,6 +1532,22 @@ class TvRootTest {
         show("Get extensions")
     }
 
+    @Test
+    fun get_extensions_is_never_there_twice() {
+        sources.setSources(emptyList())
+        currentSource.tryEmit(null)
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        actions.extensionList()
+        show("Get extensions")
+
+        ok()
+        waitForFocus("Repos")
+        assertEquals(listOf(TvHome, Screen.Settings, Screen.RecentScreen, Screen.ExtensionListScreen), actions.backStack.toList())
+
+        compose.pressBack()
+        waitForFocus("Get extensions")
+    }
+
     /** Presses OK twice on "Update all", the second time before the rows show that anything started. */
     private fun updateAllTwice(fileType: String) {
         catalogs = listOf(Updates(fileType))
@@ -1270,9 +1558,10 @@ class TvRootTest {
         }
         show()
         compose.runOnIdle { actions.extensionList() }
-        waitFor(hasText("Update all"))
+        waitFor(hasText("Update all (2)"))
         compose.press(Key.DirectionUp)
-        compose.onNode(isFocused() and hasText("Update all")).assertExists()
+        compose.press(Key.DirectionRight, times = 4)
+        compose.onNode(isFocused() and hasText("Update all (2)")).assertExists()
 
         // Without giving the UI a turn in between
         compose.runOnUiThread {
@@ -1286,6 +1575,7 @@ class TvRootTest {
     @Test
     fun a_second_ok_on_update_all_does_not_start_a_catalogs_installs_again() {
         updateAllTwice("cs3")
+        compose.runUntil { installs.isNotEmpty() }
         // One after the other, and the first never ends
         assertEquals(listOf("Hoshi"), installs)
     }
@@ -1293,7 +1583,8 @@ class TvRootTest {
     @Test
     fun a_second_ok_on_update_all_does_not_start_the_downloads_again() {
         updateAllTwice("apk")
-        assertEquals(listOf("APK", "APK"), installs)
+        compose.runUntil { installs.isNotEmpty() }
+        assertEquals(listOf("Hoshi"), installs)
     }
 
     // region The first run
@@ -1307,6 +1598,65 @@ class TvRootTest {
     private fun isSetUp() = runBlocking { DataStoreHandling().hasGoneThroughOnboarding.get() }
 
     /** The page that the next start of the app begins with. */
+    @Test
+    fun a_page_from_a_notification_waits_for_the_first_page() {
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        pages.openOnTop { navigation.goToDailyOverview() }
+        compose.runUntil { navigation.backStack.size == 2 }
+        assertTrue(pages.isReady.value)
+        assertEquals(listOf(TvHome, Screen.DailyOverview()), navigation.backStack.toList())
+    }
+
+    // It would open by itself at the end of the episode, long after somebody asked for it
+    @Test
+    fun a_page_from_a_notification_does_not_wait_for_the_end_of_an_episode() {
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        compose.runUntil { pages.isReady.value }
+        navigation.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        pages.openOnTop { navigation.goToDailyOverview() }
+        compose.waitForIdle()
+        navigation.popBackStack()
+        compose.waitForIdle()
+        // One that is asked for later opens, so the first had its chance
+        pages.openOnTop { navigation.navigate(Screen.Settings) }
+        compose.runUntil { navigation.backStack.last() == Screen.Settings }
+        assertEquals(listOf(TvHome, Screen.Settings), navigation.backStack.toList())
+    }
+
+    @Test
+    fun a_page_from_a_notification_waits_until_nothing_is_typed() {
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        compose.runUntil { pages.isReady.value }
+        front.textPanels++
+        var isDropped = false
+        pages.openOnTop(onDropped = { isDropped = true }) { navigation.goToDailyOverview() }
+        compose.waitForIdle()
+        assertEquals(listOf<NavKey>(TvHome), navigation.backStack.toList())
+        front.textPanels--
+        compose.runUntil { navigation.backStack.size == 2 }
+        assertEquals(listOf(TvHome, Screen.DailyOverview()), navigation.backStack.toList())
+        assertFalse(isDropped)
+    }
+
+    // Its pages lead to a TV that can be used
+    @Test
+    fun a_page_from_a_notification_does_not_cover_the_first_run() {
+        newTv()
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        pages.openOnTop { navigation.goToDailyOverview() }
+        compose.runUntil { pages.isReady.value }
+        compose.waitForIdle()
+        assertEquals(listOf<NavKey>(WelcomeKey), navigation.backStack.toList())
+    }
+
     private fun nextStart(): NavKey {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
@@ -1367,6 +1717,80 @@ class TvRootTest {
 
         sources.setSources(emptyList())
         waitForFocus("Set up with phone")
+    }
+
+    private fun picture() = compose.onNode(isRoot()).captureToImage().toPixelMap()
+    private fun PixelMap.has(color: Color) = (0 until width).any { x -> (0 until height).any { y -> this[x, y] == color } }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_stored_look_reaches_the_app() {
+        runBlocking {
+            tvThemeColor.set(TvThemeColor.Green)
+            tvCardSize.set(TvCardSize.Large)
+        }
+        val shared = MutableStateFlow(Settings(amoledMode = true))
+        val disk = CompletableDeferred<Unit>()
+        // Setup doesn't need these
+        storedSettings = shared.onStart { disk.await() }
+        val koin = koinApplication { modules(surroundings, tvNavGraph()) }
+        compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
+        compose.runUntil { koin.koin.get<SetupPages>().isReady.value }
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
+
+        disk.complete(Unit)
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The current page in the menu
+        val green = tvColors(TvThemeColor.Green, Color.Black, amoled = true).secondary
+        picture().let {
+            assertTrue(it.has(green))
+            assertFalse(it.has(tvColors(TvThemeColor.Crimson, Color.Black, amoled = true).secondary))
+            assertEquals(Color.Black, it[5, it.height - 5])
+        }
+        waitForFocus("Hoshi 0")
+        assertEquals(TvCardSize.Large.cover.width, compose.onNode(isFocused()).getBoundsInRoot().width)
+
+        shared.value = shared.value.copy(
+            colorBlindnessType = ColorBlindnessType.Protanopia, colorVisionMode = ColorVisionMode.Simulate, colorVisionStrength = 1f,
+        )
+        compose.runUntil { !picture().has(green) }
+    }
+
+    @Test
+    fun a_new_activity_does_not_wait_for_the_stored_look_again() {
+        var activity by mutableStateOf(0)
+        val koin = koinApplication { modules(surroundings, tvNavGraph()) }
+        setupReceiver = { koin.koin.get() }
+        compose.setContent { KoinIsolatedContext(koin) { key(activity) { TvRoot() } } }
+        waitForFocus("Hoshi 0")
+        storedSettings = flow { awaitCancellation() }
+        activity++
+        compose.waitForIdle()
+        compose.onNode(isFocused()).assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun details_take_their_colors_from_the_cover_if_the_user_wants_that() {
+        val shared = MutableStateFlow(Settings(usePalette = false))
+        storedSettings = shared
+        show()
+        val cover = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF1040C0.toInt()) }.asImageBitmap()
+        covers.offer(SharedItemKey("https://Hoshi.example/0", "Hoshi"), cover)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        fun top() = picture().let { it[it.width * 11 / 20, 5] }
+        // Until the page has come in
+        compose.runUntil { top() == TvColors.background }
+        shared.value = shared.value.copy(usePalette = true)
+        // They are found on another thread
+        compose.runUntil { top().let { it.blue > it.red * 2 } }
+        shared.value = shared.value.copy(usePalette = false)
+        compose.runUntil { top() == TvColors.background }
     }
 
     // Many extensions can take long, and their owner has seen this TV before
@@ -1447,20 +1871,204 @@ class TvRootTest {
         assertEquals(WelcomeKey, nextStart())
     }
 
+    /** The last page of the first run, which is over by then. */
+    private fun waitForStyles(style: String = "Classic") {
+        waitForFocus("$style (selected)")
+        compose.onNodeWithText("Pick a player style").assertIsDisplayed()
+        compose.onNodeWithText("You can change it later in Settings.").assertIsDisplayed()
+        assertEquals(listOf(TvHome, SetupStyleKey), actions.backStack.toList())
+        assertTrue(isSetUp())
+        assertEquals(TvHome, nextStart())
+    }
+
+    private fun startWatching() {
+        compose.press(Key.DirectionDown)
+        waitForFocus("Start watching")
+        ok()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+    }
+
+    private fun toTheLastStep(disk: CompletableDeferred<Unit>? = null) {
+        newTv()
+        disk?.let(::slowDisk)
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForFocus("Repos")
+        compose.press(Key.DirectionUp)
+        waitForFocus("Next")
+    }
+
+    @Test
+    fun first_run_asks_for_it() {
+        toTheLastStep()
+        ok()
+        waitForStyles()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitFor(hasText("Floating (selected)"))
+        assertEquals(PlayerStyle.Floating, runBlocking { videoPlayerStyle.get() })
+        startWatching()
+        compose.onNodeWithText("Pick a player style").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_style_that_came_from_the_phone_is_kept() {
+        runBlocking { videoPlayerStyle.set(PlayerStyle.Theater) }
+        toTheLastStep()
+        ok()
+        waitForStyles("Cinematic")
+        compose.pressBack()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        assertEquals(PlayerStyle.Theater, runBlocking { videoPlayerStyle.get() })
+    }
+
+    /** Storing takes until [disk] is done, or fails with it. */
+    private fun slowDisk(disk: CompletableDeferred<Unit>) {
+        val stored = otakuDataStore
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                disk.await()
+                return stored.updateData(transform)
+            }
+        }
+    }
+
+    // Or a power cut there would bring the first run back
+    @Test
+    fun the_styles_wait_until_the_first_run_is_saved_as_done() {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
+        disk.complete(Unit)
+        waitForStyles()
+    }
+
+    // It may still have to store what the phone sent
+    @Test
+    fun a_disk_that_is_very_slow_still_stores_the_end_of_the_first_run() {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        waitForFocus("Classic (selected)")
+        assertFalse(isSetUp())
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() }
+        assertEquals(TvHome, nextStart())
+    }
+
+    /** What the user does, or gets to see, before the end of the first run is stored. */
+    private fun whileItIsStored(meanwhile: () -> Unit): List<NavKey> {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        meanwhile()
+        compose.waitForIdle()
+        val pages = actions.backStack.toList()
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() }
+        compose.waitForIdle()
+        assertEquals(pages, actions.backStack.toList())
+        return pages
+    }
+
+    @Test
+    fun the_styles_never_close_a_video_that_the_phone_started() {
+        val video = VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")
+        val pages = whileItIsStored { compose.runOnIdle { actions.navigate(video) } }
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey, video), pages)
+        compose.pressBack()
+        compose.pressBack()
+        waitForFocus("Next")
+        ok()
+        waitForStyles()
+    }
+
+    @Test
+    fun the_styles_do_not_follow_a_user_who_went_back() {
+        assertEquals(listOf(WelcomeKey), whileItIsStored { compose.pressBack() })
+        waitForFocus("Set up with remote")
+    }
+
+    @Test
+    fun the_styles_do_not_close_the_steps_of_a_new_setup() {
+        server.start("127.0.0.1")
+        val pages = whileItIsStored {
+            pair()
+            sendSetup("a")
+            waitForFocus("a")
+        }
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey, SetupStepsKey), pages)
+        compose.onNode(isFocused() and hasText("a")).assertExists()
+    }
+
+    // The page is the same one then, but what it shows isn't what "Done" was about
+    @Test
+    fun a_new_setup_right_after_done_goes_on() {
+        newTv()
+        val disk = CompletableDeferred<Unit>()
+        slowDisk(disk)
+        server.start("127.0.0.1")
+        showHome("Set up with phone")
+        pair()
+        sendSetup("gone")
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
+        // Nor does the page lose its result before that
+        compose.onNodeWithText("This TV is set up").assertExists()
+        sendSetup("b")
+        waitForFocus("b")
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() }
+        compose.waitForIdle()
+        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
+        compose.onNode(isFocused() and hasText("b")).assertExists()
+    }
+
+    @Test
+    fun a_disk_that_fails_does_not_hold_up_the_end_of_the_first_run() {
+        toTheLastStep(CompletableDeferred<Unit>().apply { completeExceptionally(IOException("full")) })
+        ok()
+        waitForFocus("Classic (selected)")
+        startWatching()
+    }
+
+    // A setup that comes in then belongs to a TV in use
+    @Test
+    fun a_setup_over_the_styles_does_not_bring_them_twice() {
+        server.start("127.0.0.1")
+        toTheLastStep()
+        ok()
+        waitForStyles()
+        pair()
+        sendSetup("a")
+        waitForFocus("a")
+        answer(DownloadAndInstallStatus.Installed)
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        waitForStyles()
+        startWatching()
+    }
+
     @Test
     fun with_the_remote() {
         newTv()
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         compose.onNodeWithText("Add your first sources").assertIsDisplayed()
         assertFalse(isSetUp())
         compose.press(Key.DirectionUp)
         compose.onNode(isFocused() and hasText("Next")).assertExists()
         ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
-        assertEquals(TvHome, nextStart())
+        waitForStyles()
+        startWatching()
     }
 
     @Test
@@ -1488,8 +2096,8 @@ class TvRootTest {
         compose.onNodeWithText("Couldn't install 1 of 3 extensions").assertExists()
         compose.passTime(500)
         ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
-        assertEquals(TvHome, nextStart())
+        waitForStyles()
+        startWatching()
     }
 
     @Test
@@ -1538,7 +2146,9 @@ class TvRootTest {
         answer(DownloadAndInstallStatus.Installed)
         waitForFocus("Done")
         compose.pressBack()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
+        waitForStyles()
+        compose.pressBack()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
 
         // Nor does the old result come back later
         compose.runOnIdle { setupPages().openSteps() }
@@ -1559,12 +2169,12 @@ class TvRootTest {
         waitForFocus("Continue setup")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         answer(DownloadAndInstallStatus.Installed)
         compose.runUntil { setupPages().shown.value?.isFinished == true && isSetUp() }
         compose.waitForIdle()
         assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
-        compose.onNode(isFocused() and hasText("Add a repo link")).assertExists()
+        compose.onNode(isFocused() and hasText("Repos")).assertExists()
 
         // There is nothing left on Welcome
         compose.pressBack()
@@ -1596,7 +2206,7 @@ class TvRootTest {
         ok()
         waitForFocus("Use remote instead")
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         compose.pressBack()
         waitForFocus("Set up with phone")
     }
@@ -1626,7 +2236,7 @@ class TvRootTest {
         waitForFocus("Show the code again")
         compose.press(Key.DirectionRight)
         ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
+        waitForStyles()
     }
 
     @Test
@@ -1657,6 +2267,20 @@ class TvRootTest {
         // Another one, over any page
         sendSetup("b")
         waitForFocus("b")
+    }
+
+    @Test
+    fun watching_counts_the_time() {
+        continuing.value = listOf(watching("0"))
+        showHome("0")
+        ok()
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(5_000)
+        assertEquals(emptyList<Long>(), secondsWatched.toList())
+        // The first one can close the controls
+        repeat(2) { if (actions.backStack.last() is VideoScreen) compose.pressBack() }
+        waitForFocus("0")
+        compose.runUntil { secondsWatched.sum() >= 5 }
     }
 
     @Test
@@ -1715,10 +2339,13 @@ class TvRootTest {
     @Test
     fun a_setup_never_covers_what_is_typed() {
         server.start("127.0.0.1")
-        actions.homeScreenNavigate(TvDestination.Extensions.key)
+        actions.homeScreenNavigate(Screen.ExtensionListScreen)
         showHome("Hoshi")
         pair()
         compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+        waitForFocus("Repos")
+        ok()
         waitForFocus("Add a repo link")
         ok()
         compose.runUntil { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
@@ -1753,7 +2380,7 @@ class TvRootTest {
     @Test
     fun continue_setup_goes_once_everything_is_there() {
         server.start("127.0.0.1")
-        actions.homeScreenNavigate(TvDestination.Extensions.key)
+        actions.homeScreenNavigate(Screen.ExtensionListScreen)
         showHome("Hoshi")
         pair()
         sendSetup("a")

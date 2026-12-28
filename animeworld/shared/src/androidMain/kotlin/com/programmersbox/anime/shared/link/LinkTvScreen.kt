@@ -143,8 +143,8 @@ fun LinkTvScreen(
 
             if (tvs?.isEmpty() == true) {
                 Text(
-                    "No TV is linked yet. Open AnimeWorld on your TV and go to Extensions, then Linked phones, then Link a " +
-                        "phone. The TV shows a code to scan. Both devices must be on the same Wi-Fi.",
+                    "No TV is linked yet. Open AnimeWorld on your TV and go to Settings, Account and sync, Linked phones, then " +
+                        "Link a phone. The TV shows a code to scan. Both devices must be on the same Wi-Fi.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

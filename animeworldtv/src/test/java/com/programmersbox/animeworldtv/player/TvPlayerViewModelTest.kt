@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Looper
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -49,6 +51,9 @@ import java.time.Duration
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -104,6 +109,7 @@ class TvPlayerViewModelTest {
                 favoritesRepository = testFavorites(context),
                 continueWatching = testContinueWatchingLog(context, onSave = rows::add),
                 remote = PlayerRemote(context),
+                upscalingProbe = testUpscaling(),
                 buildPlayer = { player.asExoPlayer() },
             )
             store.put("player", viewModel)
@@ -116,6 +122,69 @@ class TvPlayerViewModelTest {
 
     private fun saveBefore(positionMs: Long) =
         context.streamPositions().edit().putLong(episodes[0].url, positionMs).commit()
+
+    private fun ignoreSsl(ignore: Boolean) = preferences.tryEmit(preferencesOf(booleanPreferencesKey("ignore_ssl") to ignore))
+
+    // region Shared code turns the checks of certificates off for the whole process
+
+    /** Runs [test] with checks of its own, which it can tell from the ones that accept everything. */
+    private fun withOwnChecks(test: (assertChecked: (Boolean) -> Unit) -> Unit) {
+        val factory = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val verifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        val ownFactory = SSLContext.getInstance("TLS").apply { init(null, null, null) }.socketFactory
+        val ownVerifier = HostnameVerifier { _, _ -> false }
+        HttpsURLConnection.setDefaultSSLSocketFactory(ownFactory)
+        HttpsURLConnection.setDefaultHostnameVerifier(ownVerifier)
+        try {
+            test { checked ->
+                assertEquals(checked, HttpsURLConnection.getDefaultSSLSocketFactory() === ownFactory)
+                assertEquals(checked, HttpsURLConnection.getDefaultHostnameVerifier() === ownVerifier)
+            }
+        } finally {
+            stores.forEach { it.clear() }
+            HttpsURLConnection.setDefaultSSLSocketFactory(factory)
+            HttpsURLConnection.setDefaultHostnameVerifier(verifier)
+        }
+    }
+
+    @Test
+    fun certificates_are_checked_again_after_the_episode() = withOwnChecks { assertChecked ->
+        ignoreSsl(true)
+        val a = Opened()
+        assertChecked(false)
+        a.viewModel.close()
+        assertChecked(true)
+        // Released again
+        a.store.clear()
+        assertChecked(true)
+    }
+
+    @Test
+    fun the_next_episode_keeps_the_checks_off_when_the_old_one_is_released() = withOwnChecks { assertChecked ->
+        ignoreSsl(true)
+        val a = Opened(episodes[0])
+        val b = Opened(episodes[1])
+        a.viewModel.close()
+        a.store.clear()
+        assertChecked(false)
+        b.store.clear()
+        assertChecked(true)
+    }
+
+    @Test
+    fun an_episode_that_checks_does_not_change_it_for_one_that_does_not() = withOwnChecks { assertChecked ->
+        ignoreSsl(true)
+        val a = Opened(episodes[0])
+        ignoreSsl(false)
+        val b = Opened(episodes[1])
+        assertChecked(false)
+        a.store.clear()
+        assertChecked(true)
+        b.store.clear()
+        assertChecked(true)
+    }
+
+    // endregion
 
     @Test
     fun closing_the_old_player_keeps_the_new_episode() {
@@ -449,7 +518,7 @@ class TvPlayerViewModelTest {
 
     @Test
     fun the_real_player_is_set_up_for_video() {
-        val player = buildExoPlayer(context)
+        val player = buildExoPlayer(context, null)
 
         assertEquals(C.AUDIO_CONTENT_TYPE_MOVIE, player.audioAttributes.contentType)
         assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
@@ -465,7 +534,7 @@ class TvPlayerViewModelTest {
         holder.clear()
         val viewModel = TvPlayerViewModel(
             screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context), testContinueWatchingLog(context),
-            PlayerRemote(context),
+            PlayerRemote(context), testUpscaling(),
             buildPlayer = { TestPlayer().asExoPlayer() },
         ).also { stores += ViewModelStore().apply { put("player", it) } }
 

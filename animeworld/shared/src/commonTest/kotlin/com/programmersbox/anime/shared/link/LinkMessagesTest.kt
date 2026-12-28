@@ -48,7 +48,9 @@ class LinkMessagesTest {
 
     private val everyKind = listOf(
         PairRequest("hidden-code", "Pixel"),
+        PairRequest("hidden-code", "Pixel", takesBackups = true),
         Login("hidden-token"),
+        Login("hidden-token", takesBackups = true),
         Play(request),
         Control(LinkAction.TogglePlay),
         Control(LinkAction.SeekTo, positionMs = 90_000),
@@ -87,7 +89,10 @@ class LinkMessagesTest {
         SetupProgress(SetupKind.entries.zip(SetupStatus.entries).map { (kind, status) -> SetupStep(kind, status, "3 of 5") }),
         SetupProgress(emptyList(), isOver = true),
         SetupRefused(LinkRefusal.Busy),
-    )
+        BackupStart(7, "animeworld-tv-2026-12-26.zip", 5_000_000_000),
+        BackupData(ByteArray(BackupData.MAX_BYTES) { it.toByte() }),
+        BackupEnd(7),
+    ) + BackupStatus.entries.map { BackupReply(7, it, received = 65_536) }
 
     @Test
     fun every_message_survives_the_trip() {
@@ -118,6 +123,17 @@ class LinkMessagesTest {
         )
         assertEquals(emptySet(), setupKeys(setOf(SetupPart.Sync)))
         assertEquals(12, setupKeys(SetupPart.entries.toSet()).size)
+    }
+
+    // An older phone doesn't say that it takes backups, and an older TV doesn't care
+    @Test
+    fun an_older_app_on_the_other_side() {
+        assertEquals(Login("t", takesBackups = false), decodeLinkMessage("""{"type":"Login","token":"t"}""".encodeToByteArray()))
+        assertEquals(
+            PairRequest("1", "Pixel", takesBackups = false),
+            decodeLinkMessage("""{"type":"PairRequest","code":"1","phoneName":"Pixel"}""".encodeToByteArray()),
+        )
+        assertEquals("""{"type":"Login","token":"t"}""", Login("t").encode().decodeToString())
     }
 
     @Test

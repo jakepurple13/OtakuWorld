@@ -14,7 +14,7 @@ class ExtensionRowsTest {
 
     /** The rows as short text, so that a test shows the whole list. */
     private fun rows(installed: List<InstalledItem> = emptyList(), vararg catalogs: Pair<String, CatalogUi>) =
-        extensionRows(installed, mapOf(*catalogs)).map {
+        extensionRows(installed, mapOf(*catalogs)).values.flatten().map {
             when (it) {
                 is ExtensionRow.Header -> "# ${it.title}" + it.note?.let { note -> " ($note)" }.orEmpty()
                 is ExtensionRow.Installed -> "installed ${it.item.info.name}"
@@ -28,7 +28,7 @@ class ExtensionRowsTest {
 
     @Test
     fun installed_come_first_with_updates_before_the_rest() = assertEquals(
-        listOf("# Installed", "installed B", "installed D", "installed A", "installed C", "# Aniyomi", "available E"),
+        listOf("installed B", "installed D", "installed A", "installed C", "# Aniyomi", "available E"),
         rows(
             listOf(
                 installedItem("A"),
@@ -45,7 +45,7 @@ class ExtensionRowsTest {
         val a = installedItem("A")
         val b = installedItem("B", update = remote("B", version = "2"))
         assertEquals(
-            listOf("# Installed", "installed B", "installed A", "# Aniyomi", "available C"),
+            listOf("installed B", "installed A", "# Aniyomi", "available C"),
             rows(
                 listOf(a, b),
                 "Aniyomi" to loaded(
@@ -54,6 +54,20 @@ class ExtensionRowsTest {
                     remoteItem("A", RemoteItemState.Installed(a.info)),
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun an_installed_extension_has_the_icon_of_its_catalog() {
+        val a = installedItem("A")
+        val offered = remote("A").copy(iconUrl = "https://repo.example/a.png")
+        val rows = extensionRows(
+            listOf(a, installedItem("B")),
+            mapOf("Broken" to CatalogUi.Error("no"), "Aniyomi" to loaded(remoteItem("A", RemoteItemState.Installed(a.info), remote = offered))),
+        )
+        assertEquals(
+            listOf("https://repo.example/a.png", ""),
+            rows.getValue(ExtensionTab.Installed).map { (it as ExtensionRow.Installed).iconUrl },
         )
     }
 
@@ -77,13 +91,13 @@ class ExtensionRowsTest {
         val one = remoteItem("One", remote = remote("One").copy(name = "Same"))
         val two = remoteItem("Two", remote = remote("Two").copy(name = "Same"))
         val installing = two.copy(state = RemoteItemState.Installing(DownloadAndInstallStatus.Installing))
-        fun keys(vararg items: RemoteItem) = extensionRows(emptyList(), mapOf("Aniyomi" to loaded(*items))).map { it.key }
+        fun keys(vararg items: RemoteItem) = extensionRows(emptyList(), mapOf("Aniyomi" to loaded(*items))).values.flatten().map { it.key }
 
         assertEquals(keys(one, two), keys(installing, one))
     }
 
     @Test
-    fun an_install_by_a_catalog_shows_in_the_row_it_is_for() {
+    fun an_install_shows_in_the_row_it_is_for() {
         val update = remote("A", version = "2")
         val failed = DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "No space")
         val rows = extensionRows(
@@ -95,11 +109,11 @@ class ExtensionRowsTest {
                     remoteItem("C"),
                 ),
             ),
-            catalogInstalls = mapOf(
+            installs = mapOf(
                 update.downloadLink to DownloadAndInstallStatus.Installing,
                 remote("B").downloadLink to failed,
             ),
-        )
+        ).values.flatten()
 
         assertEquals(
             listOf(DownloadAndInstallStatus.Installing),
@@ -116,7 +130,7 @@ class ExtensionRowsTest {
     fun an_extension_that_is_being_updated_is_not_repeated_either() {
         val downloading = DownloadAndInstallStatus.Downloading(.5f)
         assertEquals(
-            listOf("# Installed", "installed A", "# Aniyomi", "available B"),
+            listOf("installed A", "# Aniyomi", "available B"),
             rows(
                 listOf(installedItem("A", update = remote("A", version = "2"), installing = downloading)),
                 "Aniyomi" to loaded(
@@ -137,12 +151,25 @@ class ExtensionRowsTest {
     fun an_empty_catalog_says_so_and_a_fully_installed_one_is_left_out() {
         val a = installedItem("A")
         assertEquals(
-            listOf("# Installed", "installed A", "# CloudStream (No extensions in this catalog)"),
+            listOf("installed A", "# CloudStream (No extensions in this catalog)"),
             rows(
                 listOf(a),
                 "Aniyomi" to loaded(remoteItem("A", RemoteItemState.Installed(a.info))),
                 "CloudStream" to loaded(),
             ),
+        )
+    }
+
+    @Test
+    fun every_chip_has_its_own() {
+        val rows = extensionRows(
+            listOf(installedItem("A")),
+            mapOf("AnimeWorld" to CatalogUi.Loading, "CloudStream" to loaded(remoteItem("P")), "Aniyomi" to loaded(remoteItem("B"))),
+        )
+        assertEquals(ExtensionTab.entries, rows.keys.toList())
+        assertEquals(
+            listOf(1, 3, 2),
+            rows.values.map { it.size },
         )
     }
 
@@ -160,7 +187,44 @@ class ExtensionRowsTest {
                 "Loading" to CatalogUi.Loading,
                 "Failed" to CatalogUi.Error(null),
             ),
-        )
+        ).values.flatten()
         assertEquals(rows.size, rows.distinctBy { it.key }.size)
     }
+
+    private val bridge = remote("Aniyomi Bridge", "2").copy(packageName = "com.programmersbox.aniyomibridge")
+
+    @Test
+    fun the_old_bridge_is_never_offered() {
+        assertEquals(
+            listOf("# Aniyomi (No extensions in this catalog)", "# AnimeWorld", "available A"),
+            rows(
+                catalogs = arrayOf(
+                    "Aniyomi" to loaded(remoteItem("Aniyomi Bridge", remote = bridge)),
+                    "AnimeWorld" to loaded(remoteItem("Aniyomi Bridge", remote = bridge), remoteItem("A")),
+                ),
+            ),
+        )
+    }
+
+    // It is still there, or nobody could uninstall it
+    @Test
+    fun an_installed_old_bridge_gets_no_update() {
+        val row = extensionRows(
+            listOf(installedItem("Aniyomi Bridge", update = bridge, packageName = bridge.packageName)), emptyMap(),
+        ).getValue(ExtensionTab.Installed).single() as ExtensionRow.Installed
+        assertEquals(null, row.item.startableUpdate)
+    }
+
+    @Test
+    fun what_waits_for_the_user_comes_first() = assertEquals(
+        listOf("installed C", "installed B", "installed A", "installed D"),
+        rows(
+            listOf(
+                installedItem("A"),
+                installedItem("B", update = remote("B", version = "2")),
+                installedItem("C", source = UntrustedSource("C", "Untrusted", canTrust = true)),
+                installedItem("D", source = UntrustedSource("D", "Unsigned", canTrust = false)),
+            ),
+        ),
+    )
 }

@@ -49,9 +49,11 @@ import com.programmersbox.animeworldtv.player.LoadingHost
 import com.programmersbox.animeworldtv.player.rememberLoadingHostState
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.TvFront
+import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.animeworldtv.ui.OkKeys
+import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpmodels.KmpItemModel
@@ -116,6 +118,12 @@ fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateChe
 /** Opens the overview of the day before on top, as [goToDetails] does. Always the same key, so it is found again. */
 fun Navigation3Actions.goToDailyOverview() = openOnce { navigate(Screen.DailyOverview()) }
 
+/** Opens the update of the app on top, as [goToDetails] does. */
+fun Navigation3Actions.goToAppUpdate() = openOnce { navigate(Screen.AppUpdate(startDownload = false)) }
+
+/** Opens Extensions on top, as [goToDetails] does. */
+fun Navigation3Actions.goToExtensions() = openOnce { extensionList() }
+
 private fun Navigation3Actions.openOnce(open: () -> Unit) {
     open()
     val key = backStack.last()
@@ -143,8 +151,9 @@ fun TvRoot() {
             LocalWindowSizeClass provides remember(window) { WindowSizeClass.calculateFromSize(window) },
         ) {
             val entryProvider = koinEntryProvider<NavKey>()
-            TvTheme {
-                if (!isReady) {
+            val appearance = koinInject<TvAppearance>()
+            TvTheme(appearance.colors, appearance.cardSize, appearance.colorVision) {
+                if (!isReady || !appearance.isKnown) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
                     return@TvTheme
                 }
@@ -154,12 +163,14 @@ fun TvRoot() {
                         onDispose { front.textPanels-- }
                     }
                 }
-                TvShell(actions, episodeLoader) { key ->
-                    // Shared code can open pages that only the other apps have
-                    try {
-                        entryProvider(key)
-                    } catch (_: IllegalStateException) {
-                        missingPageEntry(key)
+                ColorVisionBox(overVideo = false) {
+                    TvShell(actions, episodeLoader) { key ->
+                        // Shared code can open pages that only the other apps have
+                        try {
+                            entryProvider(key)
+                        } catch (_: IllegalStateException) {
+                            missingPageEntry(key)
+                        }
                     }
                 }
             }
@@ -229,15 +240,18 @@ internal fun TvShell(actions: Navigation3Actions, episodeLoader: EpisodeLoader, 
                 )
             }
         }
-        SideMenu(
-            state = menu,
-            // Hidden in the first run, which has no page of the menu
-            current = backStack.asReversed().firstNotNullOfOrNull { key -> TvDestination.entries.find { it.key == key } } ?: Home,
-            visible = FULL_SCREEN !in remember(page, entryProvider) { entryProvider(page).metadata },
-            onChoose = ::choose,
-        )
-        LoadingHost(loading)
-        TvBanners()
+        // A video can still be on the page below
+        ColorVisionBox(overVideo = true, modifier = Modifier.fillMaxSize()) {
+            SideMenu(
+                state = menu,
+                // Hidden in the first run, which has no page of the menu
+                current = backStack.asReversed().firstNotNullOfOrNull { key -> TvDestination.entries.find { it.key == key } } ?: Home,
+                visible = FULL_SCREEN !in remember(page, entryProvider) { entryProvider(page).metadata },
+                onChoose = ::choose,
+            )
+            LoadingHost(loading)
+            TvBanners()
+        }
     }
 }
 

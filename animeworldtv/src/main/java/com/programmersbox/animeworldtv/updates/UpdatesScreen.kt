@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import com.programmersbox.animeworldtv.details.RowGrowth
 import com.programmersbox.animeworldtv.library.Removals
 import com.programmersbox.animeworldtv.library.RemovableRow
 import com.programmersbox.animeworldtv.library.rememberRemovals
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToDailyOverview
 import com.programmersbox.animeworldtv.shell.goToMenuPage
@@ -50,6 +52,7 @@ import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.titles.updateText
+import com.programmersbox.animeworldtv.ui.AiText
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.KeepFocusInView
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
@@ -65,6 +68,8 @@ import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationDay
@@ -99,6 +104,10 @@ private const val ERRORS = "errors"
 private const val YESTERDAY = "yesterday"
 private const val REMOVE_ALL = "removeAll"
 private const val BROWSE = "browse"
+private const val SUMMARY = "summary"
+
+/** The buttons above the list, and where focus is before it is anywhere. */
+private val ButtonKeys = setOf(null, CHECK, ERRORS, YESTERDAY, REMOVE_ALL)
 
 private fun rowKey(item: NotificationItem) = "update:${item.url}"
 private fun headerKey(day: NotificationDay) = "header:${day.name}"
@@ -204,6 +213,7 @@ fun UpdatesScreen(
     val opener = titlesViewModel.opener
     val actions = rememberTitleActions(opener)
     val memory = rememberTvFocusMemory()
+    val hasOverview = koinInject<DailyOverviewSettings>().stored { prefs }?.enabled != false
     val removals = rememberRemovals<Update, _>(
         remove = { notificationsViewModel.deleteWithUndo(listOf(it.item)) },
         undo = notificationsViewModel::undoDeletion,
@@ -217,6 +227,8 @@ fun UpdatesScreen(
         waiting.filter { old -> rows.any { it.url == old.item.url && Update(it) != old } }.forEach(removals::undo)
     }
 
+    // Not while it is being written, or the rows would keep moving
+    val summary = (notificationsViewModel.updateSummary.collectAsState().value as? AiTextState.Done)?.text
     val listState = rememberLazyListState()
     var askingToRemoveAll by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<HeldUpdate?>(null) }
@@ -240,9 +252,9 @@ fun UpdatesScreen(
     val isOnTop = remember(isTopPage) { { isTopPage() && !covered } }
 
     val showsBrowse = saved?.hasFavorites == false && rows.isEmpty()
-    val keys = remember(days, errors != null, showsBrowse) {
+    val keys = remember(days, errors != null, showsBrowse, hasOverview) {
         buildList {
-            add(YESTERDAY)
+            if (hasOverview) add(YESTERDAY)
             // Before Check now, so that focus goes there when this one disappears
             if (errors != null) add(ERRORS)
             add(CHECK)
@@ -274,7 +286,7 @@ fun UpdatesScreen(
                         TvButton(errors, navActions::goToUpdateErrors, Modifier.focusMemory(memory, ERRORS))
                     }
                     // Before the button that comes and goes with the rows, so that it stays in place
-                    TvButton("Yesterday", navActions::goToDailyOverview, Modifier.focusMemory(memory, YESTERDAY))
+                    if (hasOverview) TvButton("Yesterday", navActions::goToDailyOverview, Modifier.focusMemory(memory, YESTERDAY))
                     if (days.isNotEmpty()) {
                         TvButton("Remove all", { askingToRemoveAll = true }, Modifier.focusMemory(memory, REMOVE_ALL))
                     }
@@ -284,6 +296,7 @@ fun UpdatesScreen(
 
                     days.isNotEmpty() -> Rows(
                         days = days,
+                        summary = summary,
                         listState = listState,
                         memory = memory,
                         removals = removals,
@@ -355,21 +368,31 @@ fun UpdatesScreen(
 @Composable
 private fun Rows(
     days: List<Pair<NotificationDay, List<NotificationItem>>>,
+    summary: String?,
     listState: LazyListState,
     memory: TvFocusMemory,
     removals: Removals<Update, *>,
     onClick: (NotificationItem) -> Unit,
     onHold: (NotificationItem) -> Unit,
 ) {
+    // Comes and goes only while focus is on a button above, or it would move the row with focus
+    var shownSummary by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(summary) {
+        snapshotFlow { memory.lastKey in ButtonKeys }.first { it }
+        shownSummary = summary
+    }
     KeepFocusInView(
         state = listState,
         memory = memory,
-        keys = remember(days) { days.flatMap { (day, items) -> listOf(headerKey(day)) + items.map(::rowKey) } },
+        keys = remember(days, shownSummary != null) {
+            listOfNotNull(SUMMARY.takeIf { shownSummary != null }) +
+                days.flatMap { (day, items) -> listOf(headerKey(day)) + items.map(::rowKey) }
+        },
     )
-    remember(days) {
+    remember(days, shownSummary) {
         Snapshot.withoutReadObservation {
             // With focus on a button above, the list would stay at the row that was its first and hide the new ones
-            if (memory.lastKey in setOf(null, CHECK, ERRORS, YESTERDAY, REMOVE_ALL)) listState.requestScrollToItem(0)
+            if (memory.lastKey in ButtonKeys) listState.requestScrollToItem(0)
         }
     }
     LazyColumn(
@@ -381,6 +404,9 @@ private fun Rows(
             .offset(x = -RowGrowth)
             .fillMaxSize(),
     ) {
+        shownSummary?.let { text ->
+            item(key = SUMMARY) { AiText(text, Modifier.animateItem().padding(horizontal = 4.dp, vertical = 4.dp)) }
+        }
         days.forEach { (day, items) ->
             item(key = headerKey(day)) {
                 Text(

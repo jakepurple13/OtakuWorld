@@ -4,6 +4,7 @@ import android.app.Application
 import com.programmersbox.favoritesdatabase.BookmarkDao
 import com.programmersbox.favoritesdatabase.BookmarkedChapter
 import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -14,6 +15,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
@@ -47,18 +49,21 @@ class TitleEditsTest {
         when (method) {
             // Watched as soon as the repository is there
             "favoriteMoodRows", "listMoodsFlow" -> emptyFlow<Any>()
+            "updateIncognitoSource" -> writes.put(method to (args[0] to args[1]))
             else -> writes.put(method to args[0])
         }
     }
+    private val alerter = SystemAlerter(itemDao, RuntimeEnvironment.getApplication(), "tv")
     private val edits = TitleEdits(
         bookmarks = BookmarkRepository(proxy<BookmarkDao> { method, args -> writes.put(method to args[0]) }, signedOut),
         moods = MoodRepository(itemDao, proxy<AiText> { method, _ -> error(method) }),
         favorites = FavoritesRepository(
             dao = itemDao,
-            systemAlerter = SystemAlerter(itemDao, RuntimeEnvironment.getApplication(), "tv"),
+            systemAlerter = alerter,
             authManager = signedOut,
             sourceRepository = SourceRepository(),
         ),
+        incognito = IncognitoRepository(itemDao, alerter),
     )
 
     private inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any?) =
@@ -79,6 +84,19 @@ class TitleEditsTest {
 
         edits.removeBookmark(episode.url)
         assertEquals("deleteBookmarkByUrl" to episode.url, nextWrite())
+    }
+
+    @Test
+    fun a_title_becomes_incognito_and_back() {
+        edits.setIncognito(show.url, "Lantern", on = true)
+        val (method, row) = nextWrite()
+        assertEquals("insertIncognitoSource", method)
+        assertEquals(IncognitoSource(show.url, "Lantern", isIncognito = true), row)
+        // For one that has a row already, which adding leaves as it is
+        assertEquals("updateIncognitoSource" to (show.url to true), nextWrite())
+
+        edits.setIncognito(show.url, "Lantern", on = false)
+        assertEquals("deleteIncognitoSource" to show.url, nextWrite())
     }
 
     @Test

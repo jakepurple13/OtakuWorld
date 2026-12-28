@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -65,6 +66,7 @@ class ModelDownloaderTest {
     private var reply: (fast: Boolean) -> Flow<String> = { flowOf("ok") }
     private var server: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { whole() }
     private var space = Long.MAX_VALUE
+    private var headroom = ModelImporter.HEADROOM_BYTES
     private var lastPid = 0
 
     private val runtime = object : LlmRuntime {
@@ -111,6 +113,7 @@ class ModelDownloaderTest {
             models = models,
             health = health,
             usableSpace = { space },
+            headroomBytes = headroom,
         )
 
         suspend fun install(spec: ModelSpec = this@ModelDownloaderTest.spec) = downloader.install(spec) { states += it }
@@ -276,6 +279,16 @@ class ModelDownloaderTest {
 
         space++
         server = { rest(40) }
+        assertTrue(App().install())
+    }
+
+    @Test
+    fun `an app can leave more space free`() = test {
+        headroom = 500_000_000
+        space = 100 + 865_000_000 + headroom - 1
+        assertFalse(App().install())
+        assertEquals(listOf<DownloadState>(DownloadState.Failed(DownloadError.NoSpace)), states)
+        space++
         assertTrue(App().install())
     }
 

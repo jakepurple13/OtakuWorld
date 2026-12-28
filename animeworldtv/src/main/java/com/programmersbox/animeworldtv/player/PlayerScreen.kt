@@ -56,6 +56,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.tv.material3.Icon
@@ -66,9 +67,17 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.nextEpisode
 import com.programmersbox.anime.shared.previousEpisode
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.SubtitleOverlay
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.settings.SubtitleStylePage
+import com.programmersbox.animeworldtv.settings.readAgain
+import com.programmersbox.animeworldtv.settings.stored
+import com.programmersbox.animeworldtv.ui.ColorVisionBox
+import com.programmersbox.animeworldtv.ui.LocalColorVision
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvPageOver
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.ignoreHeldOk
@@ -85,13 +94,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -132,12 +144,15 @@ fun PlayerScreen(
     val heldKey = remember { HeldKey() }
     var autoplay by koinInject<DataStoreHandling>().autoplayNextEpisode.asState()
     var panel by remember { mutableStateOf<PlayerPanel?>(null) }
+    var stylesOpen by remember { mutableStateOf(false) }
+    var playsAfterStyles by remember { mutableStateOf(false) }
 
     FinishHandoff(episodeLoader)
 
     fun leave() {
         // An open panel would keep focus from the page below
         panel = null
+        stylesOpen = false
         viewModel.changesServer = false
         viewModel.close()
         // Not popBackStack: a second call would close the page below
@@ -149,6 +164,9 @@ fun PlayerScreen(
             if (switching?.isActive == true) episodeLoader.decide(EpisodeLoadDecision.Cancel)
             leave()
         }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.upscalingFailures.collect { notifier.info("Upscaling is off for this episode", "This TV can't show it that way") }
     }
 
     fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean) {
@@ -190,6 +208,8 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                // Another one already took its place
+                if (viewModel.session.player !== player) return
                 notifier.error("Playback failed", error.message)
                 viewModel.onError(error.message)
                 leave()
@@ -201,14 +221,49 @@ fun PlayerScreen(
         onDispose { player?.removeListener(listener) }
     }
 
+    if (stylesOpen) DisposableEffect(player) {
+        // Whatever makes it play, such as a phone: it would be heard behind the page
+        val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) stylesOpen = false
+            }
+        }
+        player?.addListener(listener)
+        if (player?.playWhenReady == true) stylesOpen = false
+        onDispose { player?.removeListener(listener) }
+    }
+
+    /** The media keys while the styles are open. All of them, because Android gives one that nobody took to another app. */
+    fun onKeyOverStyles(event: KeyEvent): Boolean {
+        val action = playerAction(event.key, barsVisible = true)
+        if (action == null || event.key == Key.Back) return false
+        if (event.type == KeyEventType.KeyUp) heldKey.release(event.key)
+        if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount > 0) return true
+        when (action) {
+            PlayerAction.Play, PlayerAction.TogglePause -> {
+                // The page is closed before the key is up, which then arrives in the player
+                heldKey.press(event.key, action, repeated = false)
+                Util.handlePlayButtonAction(viewModel.session.player)
+            }
+
+            PlayerAction.Pause -> playsAfterStyles = false
+            PlayerAction.Leave -> leave()
+            // Nobody sees where a jump goes
+            else -> Unit
+        }
+        return true
+    }
+
     PlayerContent(
         player = player,
         pendingJump = viewModel.pendingJump,
         heldKey = heldKey,
+        style = videoPlayerStyle.stored { asFlow().orClassic() },
         episode = videoScreen.showName,
         show = viewModel.showTitle,
         subtitleSettings = viewModel.session.subtitleSettings,
         pictureSize = viewModel.pictureSize,
+        hasEffects = viewModel.hasEffects,
         panelOpen = panel != null,
         onOpenPanel = { panel = it },
         onLeave = ::leave,
@@ -229,8 +284,34 @@ fun PlayerScreen(
             autoplay = autoplay,
             onAutoplay = { autoplay = it },
             onSwitch = { switchTo(it, fromSameServer = false) },
+            onOpenStyles = {
+                playsAfterStyles = player?.playWhenReady == true
+                viewModel.pause()
+                heldKey.forgetPress()
+                stylesOpen = true
+            },
         )
     }
+    // Not another page: this one would lose its panel, and what a phone asks of the player would wait until the user is back
+    ColorVisionBox(overVideo = true) {
+        TvPageOver(
+            visible = stylesOpen,
+            title = "Subtitles",
+            onDismiss = {
+                stylesOpen = false
+                if (playsAfterStyles) viewModel.session.player?.play()
+            },
+        ) {
+            Box(Modifier.onPreviewKeyEvent(::onKeyOverStyles)) { SubtitleStylePage(viewModel.session.subtitleSettings) }
+        }
+    }
+}
+
+/** Classic while the first read fails, because there are no bars before the style is known. */
+internal fun Flow<PlayerStyle>.orClassic(): Flow<PlayerStyle> = flow {
+    var isKnown = false
+    val styles = onEach { isKnown = true }.readAgain { if (!isKnown) emit(PlayerStyle.Classic) }
+    emitAll(styles)
 }
 
 /** Until this the [loader] waits for the player, and ignores every other episode. */
@@ -257,6 +338,8 @@ private fun FinishHandoff(loader: EpisodeLoader) {
  * The video with its bars.
  *
  * @param player null while it is being set up, and after it was released
+ * @param style null until it is known. There are no bars then, or they would change right after they appeared.
+ * @param hasEffects whether [player] draws its video through effects
  * @param panelOpen whether one of the [panels] is open. It gets the arrows and OK then, and the bars stay as they are.
  * @param onPrevious null when there is no such episode. [onNext] too.
  * @param upNext the episode to offer near the end. With null the page closes at the end.
@@ -268,10 +351,12 @@ internal fun PlayerContent(
     player: Player?,
     pendingJump: PendingJump,
     heldKey: HeldKey,
+    style: PlayerStyle?,
     episode: String,
     show: String?,
     subtitleSettings: SubtitleSettingsRepository,
     pictureSize: TvPictureSize,
+    hasEffects: Boolean = false,
     panelOpen: Boolean,
     onOpenPanel: (PlayerPanel) -> Unit,
     onLeave: () -> Unit,
@@ -401,36 +486,39 @@ internal fun PlayerContent(
         ) {
             // Keeps the last picture while another episode loads
             ContentFrame(
-                player = player,
+                player = remember(player, hasEffects) { if (player != null && hasEffects) UpscaledSurface(player) else player },
                 surfaceType = SURFACE_TYPE_SURFACE_VIEW,
                 contentScale = pictureSize.contentScale,
                 keepContentOnReset = true,
             )
         }
-        if (player != null) Subtitles(
-            player = player,
-            settings = subtitleSettings,
-            raised = barsShown,
-            end = if (panelOpen) TvSizes.PanelWidth else if (cardVisible) UpNextSpace else TvSizes.SafeX,
-        )
-        AnimatedVisibility(
-            visible = state.isWaiting,
-            // Not for the moment that a jump takes
-            enter = fadeIn(tween(200, delayMillis = 300)),
-            exit = fadeOut(tween(200)),
-            modifier = Modifier.align(Alignment.Center),
-        ) { ProgressRing() }
-        Badge(state, enabled = !barsShown)
-        PlayerBars(barsShown, episode, show, state, memory, ::openPanel, onPrevious, onNext)
-        UpNextCard(
-            episode = upNext.takeIf { cardVisible },
-            running = state.goesOn,
-            memory = memory,
-            onPlay = onPlayUpNext,
-            onStay = onStay,
-        )
-        // Inside this box, so that media keys and the release of every key still arrive here
-        panels()
+        LocalColorVision.current.LeaveOutVideo()
+        ColorVisionBox(overVideo = true, modifier = Modifier.fillMaxSize()) {
+            if (player != null) Subtitles(
+                player = player,
+                settings = subtitleSettings,
+                raised = barsShown,
+                end = if (panelOpen) TvSizes.PanelWidth else if (cardVisible) UpNextSpace else TvSizes.SafeX,
+            )
+            AnimatedVisibility(
+                visible = state.isWaiting,
+                // Not for the moment that a jump takes
+                enter = fadeIn(tween(200, delayMillis = 300)),
+                exit = fadeOut(tween(200)),
+                modifier = Modifier.align(Alignment.Center),
+            ) { ProgressRing() }
+            Badge(state, enabled = !barsShown)
+            if (style != null) PlayerBars(style, state, barsShown, episode, show, memory, ::openPanel, onPrevious, onNext)
+            UpNextCard(
+                episode = upNext.takeIf { cardVisible },
+                running = state.goesOn,
+                memory = memory,
+                onPlay = onPlayUpNext,
+                onStay = onStay,
+            )
+            // Inside this box, so that media keys and the release of every key still arrive here
+            panels()
+        }
     }
 
     val (focusKeys, firstKey) = when {

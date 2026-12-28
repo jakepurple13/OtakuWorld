@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -67,8 +68,9 @@ private const val DONE = "done"
  *
  * @param label what it is called next to others
  * @param text what it holds. A text that [fitsInQr].
+ * @param address shown below the code, for whoever would rather type it
  */
-class QrChoice(val label: String, val hint: String, val text: String)
+class QrChoice(val label: String, val hint: String, val text: String, val address: String? = null)
 
 private class QrPanelState {
     var selected by mutableIntStateOf(0)
@@ -117,6 +119,9 @@ fun TvQrPanel(visible: Boolean, title: String, choices: List<QrChoice>, onDismis
                 }
             }
             CodeBox(codes.getOrNull(selected))
+            shown.getOrNull(selected)?.address?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             TvButton("Done", onDismiss, Modifier.focusMemory(state.memory, DONE))
         }
         RestoreFocus(state.memory, keys = remember(chips) { chips + DONE }, first = DONE)

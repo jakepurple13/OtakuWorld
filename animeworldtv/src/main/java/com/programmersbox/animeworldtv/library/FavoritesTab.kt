@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
@@ -21,12 +22,14 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FilterListOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -46,8 +49,8 @@ import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleOpener
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.titles
-import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
 import com.programmersbox.animeworldtv.ui.FocusFallback
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvChip
@@ -74,7 +77,10 @@ import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -90,6 +96,7 @@ private const val BROWSE = "browse"
 
 /** Favorites with one title share a cover. */
 private fun coverKey(group: FavoriteGroup) = "cover:${group.title}"
+private fun headerKey(label: String) = "header:$label"
 
 private val FavoriteSort.label
     get() = when (this) {
@@ -203,7 +210,10 @@ internal fun FavoritesTab(
                     },
                 )
 
-                Body.NoMatch -> TvMessage("Nothing matches", text = null) {
+                Body.NoMatch -> TvMessage(
+                    title = "Nothing matches",
+                    text = if (viewModel.canDescribe) "Press OK on your search to find it by its description." else null,
+                ) {
                     TvButton(
                         text = "Clear filters",
                         icon = Icons.Default.FilterListOff,
@@ -248,14 +258,11 @@ internal fun FavoritesTab(
             },
             onDismiss = closePanel,
         )
-        TvPanel(
+        QueryPanel(
             visible = panel == OpenPanel.Query,
-            title = "Search favorites",
-            subtitle = "“$query”",
-            items = listOf(
-                TvPanelItem("change", "Change", icon = Icons.Default.Edit) { panel = OpenPanel.Search },
-                TvPanelItem("clear", "Clear", icon = Icons.Default.Close) { viewModel.searchText.clearText() },
-            ),
+            query = query,
+            viewModel = viewModel,
+            onChange = { panel = OpenPanel.Search },
             onDismiss = closePanel,
         )
         TvTextPanel(
@@ -384,6 +391,40 @@ private fun Toolbar(viewModel: FavoriteViewModel, query: String, memory: TvFocus
     }
 }
 
+/** What was searched for. A longer one can be a description, which a model turns into words to search for. */
+@Composable
+private fun QueryPanel(visible: Boolean, query: String, viewModel: FavoriteViewModel, onChange: () -> Unit, onDismiss: () -> Unit) {
+    val describing = viewModel.describing
+    val keywords = viewModel.keywords
+    val notifier = koinInject<InAppNotifier>()
+    val dismiss by rememberUpdatedState(onDismiss)
+    DisposableEffect(visible, viewModel) {
+        onDispose { if (visible) viewModel.stopDescribing() }
+    }
+    LaunchedEffect(visible, viewModel) {
+        if (visible) snapshotFlow { viewModel.describing }.drop(1).filter { !it }.collect {
+            if (viewModel.keywords != null) dismiss() else notifier.info("Nothing came up for that description", key = "describe")
+        }
+    }
+    TvPanel(
+        visible = visible,
+        title = "Search favorites",
+        subtitle = "“$query”" + if (keywords == null) "" else "\n✦ Finds: ${keywords.joinToString()}",
+        items = listOfNotNull(
+            TvPanelItem("change", "Change", icon = Icons.Default.Edit, onClick = onChange),
+            TvPanelItem("clear", "Clear", icon = Icons.Default.Close) { viewModel.searchText.clearText() },
+            if (!describing && !viewModel.canDescribe) null else TvPanelItem(
+                key = "describe",
+                title = if (describing) "Thinking…" else "Find by description",
+                icon = Icons.Default.AutoAwesome,
+                closes = false,
+                onClick = viewModel::describe,
+            ),
+        ),
+        onDismiss = onDismiss,
+    )
+}
+
 /** Stays open, because filters add up. */
 @Composable
 private fun FilterPanel(visible: Boolean, viewModel: FavoriteViewModel, displayName: (String) -> String, onDismiss: () -> Unit) {
@@ -447,14 +488,16 @@ private fun Covers(
         if (sections.any { it.header.label != null }) sections.map { it.header.label to it.groups }
         else listOf(null to sections.flatMap { it.groups })
     }
+    val columns = LocalCardSize.current.columns
     TvCoverGrid(
         state = gridState,
         memory = memory,
-        rows = remember(blocks) { blocks.flatMap { (_, groups) -> groups.map(::coverKey).chunked(COVER_COLUMNS) } },
+        rows = remember(blocks, columns) { blocks.flatMap { (_, groups) -> groups.map(::coverKey).chunked(columns) } },
+        keys = remember(blocks) { blocks.flatMap { (header, groups) -> listOfNotNull(header?.let(::headerKey)) + groups.map(::coverKey) } },
     ) {
         blocks.forEach { (header, groups) ->
             if (header != null) {
-                item(key = "header:$header", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = headerKey(header), span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         header,
                         style = MaterialTheme.typography.titleMedium,

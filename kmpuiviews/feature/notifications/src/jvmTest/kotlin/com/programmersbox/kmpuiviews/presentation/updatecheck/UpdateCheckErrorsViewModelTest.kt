@@ -4,6 +4,7 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import androidx.lifecycle.ViewModelStore
 import kotlin.test.assertIs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flow
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.domain.aitext.ErrorDetails
@@ -291,6 +292,35 @@ class UpdateCheckErrorsViewModelTest {
         assertIs<AiTextState.Error>(vm.explanation(unknownA).value)
         fail = false
         vm.explain(unknownA)
+        assertEquals(AiTextState.Done("ok", FakeAiText.ENGINE), vm.explanation(unknownA).value)
+        assertEquals(2, ai.runs.size)
+    }
+
+    @Test
+    fun `stopped explanation starts over, a finished one stays`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var stopped = 0
+        val ai = FakeAiText(output = { _, _ ->
+            flow {
+                try {
+                    gate.await()
+                } catch (e: CancellationException) {
+                    stopped++
+                    throw e
+                }
+                emit("ok")
+            }
+        })
+        val vm = viewModel(report(itemFailures = listOf(unknownA)), aiText = ai)
+        vm.stopExplaining(unknownA)
+        vm.explain(unknownA)
+        vm.stopExplaining(unknownA)
+        assertEquals(1, stopped)
+        assertEquals(AiTextState.Idle, vm.explanation(unknownA).value)
+
+        gate.complete(Unit)
+        vm.explain(unknownA)
+        vm.stopExplaining(unknownA)
         assertEquals(AiTextState.Done("ok", FakeAiText.ENGINE), vm.explanation(unknownA).value)
         assertEquals(2, ai.runs.size)
     }

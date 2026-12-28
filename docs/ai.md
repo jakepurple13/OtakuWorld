@@ -7,6 +7,8 @@ service.
 - **Android:** uses Gemini Nano on phones that have it (such as recent Pixels). Otherwise, download
   Qwen3 or Qwen3 Light, or add your own model file, in **Settings › Integrations › AI**.
 - **Desktop:** uses Ollama. Install it, then pick a model in **Settings › Integrations › AI**.
+- **AnimeWorld TV:** on TVs with 4 GB of memory, download a model in **Settings › AI and
+  translation**. See [AI features](setup/animeworld-tv.md#ai-features).
 
 On Android, update summaries and the daily overview's AI text need Gemini Nano or your own model
 file for now. Qwen3 and Qwen3 Light don't write them.

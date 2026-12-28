@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.browse
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -19,6 +17,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -34,26 +33,27 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.extensions.NoExtensionsMessage
+import com.programmersbox.animeworldtv.extensions.waitForTrust
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
-import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
 import com.programmersbox.animeworldtv.ui.CoverColumnGap
 import com.programmersbox.animeworldtv.ui.CoverRowGap
-import com.programmersbox.animeworldtv.ui.CoverShape
-import com.programmersbox.animeworldtv.ui.NoCover
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvCoverGrid
+import com.programmersbox.animeworldtv.ui.TvCoverPlace
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
-import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -64,6 +64,7 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SecondList
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
@@ -90,6 +91,7 @@ private fun coverKey(item: KmpItemModel) = "cover:${item.url}"
 /**
  * What Browse shows.
  *
+ * @param extensionsWait whether some are installed that don't run until the user trusts them
  * @param items the loaded part of [list]
  * @param favorites the URLs of all favorites
  * @param loading the first page or another one is on its way
@@ -99,6 +101,7 @@ data class BrowseUi(
     val source: KmpApiService? = null,
     val sources: List<KmpSourceInformation> = emptyList(),
     val sourcesLoaded: Boolean = false,
+    val extensionsWait: Boolean = false,
     val list: BrowseList = BrowseList.Recent,
     val items: List<KmpItemModel> = emptyList(),
     val favorites: Set<String> = emptySet(),
@@ -145,9 +148,10 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             // Opened above this page, so that Back returns here
             search = { navActions.goToMenuPage(TvDestination.Search.key) { navActions.globalSearch() } },
             reset = { viewModel.feed.reset() },
-            getExtensions = navActions::extensionList,
+            getExtensions = navActions::goToExtensions,
         )
     }
+    val installed by koinInject<SourceRepository>().sources.collectAsState()
     val source = viewModel.currentSource
     val list = viewModel.visibleList
     val feed = viewModel.feed
@@ -156,6 +160,7 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             source = source,
             sources = viewModel.sources.toList(),
             sourcesLoaded = viewModel.sourcesLoaded,
+            extensionsWait = installed.waitForTrust(),
             list = list,
             items = feed.items,
             favorites = favorites,
@@ -255,18 +260,13 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
 
         // On its own, because there is no top row to be below
         if (body == Body.NoSources) {
-            TvPageMessage(
+            NoExtensionsMessage(
                 title = "Nothing to watch yet",
-                text = "Extensions connect the app to sites. Add one and its titles fill this page.",
-            ) {
-                TvButton(
-                    text = "Get extensions",
-                    icon = Icons.Default.Extension,
-                    primary = true,
-                    onClick = actions.getExtensions,
-                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                )
-            }
+                wait = ui.extensionsWait,
+                then = "and its titles fill this page.",
+                onClick = actions.getExtensions,
+                modifier = Modifier.focusMemory(memory, EXTENSIONS),
+            )
         }
 
         SourcePanel(sourcesOpen, ui, actions, onDismiss = { sourcesOpen = false })
@@ -322,9 +322,10 @@ private fun CoverGrid(
     var askedAfter by remember { mutableStateOf<String?>(null) }
     // Whether focus was away from the last rows since then
     var leftTheEnd by remember { mutableStateOf(false) }
+    val columns = LocalCardSize.current.columns
 
     fun onFocused(index: Int) {
-        val nearEnd = index / COVER_COLUMNS >= covers.lastIndex / COVER_COLUMNS - 1
+        val nearEnd = index / columns >= covers.lastIndex / columns - 1
         if (!nearEnd) leftTheEnd = true
         if (!nearEnd || !ui.canLoadMore || ui.loading) return
         // Once per page, or every move at the end of the list would ask again. Going away and coming back retries a page
@@ -339,7 +340,7 @@ private fun CoverGrid(
     TvCoverGrid(
         state = ui.gridState,
         memory = memory,
-        rows = remember(covers) { covers.map(::coverKey).chunked(COVER_COLUMNS) },
+        rows = remember(covers, columns) { covers.map(::coverKey).chunked(columns) },
         // In a short list every row is one of the last, so leaving the grid counts too
         modifier = Modifier.onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
@@ -381,12 +382,7 @@ private fun LoadingCovers() {
     ) {
         repeat(3) {
             Row(horizontalArrangement = Arrangement.spacedBy(CoverColumnGap)) {
-                repeat(COVER_COLUMNS) {
-                    // As tall as a cover with its title
-                    Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight + 23.dp)) {
-                        Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape))
-                    }
-                }
+                repeat(LocalCardSize.current.columns) { TvCoverPlace() }
             }
         }
     }

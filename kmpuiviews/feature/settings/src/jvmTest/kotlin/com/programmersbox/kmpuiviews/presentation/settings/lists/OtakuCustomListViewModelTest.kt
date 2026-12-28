@@ -16,6 +16,8 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiEngineInfo
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
@@ -151,6 +153,21 @@ class OtakuCustomListViewModelTest {
 
         awaitCondition { vm.listMoods.value?.pinned == listOf("cozy") }
         awaitCondition { !vm.suggestingMoods.value }
+    }
+
+    @Test fun `stopped mood suggestion pins nothing`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val ai = SharedFakeAiText(output = { _, _ -> flow { gate.await(); emit("cozy") } })
+        val vm = viewModel(listWith("A" to "S"), ai)
+        awaitCondition { vm.canSuggestMoods.value }
+        vm.suggestMoods()
+        awaitCondition { ai.runs.isNotEmpty() }
+
+        vm.stopSuggestingMoods()
+
+        awaitCondition { !vm.suggestingMoods.value && vm.canSuggestMoods.value }
+        gate.complete(Unit)
+        assertEquals(emptyList(), vm.listMoods.value?.pinned)
     }
 
     @Test fun `canSuggestMoods is false once a mood is pinned`() = runTest {

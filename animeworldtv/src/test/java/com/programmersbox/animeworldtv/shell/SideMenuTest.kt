@@ -59,12 +59,12 @@ class SideMenuTest {
 
     @Test
     fun the_menu_opens_on_the_destination_that_is_showing() {
-        shell.actions.homeScreenNavigate(TvDestination.Extensions.key)
+        shell.actions.homeScreenNavigate(TvDestination.Settings.key)
         shell.show()
 
         compose.press(Key.DirectionLeft)
 
-        shell.menuItem(TvDestination.Extensions).assertIsFocused()
+        shell.menuItem(TvDestination.Settings).assertIsFocused()
     }
 
     @Test
@@ -110,7 +110,7 @@ class SideMenuTest {
         compose.pressBack()
         assertTrue(shell.menuIsOpen)
         compose.press(Key.DirectionDown, times = 6)
-        shell.menuItem(TvDestination.Extensions).assertIsFocused()
+        shell.menuItem(TvDestination.Settings).assertIsFocused()
 
         compose.press(Key.DirectionRight)
 
@@ -124,7 +124,7 @@ class SideMenuTest {
         compose.press(Key.DirectionLeft)
 
         compose.press(Key.DirectionDown, times = 7)
-        shell.menuItem(TvDestination.Extensions).assertIsFocused()
+        shell.menuItem(TvDestination.Settings).assertIsFocused()
 
         compose.press(Key.DirectionUp, times = 7)
         shell.menuItem(TvDestination.Home).assertIsFocused()
@@ -139,9 +139,9 @@ class SideMenuTest {
 
         compose.press(Key.DirectionCenter)
 
-        assertEquals(TvDestination.Extensions.key, shell.actions.backStack.last())
+        assertEquals(TvDestination.Settings.key, shell.actions.backStack.last())
         assertFalse(shell.menuIsOpen)
-        shell.assertFocused("extensions 0")
+        shell.assertFocused("settings 0")
     }
 
     @Test
@@ -151,7 +151,7 @@ class SideMenuTest {
             compose.press(Key.DirectionLeft)
             compose.press(Key.DirectionDown, times = 6)
             compose.press(Key.DirectionCenter)
-            shell.assertFocused("extensions 0")
+            shell.assertFocused("settings 0")
 
             compose.press(Key.DirectionLeft)
             compose.press(Key.DirectionUp, times = 6)
@@ -174,16 +174,44 @@ class SideMenuTest {
 
     @Test
     fun ok_on_the_destination_below_the_current_page_returns_to_it() {
-        shell.actions.navigate(Screen.ExtensionListScreen)
+        shell.actions.navigate(Screen.Settings)
         shell.actions.navigate(Screen.HistoryScreen)
         shell.show()
         compose.press(Key.DirectionLeft, times = 2)
-        shell.menuItem(TvDestination.Extensions).assertIsFocused()
+        shell.menuItem(TvDestination.Settings).assertIsFocused()
 
         compose.press(Key.DirectionCenter)
 
-        assertEquals(listOf(TvHome, Screen.ExtensionListScreen), shell.actions.backStack.toList())
+        assertEquals(listOf(TvHome, Screen.Settings), shell.actions.backStack.toList())
+        shell.assertFocused("settings 0")
+    }
+
+    @Test
+    fun the_menu_has_settings() {
+        shell.show()
+        assertEquals("Settings", TvDestination.entries.last().label)
+        assertFalse(TvDestination.entries.any { it.key == Screen.ExtensionListScreen })
+
+        // As the stack was while the menu had Extensions
+        compose.runOnIdle { shell.actions.homeScreenNavigate(Screen.ExtensionListScreen) }
         shell.assertFocused("extensions 0")
+        compose.pressBack()
+        shell.assertFocused("home 0")
+        assertEquals(listOf(TvHome), shell.actions.backStack.toList())
+    }
+
+    @Test
+    fun a_page_that_settings_opened_belongs_to_settings() {
+        shell.actions.homeScreenNavigate(Screen.Settings)
+        shell.actions.goToExtensions()
+        shell.show()
+
+        compose.press(Key.DirectionLeft)
+        shell.menuItem(TvDestination.Settings).assertIsFocused()
+
+        compose.press(Key.DirectionCenter)
+        shell.assertFocused("settings 0")
+        assertEquals(listOf(TvHome, Screen.Settings), shell.actions.backStack.toList())
     }
 
     @Test
@@ -264,24 +292,24 @@ class SideMenuTest {
 
     @Test
     fun a_loading_destination_takes_focus_once_it_has_something_to_focus() {
-        shell.covers["extensions"] = 0
+        shell.covers["settings"] = 0
         shell.show()
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown, times = 6)
         compose.press(Key.DirectionCenter)
         // Something always has focus
-        shell.menuItem(TvDestination.Extensions).assertIsFocused()
+        shell.menuItem(TvDestination.Settings).assertIsFocused()
         assertFalse(shell.menuIsOpen)
 
-        shell.covers["extensions"] = 3
+        shell.covers["settings"] = 3
         compose.waitForIdle()
 
-        shell.assertFocused("extensions 0")
+        shell.assertFocused("settings 0")
     }
 
     @Test
     fun up_and_down_reopen_the_menu_while_the_page_loads() {
-        shell.covers["extensions"] = 0
+        shell.covers["settings"] = 0
         shell.show()
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown, times = 6)
@@ -289,12 +317,12 @@ class SideMenuTest {
 
         compose.press(Key.DirectionUp)
         assertTrue(shell.menuIsOpen)
-        shell.covers["extensions"] = 3
+        shell.covers["settings"] = 3
         compose.waitForIdle()
         shell.menuItem(TvDestination.Downloads).assertIsFocused()
 
         compose.press(Key.DirectionRight)
-        shell.assertFocused("extensions 0")
+        shell.assertFocused("settings 0")
     }
 
     @Test

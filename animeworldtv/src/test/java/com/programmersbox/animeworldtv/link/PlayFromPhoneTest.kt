@@ -61,6 +61,7 @@ import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.player.testFavorites
+import com.programmersbox.animeworldtv.player.testUpscaling
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -293,7 +294,7 @@ class PlayFromPhoneTest {
             val viewModel = viewModel {
                 TvPlayerViewModel(
                     key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context), testFavorites(context),
-                    testContinueWatchingLog(context, continuing::add), remote,
+                    testContinueWatchingLog(context, continuing::add), remote, testUpscaling(),
                 ) {
                     // Two at once would be heard over each other
                     playedOver = playedOver || players.any { it.isPlaying }
