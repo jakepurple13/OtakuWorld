@@ -11,6 +11,9 @@ dependencies {
     api(projects.kmpuiviews)
     implementation(projects.kmpuiviews.designsystem)
     implementation(platform(commonLibs.koin.bom))
+    implementation(commonLibs.bundles.koinKmp)
+    implementation(commonLibs.compose.material3)
+    implementation(androidLibs.composeActivity)
 
     implementation(androidLibs.androidx.compose.xr)
     implementation(androidLibs.androidx.scenecore)

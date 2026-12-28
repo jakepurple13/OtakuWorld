@@ -55,6 +55,7 @@ dependencies {
 
     implementation(projects.uiViews)
     implementation(projects.kmpmodels)
+    implementation(projects.kmpuiviews.xr)
     implementation(projects.favoritesdatabase)
     implementation(projects.sharedutils)
 

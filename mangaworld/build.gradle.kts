@@ -74,6 +74,7 @@ dependencies {
 
     implementation(projects.uiViews)
     implementation(projects.kmpmodels)
+    implementation(projects.kmpuiviews.xr)
     implementation(projects.mihonsupport)
     implementation(androidLibs.fragmentCompose)
     implementation(projects.favoritesdatabase)

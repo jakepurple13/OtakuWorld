@@ -20,6 +20,7 @@ import com.programmersbox.helpfulutils.requestPermissions
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.xr.ProvideSpatialLayout
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.uiviews.BaseMainActivity
 import com.programmersbox.uiviews.datastore.updatePref
@@ -133,6 +134,9 @@ class MainActivity : BaseMainActivity() {
             )
         }
     }
+
+    @Composable
+    override fun SpatialHost(content: @Composable () -> Unit) = ProvideSpatialLayout(content)
 
 }
 
