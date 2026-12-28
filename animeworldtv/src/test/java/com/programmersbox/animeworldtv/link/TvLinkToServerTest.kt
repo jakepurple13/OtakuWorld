@@ -41,7 +41,7 @@ class TvLinkToServerTest {
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     private val found = MutableStateFlow(emptyList<OpenTv>())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val link = TvLink(tvs, object : TvFinder { override val open = found }, scope, "Pixel 9", localAddress = { it })
+    private val link = TvLink(tvs, object : TvFinder { override val open = found }, scope, { "Pixel 9" }, localAddress = { it })
 
     @After
     fun tearDown() {

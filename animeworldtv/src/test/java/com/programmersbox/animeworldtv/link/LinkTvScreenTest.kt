@@ -74,7 +74,7 @@ class LinkTvScreenTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
-    private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, "Pixel 9")
+    private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, { "Pixel 9" })
     private val phone = object : PhoneContents {
         override suspend fun read() = error("unused")
         override suspend fun backup(file: File, keys: Set<String>) = error("unused")

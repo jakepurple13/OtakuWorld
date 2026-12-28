@@ -66,7 +66,7 @@ class PhoneBackupsTest {
     private val server = LinkServer(phones, "Living room")
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     private val open = MutableStateFlow(emptyList<OpenTv>())
-    private val link = TvLink(tvs, object : TvFinder { override val open = this@PhoneBackupsTest.open }, scope, "Pixel 9", localAddress = { it })
+    private val link = TvLink(tvs, object : TvFinder { override val open = this@PhoneBackupsTest.open }, scope, { "Pixel 9" }, localAddress = { it })
     private val notifier = DefaultInAppNotifier()
 
     // Many more pieces than the TV keeps for a phone

@@ -93,7 +93,7 @@ class SetupSheetTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val server = LinkServer(LinkedPhones(TestPreferences().let { store -> { store } }), "Living room")
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
-    private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, "Pixel 9", localAddress = { it })
+    private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, { "Pixel 9" }, localAddress = { it })
     private val received = Channel<FromPhone>(Channel.UNLIMITED)
     private var contents = SetupContents(
         extensions = listOf(LinkExtension("a", "A"), LinkExtension("b", "B")),

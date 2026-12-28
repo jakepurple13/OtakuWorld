@@ -210,7 +210,7 @@ class PlayFromPhoneTest {
     private inner class Phone(name: String) {
         val received = CopyOnWriteArrayList<LinkMessage>()
         private val none = object : TvFinder { override val open = MutableStateFlow(emptyList<OpenTv>()) }
-        private val link = TvLink(LinkedTvs(TestPreferences().let { store -> { store } }), none, scope, name, localAddress = { it })
+        private val link = TvLink(LinkedTvs(TestPreferences().let { store -> { store } }), none, scope, { name }, localAddress = { it })
 
         fun connect() {
             scope.launch(start = CoroutineStart.UNDISPATCHED) { link.messages.collect { received += it } }

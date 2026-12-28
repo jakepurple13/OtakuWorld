@@ -209,7 +209,7 @@ val appModule = module {
     includes(castModule())
     single { LinkStore(get<Context>()) }
     single { get<LinkStore>().let { store -> LinkedTvs({ store.dataStore }, store::hasFile) } }
-    single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
+    single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), { phoneName(get<Context>()) }) }
     single { TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), get<TvLink>()::pair) }
     singleOf(::TvQrCode) bind ExtraQrCode::class
     single {

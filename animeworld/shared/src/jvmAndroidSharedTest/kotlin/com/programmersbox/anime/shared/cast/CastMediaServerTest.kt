@@ -6,12 +6,19 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.junit.Assume.assumeTrue
 import java.io.File
+import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -133,6 +140,24 @@ class CastMediaServerTest {
             assertEquals("2345", it.body.string())
         }
         get(url).use { assertEquals("0123456789", it.body.string()) }
+    }
+
+    @Test
+    fun subtitlesAreNotGuessable() = runTest {
+        val srt = File(folder, "Ep 1.en.srt").also { it.writeText("1\n00:00:01,000 --> 00:00:02,000\nOffline\n") }
+        val url = server.registerSubtitle(KmpSubtitle(srt.toURI().toString(), "en"))!!.url
+        assertTrue(Regex("/sub/[0-9a-f-]{36}\\.vtt").matches(url.removePrefix(server.baseUrl!!)), url)
+        get("${server.baseUrl}/sub/1.vtt").use { assertEquals(404, it.code) }
+    }
+
+    @Test
+    fun onlyItsOwnAddressIsServed() {
+        val port = server.baseUrl!!.substringAfterLast(':').toInt()
+        // Another address of this computer, which a server for all of them would have too
+        val other = NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
+            .find { it is Inet4Address && !it.isLoopbackAddress }
+        assumeTrue("Only loopback here", other != null)
+        assertFailsWith<IOException> { Socket().use { it.connect(InetSocketAddress(other, port), 2_000) } }
     }
 
     @Test

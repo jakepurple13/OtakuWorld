@@ -84,7 +84,7 @@ class CastModuleTest {
                 module {
                     single<Context> { app }
                     single<SubtitleSettingsRepository> { InMemorySubtitleSettingsRepository() }
-                    single { TvLink(linked, finder, scope, "Pixel 9", localAddress = { it }) }
+                    single { TvLink(linked, finder, scope, { "Pixel 9" }, localAddress = { it }) }
                     single { FavoritesRepository(dao, SystemAlerter(dao, app, app.packageName), nothing<AuthManager>(), SourceRepository()) }
                 },
             )

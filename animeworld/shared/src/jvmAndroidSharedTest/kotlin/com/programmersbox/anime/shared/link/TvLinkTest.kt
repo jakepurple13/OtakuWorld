@@ -58,7 +58,7 @@ class TvLinkTest {
         patience: Duration = 10.seconds,
         retryAfter: List<Duration> = listOf(1.milliseconds, 20.milliseconds),
         answerTime: Duration = 1.hours,
-    ) = TvLink(tvs, finder, scope, "Pixel 9", patience, retryAfter, answerTime, localAddress = { it })
+    ) = TvLink(tvs, finder, scope, { "Pixel 9" }, patience, retryAfter, answerTime, localAddress = { it })
 
     private val link by lazy { link() }
 
@@ -109,7 +109,7 @@ class TvLinkTest {
     @Test
     fun the_first_tv_ever_is_connected_at_once() = test {
         val tvs = LinkedTvs(TestPreferences().let { store -> { store } }, hasFile = { false })
-        val link = TvLink(tvs, finder, scope, "Pixel 9", localAddress = { it })
+        val link = TvLink(tvs, finder, scope, { "Pixel 9" }, localAddress = { it })
         val tv = TestTv().start()
         link.setForeground(true)
         assertTrue(link.pair(tv.invite()).isSuccess)
@@ -196,7 +196,7 @@ class TvLinkTest {
     fun an_invite_from_elsewhere_is_not_followed() = test {
         val tv = TestTv().start()
         // As in the app
-        val link = TvLink(tvs, finder, scope, "Pixel 9")
+        val link = TvLink(tvs, finder, scope, { "Pixel 9" })
         assertTrue(link.pair(tv.invite()).isFailure)
         assertTrue(link.pair(tv.invite().copy(address = "localhost")).isFailure)
         assertEquals(0, tv.attempts.value)
@@ -441,7 +441,7 @@ class TvLinkTest {
                 return store.updateData(transform)
             }
         }
-        val link = TvLink(LinkedTvs({ slow }), finder, scope, "Pixel 9", localAddress = { it })
+        val link = TvLink(LinkedTvs({ slow }), finder, scope, { "Pixel 9" }, localAddress = { it })
         link.setForeground(true)
         val matching = launch { link.match(tv.open) { isConfirmed = true; true } }
         isSaving.await()
@@ -584,7 +584,7 @@ class TvLinkTest {
     fun onlyATvOfTheLocalNetworkIsMatched() = test {
         val tv = TestTv().start()
         // As in the app
-        matchFailure(tv.open, TvLink(tvs, finder, scope, "Pixel 9"))
+        matchFailure(tv.open, TvLink(tvs, finder, scope, { "Pixel 9" }))
         matchFailure(tv.open.copy(deviceId = "living\nroom"))
         assertEquals(0, tv.attempts.value)
     }

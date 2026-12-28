@@ -482,7 +482,7 @@ class TvRootTest {
     private val phone = TvLink(
         LinkedTvs(TestPreferences().let { store -> { store } }),
         object : TvFinder { override val open = MutableStateFlow(emptyList<OpenTv>()) },
-        phoneScope, "Pixel 9", localAddress = { it },
+        phoneScope, { "Pixel 9" }, localAddress = { it },
     )
 
     @After

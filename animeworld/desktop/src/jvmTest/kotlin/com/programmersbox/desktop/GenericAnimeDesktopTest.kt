@@ -4,19 +4,42 @@ import com.programmersbox.sharedcomponents.notify.DesktopNotifier
 import com.programmersbox.sharedcomponents.notify.DesktopNotificationType
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.cast.CastMediaServer
+import com.programmersbox.anime.shared.cast.CastRequest
+import com.programmersbox.anime.shared.cast.DesktopTv
+import com.programmersbox.anime.shared.cast.TvLinkPlayer
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
+import com.programmersbox.anime.shared.link.LinkedTvs
+import com.programmersbox.anime.shared.link.OpenTv
+import com.programmersbox.anime.shared.link.TvFinder
+import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
+import com.programmersbox.anime.shared.subtitles.JvmSubtitleSettingsRepository
+import com.programmersbox.anime.shared.videos.SharedVideoContent
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.lang.reflect.Proxy
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -40,6 +63,8 @@ class GenericAnimeDesktopTest {
 
     private class TestInfo(
         holder: StorageHolder,
+        tv: DesktopTv,
+        folder: File,
     ) : GenericAnimeDesktop(
         appConfig = AppConfig("test", BuildType.NoFirebase, false),
         episodeDownloads = EpisodeDownloadQueue { _, _, _, _, _ -> error("enqueueDownload is overridden") },
@@ -47,7 +72,17 @@ class GenericAnimeDesktopTest {
         notifier = object : DesktopNotifier {
             override fun notify(title: String, message: String, type: DesktopNotificationType) = Unit
         },
+        tv = tv,
+        subtitleSettings = JvmSubtitleSettingsRepository(File(folder, "style.json")),
+        generatedSubtitles = SubtitleFallbackDirs(File(folder, "generated")),
     ) {
+        var tvPlays = false
+        val casts = CompletableDeferred<CastRequest>()
+        override fun isCasting() = tvPlays || super.isCasting()
+        override suspend fun cast(request: CastRequest) {
+            casts.complete(request)
+        }
+
         val messages = mutableListOf<String>()
         val enqueued = mutableListOf<KmpStorage>()
 
@@ -62,11 +97,30 @@ class GenericAnimeDesktopTest {
 
     private val navigated = mutableListOf<Any>()
     private val holder = StorageHolder()
-    private val info = TestInfo(holder)
+
+    @get:Rule
+    val folder = TemporaryFolder()
+    private val scope = CoroutineScope(Dispatchers.Default)
+
+    /** Nothing is linked. */
+    private val tv by lazy {
+        val link = TvLink(
+            LinkedTvs({ error("Nothing to read") }, hasFile = { false }),
+            object : TvFinder {
+                override val open = flowOf(emptyList<OpenTv>())
+            },
+            scope,
+            { "Computer" },
+        )
+        val player = TvLinkPlayer(link, CastMediaServer(OkHttpClient(), { null }), { false }, scope, onSession = {})
+        DesktopTv(link, player, DefaultInAppNotifier(scope), scope)
+    }
+    private val info by lazy { TestInfo(holder, tv, folder.root) }
 
     @AfterTest
     fun reset() {
         info.episodeLoader.decide(EpisodeLoadDecision.Cancel)
+        scope.cancel()
     }
 
     /** Waits until the loader shows a step that is waiting on the user. */
@@ -103,6 +157,48 @@ class GenericAnimeDesktopTest {
         assertEquals(EpisodeLoadStep.OpeningPlayer, info.episodeLoader.state?.step)
         info.episodeLoader.finishHandoff()
         assertNull(info.episodeLoader.state)
+    }
+
+    @Test
+    fun playGoesToTheTvWhileItPlays() = runBlocking {
+        val stream = storage("720p").copy(subtitles = listOf(KmpSubtitle("http://v/en.vtt", "English")))
+        val source = FakeSource(listOf(stream))
+        val (chapter, show) = fixtures(source)
+        info.tvPlays = true
+
+        info.chapterOnClick(chapter, listOf(chapter), show, nav(navigated))
+
+        val request = withTimeout(10_000) { info.casts.await() }
+        assertEquals("http://v/720p?resolved", request.url)
+        assertEquals(listOf("Show", "Ep 1", "http://img"), listOf(request.showTitle, request.episodeName, request.posterUrl))
+        assertEquals(listOf("u", "u"), listOf(request.itemUrl, request.episodeUrl))
+        assertEquals("src", request.headers["referer"])
+        assertTrue(navigated.isEmpty())
+        assertNull(holder.storageModel)
+        assertNull(info.episodeLoader.state)
+    }
+
+    @Test
+    fun playOpensThePlayerOtherwise() = runBlocking {
+        val (chapter, show) = fixtures(FakeSource(listOf(storage("720p"))))
+
+        info.chapterOnClick(chapter, listOf(chapter), show, nav(navigated))
+
+        assertEquals("Ep 1", (navigated.single() as VideoScreen).showName)
+        assertTrue(!info.casts.isCompleted)
+    }
+
+    @Test
+    fun aVideoOfTheLibraryGoesToTheTv() = runBlocking {
+        val video = folder.newFile("Episode 1.mp4")
+        folder.newFile("Episode 1.0.English.srt")
+
+        info.castDownload(SharedVideoContent("Episode 1", video.path, duration = 1_000, lastPlayedPositionMs = 500))
+
+        val request = withTimeout(10_000) { info.casts.await() }
+        assertEquals(video, request.localFile)
+        assertEquals(500, request.startPositionMs)
+        assertEquals(listOf("English"), request.subtitles.map { it.lang })
     }
 
     @Test

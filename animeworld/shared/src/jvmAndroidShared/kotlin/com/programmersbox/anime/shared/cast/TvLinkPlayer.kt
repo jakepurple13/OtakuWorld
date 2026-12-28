@@ -11,12 +11,13 @@ import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
 import com.programmersbox.anime.shared.link.TvLink
-import com.programmersbox.anime.shared.link.UNKNOWN_PHONE
-import com.programmersbox.anime.shared.link.explain
+import com.programmersbox.anime.shared.link.explainToPhone
 import com.programmersbox.anime.shared.link.tv
 import com.programmersbox.kmpmodels.KmpSubtitle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,8 +47,8 @@ import kotlin.time.TimeSource
 private val MOVE_EVERY = 500.milliseconds
 
 internal const val DISCONNECTED_FROM_TV = "Disconnected from TV"
-private const val NOT_CONNECTED = "The TV isn't connected"
-private const val NOT_PLAYED = "Couldn't play on TV"
+internal const val NOT_CONNECTED = "The TV isn't connected"
+internal const val NOT_PLAYED = "Couldn't play on TV"
 
 /**
  * Plays on a linked TV and follows what it does. For the main thread only.
@@ -70,16 +72,23 @@ class TvLinkPlayer(
     private val patience: Duration = 20.seconds,
     private val openingTime: Duration = 10.seconds,
     private val goneFor: Duration = 10.minutes,
+    /** Why the TV doesn't let this device in, for the user. */
+    private val explain: (LinkRefusal) -> String = LinkRefusal::explainToPhone,
 ) : TvTarget {
 
     /** An episode from this phone. [before] is the one that goes on if the TV doesn't open this one. */
-    private class Sent(val request: CastRequest, var before: Sent?) {
+    private class Sent(val request: CastRequest) {
+        var before: Sent? = null
+
         /** The TV repeats it for as long as it plays this, or what follows it. */
         val id = UUID.randomUUID().toString()
 
         /** Until the TV shows it, or had its time to. */
         var isOpening = true
         var limit: Job? = null
+
+        /** What came of it, for [play]. */
+        val opened = CompletableDeferred<CastResult>()
     }
 
     /** From choosing a TV until it stops or the user leaves it. It goes on while the TV can't be reached. */
@@ -119,6 +128,11 @@ class TvLinkPlayer(
 
     /** In the order of the taps, each with the ID of its TV. */
     private val controls = Channel<Pair<String, Control>>(Channel.UNLIMITED)
+
+    /** Whether the TV has an episode from this device, as far as is known. For any thread. */
+    @Volatile
+    var hasOwn = false
+        private set
 
     private var positionMs = 0L
     private var positionSince = TimeSource.Monotonic.markNow()
@@ -190,7 +204,7 @@ class TvLinkPlayer(
             }
 
             isAboutIt && status is LinkStatus.Refused ->
-                end(if (status.why == LinkRefusal.NotPaired) UNKNOWN_PHONE else status.why.explain())
+                end(explain(status.why))
 
             session.connection != null -> {
                 _state.update {
@@ -212,6 +226,12 @@ class TvLinkPlayer(
         end()
     }
 
+    /** As [stop], but the TV plays on. */
+    fun leave() {
+        session?.isLeft = true
+        end()
+    }
+
     private fun end(reason: String? = null) {
         session?.let(::release) ?: return
         _state.value = CastUiState(CastConnection.Disconnected)
@@ -229,7 +249,9 @@ class TvLinkPlayer(
     /** Nothing on the TV is from this phone anymore. */
     private fun letGo(session: Session) {
         session.sent?.limit?.cancel()
+        session.sent?.opened?.complete(CastResult.Cancelled)
         session.sent = null
+        hasOwn = false
         server.stop()
         onSession(null)
         link.keep(false)
@@ -252,9 +274,11 @@ class TvLinkPlayer(
             is PlayFailed -> {
                 val failed = lastSent?.takeIf { it.id == message.requestId } ?: return
                 _playbackErrors.tryEmit("$NOT_PLAYED: ${message.message}")
+                failed.opened.complete(CastResult.Cancelled)
                 val session = session?.takeIf { it.sent === failed && failed.isOpening } ?: return
                 failed.isOpening = false
-                showWhatIsTold(session)
+                // Without anything else there, also if the TV hasn't said so
+                if (stateOf(session) == null) end() else showWhatIsTold(session)
             }
 
             else -> Unit
@@ -278,6 +302,7 @@ class TvLinkPlayer(
             if (sent.id == tv.requestId) {
                 sent.isOpening = false
                 sent.limit?.cancel()
+                sent.opened.complete(CastResult.Started)
                 sent.before = null
             } else if (sent.isOpening) {
                 // It is still the one before
@@ -321,10 +346,25 @@ class TvLinkPlayer(
 
     // region Playing
 
-    override suspend fun cast(request: CastRequest): CastResult {
+    override suspend fun cast(request: CastRequest): CastResult = cast(Sent(request))
+
+    /**
+     * As [cast], but only [CastResult.Started] once the TV shows it. It is [CastResult.Cancelled] too if [playbackErrors] or
+     * the user has said why not.
+     */
+    suspend fun play(request: CastRequest): CastResult {
+        val sent = Sent(request)
+        val result = cast(sent)
+        return if (result == CastResult.Started) sent.opened.await() else result
+    }
+
+    private suspend fun cast(sent: Sent): CastResult {
+        val request = sent.request
         val session = session?.takeIf { isConnected } ?: return CastResult.Failed(NOT_CONNECTED)
         if (request.localFile != null || request.subtitles.any { !it.isOnline() }) {
-            server.start().takeIf { it != CastResult.Started }?.let { return it }
+            val host = if (server.baseUrl == null) withContext(Dispatchers.IO) { server.findHost() } else null
+            if (this.session !== session || !isConnected) return notSent(session)
+            server.start(host).takeIf { it != CastResult.Started }?.let { return it }
         }
         // What only this phone can read comes from its server
         val subtitles = coroutineScope {
@@ -344,7 +384,7 @@ class TvLinkPlayer(
 
         val before = session.sent
         // One that is still opening gives way at once, and what plays is the one before it
-        val sent = Sent(request, if (before?.isOpening == true) before.before else before)
+        sent.before = if (before?.isOpening == true) before.before else before
         val play = LinkPlayRequest(
             showTitle = request.showTitle,
             episodeName = request.episodeName,
@@ -380,6 +420,7 @@ class TvLinkPlayer(
                 canStyleSubtitles = false,
             )
         }
+        hasOwn = true
         link.keep(true)
         val problem = try {
             if (link.send(Play(play))) null else NOT_CONNECTED
@@ -405,6 +446,7 @@ class TvLinkPlayer(
             return CastResult.Started
         }
         before?.limit?.cancel()
+        before?.opened?.complete(CastResult.Cancelled)
         session.hasPlayed = true
         onSession(state.value.deviceName.orEmpty())
         // The TV may have answered already
@@ -412,9 +454,12 @@ class TvLinkPlayer(
             delay(openingTime)
             sent.isOpening = false
             if (session.sent !== sent) return@launch
-            // Otherwise it says what it plays when it is back
-            if (!isConnected) return@launch
             val tv = stateOf(session)
+            // Otherwise the user knows
+            if (isConnected && tv != null) sent.opened.complete(CastResult.Failed("The TV plays something else"))
+            sent.opened.complete(CastResult.Cancelled)
+            // It says what it plays when it is back
+            if (!isConnected) return@launch
             if (tv == null) end(NOT_PLAYED) else show(session, tv)
         }
         return CastResult.Started

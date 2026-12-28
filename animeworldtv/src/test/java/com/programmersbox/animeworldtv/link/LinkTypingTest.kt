@@ -92,7 +92,7 @@ class LinkTypingTest {
         val link = TvLink(
             LinkedTvs(TestPreferences().let { store -> { store } }),
             object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) },
-            scope, name, localAddress = { it },
+            scope, { name }, localAddress = { it },
         )
         val heard = CopyOnWriteArrayList<LinkMessage>()
         val typings get() = heard.filterIsInstance<Typing>()

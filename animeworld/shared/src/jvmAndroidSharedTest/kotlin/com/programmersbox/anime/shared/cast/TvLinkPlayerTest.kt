@@ -11,6 +11,8 @@ import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
+import com.programmersbox.anime.shared.link.SetupEnd
+import com.programmersbox.anime.shared.link.TestTv
 import com.programmersbox.kmpmodels.KmpSubtitle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -796,6 +798,76 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
         connect()
         assertEquals(listOf("living-room"), player.knownTvs.first { it.isNotEmpty() }.map { it.deviceId })
         assertEquals(listOf("living-room"), player.openTvs.first { it.isNotEmpty() }.map { it.deviceId })
+    }
+
+    // endregion
+
+    // region Until the TV shows it
+
+    /** What came of playing [stream], once the TV has done [answer]. */
+    private suspend fun played(
+        player: TvLinkPlayer = this.player,
+        tv: TestTv = this.tv,
+        answer: suspend (LinkPlayRequest) -> Unit = {},
+    ): CastResult {
+        val result = scope.async { player.onMain { play(stream) } }
+        answer(received(tv))
+        return result.await()
+    }
+
+    @Test
+    fun plays_until_the_tv_shows_it() = test {
+        val phone = connect()
+        assertFalse(player.hasOwn)
+        val result = played { sent ->
+            assertTrue(player.hasOwn)
+            // It still says what was there before
+            phone.send(PlayerState(null))
+            phone.send(PlayerState(playing.of(sent)))
+        }
+        assertEquals(CastResult.Started, result)
+        assertTrue(player.state.value.playing)
+    }
+
+    @Test
+    fun a_refusal_is_told_once() = test {
+        val phone = connect()
+        assertEquals(CastResult.Cancelled, played { phone.send(PlayFailed("The TV can't open this link", it.id)) })
+        untilError()
+        assertEquals(listOf("Couldn't play on TV: The TV can't open this link"), errors.toList())
+        assertFalse(player.hasOwn)
+    }
+
+    @Test
+    fun a_tv_that_does_not_open_it() = test {
+        val player = player(openingTime = 100.milliseconds)
+        connect(player)
+        assertEquals(CastResult.Cancelled, played(player))
+        untilError()
+        assertEquals(listOf("Couldn't play on TV"), errors.toList())
+
+        connect(player, bedroom).send(PlayerState(playing.copy(showTitle = "Lantern Road")))
+        player.until { it.playing }
+        assertEquals(CastResult.Failed("The TV plays something else"), played(player, bedroom))
+        assertFalse(player.hasOwn)
+    }
+
+    @Test
+    fun stopping_ends_the_wait() = test {
+        connect()
+        assertEquals(CastResult.Cancelled, played { player.onMain { stop() } })
+    }
+
+    @Test
+    fun leaving_does_not_stop_the_tv() = test {
+        val phone = connect()
+        cast(stream).let { phone.send(PlayerState(playing.of(it))) }
+        player.until { it.playing }
+        player.onMain { leave() }
+        assertEquals(CastConnection.Disconnected, player.state.value.connection)
+        assertFalse(player.hasOwn)
+        link.send(SetupEnd)
+        assertEquals(SetupEnd, receive())
     }
 
     // endregion

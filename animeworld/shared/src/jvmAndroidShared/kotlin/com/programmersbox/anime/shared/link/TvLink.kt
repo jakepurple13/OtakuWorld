@@ -73,7 +73,9 @@ sealed interface LinkStatus {
     /** Not connected, and nothing to say about it: in the background, without a linked TV, or no TV is open. */
     data object Off : LinkStatus
     class Connecting(val tv: LinkedTv) : LinkStatus
-    class Connected(val tv: LinkedTv) : LinkStatus
+
+    /** [address] is the one the TV was reached at. */
+    class Connected(val tv: LinkedTv, val address: String? = null) : LinkStatus
 
     /** It comes back by itself when the TV does. */
     class Lost(val tv: LinkedTv) : LinkStatus
@@ -99,6 +101,7 @@ class LinkException(override val message: String, val why: LinkRefusal? = null) 
  * after the connection was lost. Of several open TVs it takes the chosen one, or else the one that was linked or used last,
  * unless that can't be reached. Without a linked TV it does nothing, unless somebody collects [newTvs].
  *
+ * @param phoneName what the TV calls this device. Asked in the background, because it can take a moment
  * @param patience for the connection, the opening and the TV's [Welcome] together, and then for each frame that the TV takes
  * @param retryAfter how long to wait before each new try; the last one counts for all that follow
  * @param answerTime how long [match] waits for the people. The TV stops asking after 60 s and may take 10 s more to save. A TV
@@ -109,7 +112,7 @@ class TvLink(
     private val tvs: LinkedTvs,
     private val finder: TvFinder,
     scope: CoroutineScope,
-    private val phoneName: String,
+    private val phoneName: () -> String,
     private val patience: Duration = 10.seconds,
     private val retryAfter: List<Duration> = listOf(1.seconds, 2.seconds, 4.seconds, 8.seconds),
     private val answerTime: Duration = 70.seconds,
@@ -274,7 +277,7 @@ class TvLink(
 
     private suspend fun link(invite: LinkInvite): LinkedTv {
         val address = localAddress(invite.address) ?: throw LinkException("This code isn't from a TV in your network.")
-        return dial(address, invite.port, LinkMode.Pair, pairingKey(invite.secret), PairRequest(invite.code, phoneName, takesBackups = true)) { answer ->
+        return dial(address, invite.port, LinkMode.Pair, pairingKey(invite.secret), PairRequest(invite.code, phoneName(), takesBackups = true)) { answer ->
             val welcome = when (answer) {
                 is Answer.Welcomed -> answer.welcome
                 is Answer.Refused -> throw LinkException(answer.why.explain(), answer.why)
@@ -289,7 +292,7 @@ class TvLink(
 
     private suspend fun link(tv: OpenTv, compare: suspend (String) -> Boolean): LinkedTv {
         val address = localAddress(tv.address)?.takeIf { tv.isWellFormed() } ?: throw LinkException(LINKING_FAILED)
-        return dial(address, tv.port, LinkMode.Match, null, MatchRequest(phoneName)) { answer ->
+        return dial(address, tv.port, LinkMode.Match, null, MatchRequest(phoneName())) { answer ->
             val open = when (answer) {
                 is Answer.Unproven -> answer
                 is Answer.Refused -> throw LinkException(answer.why.explainMatch(), answer.why)
@@ -480,18 +483,18 @@ class TvLink(
     private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Answer {
         show(LinkStatus.Connecting(tv), linked)
         return dial(at.address, at.port, LinkMode.Login, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups = true)) { answer ->
-            if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), answer.channel, linked)
+            if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), at.address, answer.channel, linked)
             answer
         }
     }
 
-    private suspend fun talk(tv: LinkedTv, channel: LinkChannel, linked: StateFlow<List<LinkedTv>>) = coroutineScope {
+    private suspend fun talk(tv: LinkedTv, address: String, channel: LinkChannel, linked: StateFlow<List<LinkedTv>>) = coroutineScope {
         val removed = launch {
             linked.first { tvs -> tvs.none { it.deviceId == tv.deviceId && it.token == tv.token } }
             channel.close()
         }
         try {
-            val connected = LinkStatus.Connected(tv)
+            val connected = LinkStatus.Connected(tv, address)
             connection = Connection(connected, channel)
             _status.value = connected
             try {
@@ -647,6 +650,8 @@ class TvLink(
 }
 
 internal const val UNKNOWN_PHONE = "This TV doesn't know this phone anymore. Scan its code again."
+private const val OLD_COMPUTER = "Update AnimeWorld on this computer first."
+private const val UNKNOWN_COMPUTER = "This TV doesn't know this computer anymore. Link it again."
 private const val LINKING_FAILED = "Linking failed. Try again."
 private const val OLD_CODE = "This code doesn't work anymore. Scan the one on the TV now."
 
@@ -659,9 +664,19 @@ internal fun LinkRefusal.explain(): String = when (this) {
     LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> OLD_CODE
 }
 
+/** Why the TV doesn't let in a phone that is linked. */
+internal fun LinkRefusal.explainToPhone(): String = if (this == LinkRefusal.NotPaired) UNKNOWN_PHONE else explain()
+
+/** As above, for a computer. */
+fun LinkRefusal.explainToComputer(): String = when (this) {
+    LinkRefusal.PhoneTooOld -> OLD_COMPUTER
+    LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> UNKNOWN_COMPUTER
+    LinkRefusal.TvTooOld, LinkRefusal.Busy, LinkRefusal.InUse -> explain()
+}
+
 /** As [explain], for a computer that asks to be linked. */
 private fun LinkRefusal.explainMatch(): String = when (this) {
-    LinkRefusal.PhoneTooOld -> "Update AnimeWorld on this computer first."
+    LinkRefusal.PhoneTooOld -> OLD_COMPUTER
     LinkRefusal.Busy -> "The TV isn't taking a new computer now. Wait a minute, or close and open AnimeWorld on the TV, then try again."
     LinkRefusal.TvTooOld, LinkRefusal.InUse -> explain()
     // They are about a code or an older link, so no real TV says them here

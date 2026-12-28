@@ -46,7 +46,7 @@ internal abstract class TvLinkPlayerHarness {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     val finder = FakeFinder()
-    val link = TvLink(tvs, finder, scope, "Pixel 9", retryAfter = listOf(50.milliseconds), localAddress = { it })
+    val link = TvLink(tvs, finder, scope, { "Pixel 9" }, retryAfter = listOf(50.milliseconds), localAddress = { it })
     val http = OkHttpClient()
     var wifi: String? = "127.0.0.1"
     val server = CastMediaServer(http, { wifi })

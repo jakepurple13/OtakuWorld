@@ -39,6 +39,18 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.cast.CastMediaServer
+import com.programmersbox.anime.shared.cast.DesktopTv
+import com.programmersbox.anime.shared.cast.TvLinkPlayer
+import com.programmersbox.anime.shared.cast.TvWindowFocus
+import com.programmersbox.anime.shared.link.JmdnsTvFinder
+import com.programmersbox.anime.shared.link.LinkRefusal
+import com.programmersbox.anime.shared.link.LinkStatus
+import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.computerName
+import com.programmersbox.anime.shared.link.desktopLinkedTvs
+import com.programmersbox.anime.shared.link.explainToComputer
+import com.programmersbox.anime.shared.link.lanAddressFor
 import com.programmersbox.anime.shared.downloads.AnimeDownloadManager
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
@@ -51,15 +63,17 @@ import com.programmersbox.anime.shared.videos.FreeUpSpaceRoute
 import com.programmersbox.anime.shared.videos.FreeUpSpaceScreen
 import com.programmersbox.anime.shared.videos.LibraryFoldersRoute
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
-import com.programmersbox.anime.shared.videos.ViewVideoScreen
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ExtensionWatcher
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.desktopSetup
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.JvmAppLogo
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.utils.ToolbarExtra
 import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -246,13 +260,34 @@ fun main(args: Array<String>) {
                 )
             } bind SubtitleGenerator::class
 
+            single { desktopLinkedTvs(File(get<AppDirs>().getUserDataDir(), "tv-link")) }
+            single { TvLink(get(), JmdnsTvFinder(), CoroutineScope(SupervisorJob() + Dispatchers.IO), ::computerName) }
+            single {
+                val link = get<TvLink>()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+                val player = TvLinkPlayer(
+                    link = link,
+                    server = CastMediaServer(OkHttpClient(), { lanAddressFor((link.status.value as? LinkStatus.Connected)?.address) }),
+                    isIncognito = { get<FavoritesRepository>().isIncognito(it) },
+                    scope = scope,
+                    onSession = {},
+                    explain = LinkRefusal::explainToComputer,
+                )
+                DesktopTv(link, player, get(), scope).also(::stopTvOnExit)
+            }
+            // The toolbar is the part of the app that is in every window
+            single<ToolbarExtra>(named("tvWindowFocus")) {
+                val tv = get<DesktopTv>()
+                ToolbarExtra { TvWindowFocus(tv) }
+            }
+
             navigation<VideoScreen>(metadata = ChapterOpenMotion.readerMetadata()) {
                 // Library rows record a tap point; streams arrive from the loading overlay and get depth
                 val origin = rememberChapterRevealOrigin(it.showPath)
                 Box(Modifier.fillMaxSize().chapterOpenTransition(origin, it)) { VideoPlayerUi(it) }
             }
             navigation<PlatformSettings> { JvmSettingsScreen() }
-            navigation<VideoViewerRoute> { ViewVideoScreen() }
+            navigation<VideoViewerRoute> { (get<KmpGenericInfo>() as GenericAnimeDesktop).Videos() }
             navigation<FreeUpSpaceRoute> { FreeUpSpaceScreen() }
             navigation<LibraryFoldersRoute> { LibraryFoldersScreen() }
             navigation<VideoExportRoute> { VideoExportScreen(it) }
@@ -279,4 +314,9 @@ private fun stopToolProcessesOnExit() {
                 .forEach { it.destroy() }
         }
     )
+}
+
+/** What plays on the TV comes from this computer, or is controlled from here, so it ends with the app. */
+private fun stopTvOnExit(tv: DesktopTv) {
+    Runtime.getRuntime().addShutdownHook(Thread { tv.stopOnQuit() })
 }

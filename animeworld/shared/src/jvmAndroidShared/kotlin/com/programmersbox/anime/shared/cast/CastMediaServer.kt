@@ -37,7 +37,7 @@ class CastMediaServer(
 
     private class ProxyTarget(val url: String, val headers: Map<String, String>)
 
-    private val subtitles = ConcurrentHashMap<Int, String>()
+    private val subtitles = ConcurrentHashMap<String, String>()
     private val proxies = ConcurrentHashMap<String, ProxyTarget>()
     private val proxyTokens = ConcurrentHashMap<Pair<String, Map<String, String>>, String>()
     private val files = ConcurrentHashMap<String, File>()
@@ -53,10 +53,16 @@ class CastMediaServer(
     private val subtitleClient by lazy { okHttp.newBuilder().callTimeout(SUBTITLE_TIMEOUT_S, TimeUnit.SECONDS).build() }
 
     /** [CastResult.Started] once serving; [CastResult.NoWifi] without a Wi-Fi host; [CastResult.Failed] when the port won't bind. */
-    fun start(): CastResult {
+    fun start(): CastResult = if (server != null) CastResult.Started else start(findHost())
+
+    /** Where the server is reached. It can take a moment. */
+    internal fun findHost(): String? = hostProvider()
+
+    /** As above, at a [host] from [findHost], and only there. */
+    internal fun start(host: String?): CastResult {
         if (server != null) return CastResult.Started
-        val host = hostProvider() ?: return CastResult.NoWifi
-        val s = Server()
+        if (host == null) return CastResult.NoWifi
+        val s = Server(host)
         try {
             s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         } catch (e: IOException) {
@@ -92,9 +98,9 @@ class CastMediaServer(
                 }
             } ?: return null
             val vtt = toWebVtt(text, subtitleFormat(sub.url, text))
-            val id = nextId.incrementAndGet()
-            subtitles[id] = vtt
-            RegisteredSubtitle(id, "$base/sub/$id.vtt", parseVttCues(vtt))
+            val token = UUID.randomUUID().toString()
+            subtitles[token] = vtt
+            RegisteredSubtitle(nextId.incrementAndGet(), "$base/sub/$token.vtt", parseVttCues(vtt))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -116,7 +122,7 @@ class CastMediaServer(
             UUID.randomUUID().toString().also { proxies[it] = ProxyTarget(url, headers) }
         }
 
-    private inner class Server : NanoHTTPD(port) {
+    private inner class Server(host: String) : NanoHTTPD(host, port) {
         override fun serve(session: IHTTPSession): Response {
             if (session.method == Method.OPTIONS) {
                 return newFixedLengthResponse(Response.Status.NO_CONTENT, null, "").also {
@@ -130,7 +136,7 @@ class CastMediaServer(
             val response = try {
                 when {
                     path.startsWith("/sub/") ->
-                        subtitles[path.removePrefix("/sub/").removeSuffix(".vtt").toIntOrNull()]
+                        subtitles[path.removePrefix("/sub/").removeSuffix(".vtt")]
                             ?.let { newFixedLengthResponse(Response.Status.OK, "text/vtt; charset=utf-8", it) }
                     path.startsWith("/p/") -> proxies[path.removePrefix("/p/")]?.let { proxy(it, range) }
                     path.startsWith("/f/") -> files[path.removePrefix("/f/")]?.let { serveFile(it, range) }
