@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.extensions
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -64,6 +63,7 @@ import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.keepColumn
+import com.programmersbox.animeworldtv.ui.openFirst
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.SkippedUpdateSource
@@ -84,7 +84,6 @@ import org.koin.compose.viewmodel.koinViewModel
 
 // Keys of what is above the extensions. Theirs have a prefix, so they can't be one of these.
 private const val CONTINUE_SETUP = "continue-setup"
-private const val NEXT = "next"
 private const val REPOS = "repos"
 private const val UPDATE_ALL = "update-all"
 private val ExtensionTab.key get() = "tab-$name"
@@ -105,13 +104,9 @@ class ExtensionsActions(
     val openInstallPage: () -> Boolean,
 )
 
-/**
- * What is installed and what the catalogs offer.
- *
- * @param onNext for the first run, which goes on from here
- */
+/** What is installed and what the catalogs offer. */
 @Composable
-fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel(), onNext: (() -> Unit)? = null) {
+fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
     val installs = koinInject<ExtensionInstalls>()
     val itemDao = koinInject<ItemDao>()
     val navActions = checkNotNull(LocalNav3Actions.current)
@@ -152,23 +147,14 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel(), onNext
     val sources by koinInject<SourceRepository>().sources.collectAsState()
     val pages = koinInject<SetupPages>()
     val setup by pages.shown.collectAsState()
-    ExtensionsContent(rows, actions, skipped, sources, onNext, onContinueSetup = pages::openSteps.takeIf { setup?.isFinished == false })
+    ExtensionsContent(rows, actions, skipped, sources, onContinueSetup = pages::openSteps.takeIf { setup?.isFinished == false })
 }
 
 /** Opens the page where the user allows this app to install others. False if this TV has none. */
 internal fun Context.openInstallPage(): Boolean {
     val allApps = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
     val thisApp = Intent(allApps).setData("package:$packageName".toUri())
-    return listOf(thisApp, allApps).any {
-        try {
-            startActivity(it)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
-    }
+    return openFirst(thisApp, allApps)
 }
 
 /**
@@ -190,7 +176,6 @@ internal fun InstallPagePanel(visible: Boolean, then: String, onDismiss: () -> U
 /**
  * @param skipped the packages that the update checks leave out
  * @param sources all that are installed
- * @param onNext goes on with the first run, in place of what a TV in use needs
  * @param onContinueSetup opens the steps of a setup that the user left before its end
  */
 @Composable
@@ -199,7 +184,6 @@ internal fun ExtensionsContent(
     actions: ExtensionsActions,
     skipped: Set<String> = emptySet(),
     sources: List<KmpSourceInformation> = emptyList(),
-    onNext: (() -> Unit)? = null,
     onContinueSetup: (() -> Unit)? = null,
 ) {
     val memory = rememberTvFocusMemory()
@@ -258,30 +242,14 @@ internal fun ExtensionsContent(
                     .fillMaxWidth()
                     .padding(start = TvSizes.ContentStart, end = TvSizes.SafeX),
             ) {
-                Column {
-                    Text(
-                        if (onNext == null) "Extensions" else "Add your first sources",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+                Text("Extensions", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                if (onContinueSetup != null) {
+                    TvButton(
+                        text = "Continue setup",
+                        primary = true,
+                        onClick = onContinueSetup,
+                        modifier = Modifier.focusMemory(memory, CONTINUE_SETUP),
                     )
-                    if (onNext != null) {
-                        Text(
-                            "AnimeWorld plays from extensions that you install.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (onContinueSetup != null) {
-                        TvButton(
-                            text = "Continue setup",
-                            primary = true,
-                            onClick = onContinueSetup,
-                            modifier = Modifier.focusMemory(memory, CONTINUE_SETUP),
-                        )
-                    }
-                    if (onNext != null) TvButton("Next", onNext, Modifier.focusMemory(memory, NEXT), primary = true)
                 }
             }
             Row(
@@ -345,7 +313,7 @@ internal fun ExtensionsContent(
         InstallPagePanel(missingInstallPage, "press OK on the extension again", onDismiss = { missingInstallPage = false })
     }
 
-    val header = listOfNotNull(CONTINUE_SETUP.takeIf { onContinueSetup != null }, NEXT.takeIf { onNext != null })
+    val header = listOfNotNull(CONTINUE_SETUP.takeIf { onContinueSetup != null })
     val keys = remember(shown, hasUpdateAll, header) {
         buildList {
             addAll(header)

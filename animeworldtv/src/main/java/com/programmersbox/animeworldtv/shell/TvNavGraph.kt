@@ -1,8 +1,10 @@
 package com.programmersbox.animeworldtv.shell
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -50,6 +52,9 @@ import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.link.LinkedPhonesScreen
 import com.programmersbox.animeworldtv.link.PairPhone
 import com.programmersbox.animeworldtv.link.PairScreen
+import com.programmersbox.animeworldtv.onboarding.OnboardingKey
+import com.programmersbox.animeworldtv.onboarding.OnboardingScreen
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
@@ -63,13 +68,10 @@ import com.programmersbox.animeworldtv.settings.SourceOrderKey
 import com.programmersbox.animeworldtv.settings.SourceOrderPage
 import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.settings.SubtitleStylePage
-import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupPairKey
 import com.programmersbox.animeworldtv.setup.SetupScreen
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
-import com.programmersbox.animeworldtv.setup.SetupStyleKey
-import com.programmersbox.animeworldtv.setup.SetupStyleScreen
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.WelcomeScreen
 import com.programmersbox.animeworldtv.setup.isFinished
@@ -77,6 +79,7 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.ignoreHeldOk
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
 import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
@@ -94,10 +97,17 @@ import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 
+/** A second press on the last button of the setup, which Home has replaced by then. */
+private const val IGNORE_OK_MILLIS = 500L
+
 /** The TV's own screens, in place of the phone's `buildKmpGraph()`. */
 @OptIn(KoinExperimentalAPI::class)
 fun tvNavGraph(): Module = module {
-    navigation<TvHome> { HomeScreen() }
+    navigation<TvHome> {
+        val onboarding = koinInject<TvOnboarding>()
+        val isAfterSetup = remember { onboarding.hasLedHome() }
+        Box(if (isAfterSetup) Modifier.ignoreHeldOk(Unit, IGNORE_OK_MILLIS) else Modifier) { HomeScreen() }
+    }
     navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
     navigation<FindTitle> { SearchScreen(koinViewModel { parametersOf(Screen.GlobalSearchScreen(it.title)) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }
@@ -130,8 +140,8 @@ fun tvNavGraph(): Module = module {
     navigation<SyncAdvancedKey> { SyncAdvancedScreen() }
     navigation<StatisticsKey> { StatisticsScreen() }
     navigation<BackupKey> { BackupScreen() }
-    navigation<RestoreKey> { RestoreScreen() }
-    navigation<RestoreContentsKey> { RestoreContentsScreen(it.path) }
+    navigation<RestoreKey> { RestoreScreen(isSetup = it.isSetup) }
+    navigation<RestoreContentsKey> { RestoreContentsScreen(it.path, isSetup = it.isSetup) }
     navigation<StorageKey> { StorageScreen() }
     navigation<Screen.AppUpdate> { AppUpdateScreen() }
     navigation<Screen.ReleaseNotesScreen> { ReleaseNotesScreen() }
@@ -141,13 +151,12 @@ fun tvNavGraph(): Module = module {
     navigation<LicensesKey> { LicensesScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
         val pages = koinInject<SetupPages>()
-        val navActions = LocalNavActions.current
         val setup by pages.shown.collectAsState()
         val isUnderWay = setup?.isFinished == false
         WelcomeScreen(
             isUnderWay = isUnderWay,
             onPhone = { if (isUnderWay) pages.openSteps() else pages.showCode() },
-            onRemote = { navActions.navigate(SetupExtensionsKey) },
+            onRemote = pages::useRemote,
         )
     }
     navigation<SetupPairKey>(metadata = FullScreenMetadata) {
@@ -155,8 +164,7 @@ fun tvNavGraph(): Module = module {
         PairScreen(onUseRemote = pages::useRemote, onLinked = pages::onLinked, forSetup = true)
     }
     navigation<SetupStepsKey>(metadata = FullScreenMetadata) { SetupScreen() }
-    navigation<SetupExtensionsKey>(metadata = FullScreenMetadata) { ExtensionsScreen(onNext = koinInject<SetupPages>()::finish) }
-    navigation<SetupStyleKey>(metadata = FullScreenMetadata) { SetupStyleScreen() }
+    navigation<OnboardingKey>(metadata = FullScreenMetadata) { OnboardingScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }

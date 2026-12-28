@@ -28,6 +28,8 @@ import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -79,6 +82,7 @@ private const val MAX_TEXT = 2_000
 private val SIGN_IN_TIME = 30.seconds
 private val SIGN_OUT_TIME = 10.seconds
 private val SYNC_TIME = 5.minutes
+private val READ_TIME = 3.seconds
 
 /** What [SyncConfig] may have: from a minute to a day between two looks for changes. */
 internal val PollMillis = 60_000L..24 * 60 * 60_000L
@@ -200,8 +204,17 @@ class SyncSignIn(
         return sync { engine.firstSync() }
     }
 
-    /** See [PullFirstEngine.withoutSending]. */
-    suspend fun withoutSending(restore: suspend () -> Unit) = engine.withoutSending(restore)
+    /** See [PullFirstEngine.withoutSending]. Reads the account first, as far as that doesn't take long. */
+    suspend fun withoutSending(onWait: () -> Unit = {}, restore: suspend (tablesRead: Set<String>) -> Unit) {
+        // Forgets what was read, or it would only read the tables that it never has. Another device can have changed them since.
+        engine.withoutSending(onWait) { }
+        coroutineScope {
+            val reading = launch { catchUp() }
+            // Not a limit around it, which the engine would take for a project that doesn't answer
+            withTimeoutOrNull(READ_TIME) { reading.join() } ?: reading.cancelAndJoin()
+        }
+        engine.withoutSending(onWait, restore)
+    }
 
     /** After a restore without a sign in. Does nothing if nobody is signed in. */
     suspend fun catchUp() {
@@ -325,7 +338,7 @@ class SyncSignIn(
         }
         val client = if (old != null && before == project) old else replaceProject(project, old)
         if (config != null) this.config.save(config)
-        // What came from the phone isn't marked, because the phone's account has it. This may be another one.
+        // What was sent before isn't marked. This may be another account.
         engine.markEverything()
         withTimeout(SIGN_IN_TIME) { client.enter() }
     }

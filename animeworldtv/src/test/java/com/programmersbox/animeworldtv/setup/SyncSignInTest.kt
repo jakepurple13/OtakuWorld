@@ -78,6 +78,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -545,6 +547,65 @@ class SyncSignInTest {
         app.engine.withoutSending { items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true)) }
         assertEquals("This TV is signed in to another sync account and keeps it.", app.signIn.signIn(sync().copy(email = "other@example.com")))
         assertChangesSurvived()
+    }
+
+    @Test
+    fun a_restore_knows_which_tables_were_read() = test {
+        suspend fun App.read(): Set<String> {
+            var read: Set<String>? = null
+            signIn.withoutSending { read = it }
+            return read!!
+        }
+        val all = setOf("favorite_items", "notes", "custom_list_info", "custom_list_items")
+        val app = App()
+        assertEquals(emptySet<String>(), app.read())
+        project.unreadable = setOf("notes")
+        app.signIn.signIn(sync())
+        assertEquals(all - "notes", app.read())
+        project.unreadable = emptySet()
+        assertEquals(all, app.read())
+        disabled.value = setOf("favorite_items")
+        assertEquals(all - "favorite_items", app.read())
+        disabled.value = emptySet()
+        app.signIn.catchUp()
+        // It was read, but not just now
+        project.isOnline = false
+        assertEquals(emptySet<String>(), app.read())
+        project.isOnline = true
+        // The user doesn't wait for a project that says nothing
+        val answer = CompletableDeferred<Unit>()
+        project.before = { answer.await() }
+        assertEquals(emptySet<String>(), app.read())
+        // Its own limit is no trouble with the sync
+        assertNull(app.engine.outcome.value.problem)
+        answer.complete(Unit)
+    }
+
+    @Test
+    fun a_restore_says_when_it_waits_for_the_sync() = test {
+        val app = App()
+        var waits = 0
+        app.signIn.withoutSending(onWait = { waits++ }) { }
+        assertEquals(0, waits)
+
+        app.signIn.signIn(sync())
+        val answer = CompletableDeferred<Unit>()
+        val isAsked = CompletableDeferred<Unit>()
+        project.before = {
+            isAsked.complete(Unit)
+            answer.await()
+        }
+        items.insertFavorite(favorite("new", 1, updatedAt = 5, isDirty = true))
+        val syncing = launch { app.signIn.catchUp() }
+        isAsked.await()
+        val hasWaited = CompletableDeferred<Unit>()
+        var isRestored = false
+        val restoring = launch { app.signIn.withoutSending(onWait = { hasWaited.complete(Unit) }) { isRestored = true } }
+        hasWaited.await()
+        assertFalse(isRestored)
+        answer.complete(Unit)
+        joinAll(syncing, restoring)
+        assertTrue(isRestored)
     }
 
     @Test

@@ -106,7 +106,7 @@ enum class TvPictureSize {
 val PlaybackSpeeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 /** Darkens the video only a little, because what is chosen shows on it. */
-private const val DIM = .2f
+internal const val DIM = .2f
 
 /**
  * Whichever panel is [open]. The video goes on under it, so nothing here may read the position.

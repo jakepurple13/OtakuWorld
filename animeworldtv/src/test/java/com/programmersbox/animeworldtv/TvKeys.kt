@@ -4,11 +4,22 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 
 /** Presses a remote key [times] times, wherever focus is. */
 fun ComposeTestRule.press(key: Key, times: Int = 1) {
@@ -55,4 +66,31 @@ fun ComposeTestRule.passTime(millis: Long) {
 fun ComposeTestRule.runUntil(condition: () -> Boolean) = waitUntil(5_000) {
     waitForIdle()
     condition()
+}
+
+/** All that the row called [title] says. */
+fun ComposeTestRule.textsOf(title: String): List<String> =
+    onNode(hasText(title) and hasClickAction()).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+
+/** Whether the only text that is [text] misses a part of itself. */
+fun ComposeTestRule.isCutOff(text: String): Boolean {
+    val results = mutableListOf<TextLayoutResult>()
+    val node = onNode(hasText(text) and !hasClickAction(), useUnmergedTree = true).fetchSemanticsNode()
+    assertTrue(checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(results))
+    return results.single().run { hasVisualOverflow || (0 until lineCount).any(::isLineEllipsized) }
+}
+
+/**
+ * Runs what was given to [Dispatchers.Default] before, such as new colors, up to where it goes back to another thread. For
+ * something that mustn't happen, which no condition can wait for: it holds all threads of the dispatcher at the same time.
+ */
+fun runDefaultDispatcher() = runBlocking {
+    val threads = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
+    val held = CountDownLatch(threads)
+    repeat(threads) {
+        launch(Dispatchers.Default) {
+            held.countDown()
+            assertTrue(held.await(10, TimeUnit.SECONDS))
+        }
+    }
 }

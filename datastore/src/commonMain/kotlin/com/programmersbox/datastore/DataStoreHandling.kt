@@ -1,6 +1,7 @@
 package com.programmersbox.datastore
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -78,6 +79,20 @@ class DataStoreHandling {
         key = booleanPreferencesKey("hasGoneThroughOnboarding"),
         defaultValue = false
     )
+
+    /** AnimeWorld TV: its setup has begun, and wasn't finished or skipped yet. Whatever a restore says then, the setup isn't over. */
+    val tvSetupStarted = DataStoreHandler(
+        key = booleanPreferencesKey(TV_SETUP_STARTED),
+        defaultValue = false
+    )
+
+    /** AnimeWorld TV: both in one edit, so that the setup is either over or not. */
+    suspend fun endTvSetup() {
+        otakuDataStore.edit {
+            it[hasGoneThroughOnboarding.key] = true
+            it.remove(tvSetupStarted.key)
+        }
+    }
 
     val hasMigrated = DataStoreHandler(
         key = booleanPreferencesKey("hasMigrated"),
@@ -210,6 +225,7 @@ class DataStoreHandling {
         const val TV_THEME_COLOR = "tvThemeColor"
         const val TV_CUSTOM_COLOR = "tvCustomColor"
         const val TV_CARD_SIZE = "tvCardSize"
+        const val TV_SETUP_STARTED = "tvSetupStarted"
         private const val AI_MODEL = "aiModel"
         private const val AI_OWN_MODEL_FILE = "aiOwnModelFile"
         private const val AI_GEMMA_FILES_DELETED = "aiGemmaFilesDeleted"
@@ -217,7 +233,7 @@ class DataStoreHandling {
         /** Settings about the model files, drives and screen of this device. They mean nothing on another one, so backups skip them. */
         val deviceOnlyKeys = setOf(
             AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE,
-            TV_THEME_COLOR, TV_CUSTOM_COLOR, TV_CARD_SIZE,
+            TV_THEME_COLOR, TV_CUSTOM_COLOR, TV_CARD_SIZE, TV_SETUP_STARTED,
         )
     }
 }

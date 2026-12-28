@@ -3,18 +3,26 @@ package com.programmersbox.animeworldtv.settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,9 +33,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
@@ -36,7 +49,6 @@ import com.programmersbox.animeworldtv.player.BarEasing
 import com.programmersbox.animeworldtv.player.styles.ClassicColor
 import com.programmersbox.animeworldtv.player.styles.floatingBar
 import com.programmersbox.animeworldtv.ui.RestoreFocus
-import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.WideCardShape
@@ -54,8 +66,7 @@ data object PlayerStyleKey : NavKey
 
 internal const val PREVIEW_TAG = "preview"
 
-// Focus keys. A card's is the name of its style.
-private const val START = "start"
+// Focus keys
 private val Keys = PlayerStyle.entries.map { it.name }
 
 @Composable
@@ -76,37 +87,51 @@ fun PlayerStyleScreen() {
  * A page with a card for each style. It begins on the one that is [selected].
  *
  * @param onSelect only for OK. A card that gets focus shows how its bars come in.
- * @param onStart for the first run, which ends with this
  */
 @Composable
-internal fun PlayerStylePicker(selected: PlayerStyle, onSelect: (PlayerStyle) -> Unit, onStart: (() -> Unit)? = null) {
+internal fun PlayerStylePicker(selected: PlayerStyle, onSelect: (PlayerStyle) -> Unit) {
     val memory = rememberTvFocusMemory()
     Column(Modifier.padding(start = TvSizes.ContentStart, end = TvSizes.SafeX, top = TvSizes.SafeY)) {
         Text(
-            if (onStart == null) "Player style" else "Pick a player style",
+            "Player style",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
-        if (onStart != null) {
-            Text(
-                "You can change it later in Settings.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(top = 22.dp)) {
-            PlayerStyle.entries.forEach { style ->
-                StyleCard(style, isSelected = style == selected, onClick = { onSelect(style) }, Modifier.weight(1f).focusMemory(memory, style.name))
-            }
-        }
-        if (onStart != null) {
-            TvButton("Start watching", onStart, Modifier.padding(top = 26.dp).focusMemory(memory, START), primary = true)
-        }
+        PlayerStyleCards(
+            selected = selected,
+            onSelect = onSelect,
+            spacing = 22.dp,
+            modifier = Modifier.padding(top = 22.dp),
+            cardModifier = { Modifier.focusMemory(memory, it.name) },
+        )
     }
     // Another one from sync doesn't move the focus
     val first = remember { selected.name }
-    RestoreFocus(memory, if (onStart == null) Keys else Keys + START, first)
+    RestoreFocus(memory, Keys, first)
+}
+
+/**
+ * @param onSelect only for OK
+ * @param marksPicture whether a check on its picture marks the one that is [selected], and not a word, which can take another line
+ */
+@Composable
+internal fun PlayerStyleCards(
+    selected: PlayerStyle,
+    onSelect: (PlayerStyle) -> Unit,
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    marksPicture: Boolean = false,
+    cardModifier: (PlayerStyle) -> Modifier,
+) = Row(horizontalArrangement = Arrangement.spacedBy(spacing), modifier = modifier) {
+    PlayerStyle.entries.forEach { style ->
+        StyleCard(
+            style = style,
+            isSelected = style == selected,
+            marksPicture = marksPicture,
+            onClick = { onSelect(style) },
+            modifier = Modifier.weight(1f).then(cardModifier(style)),
+        )
+    }
 }
 
 /** The shared descriptions are about blur, which the TV doesn't have. */
@@ -118,15 +143,14 @@ private val PlayerStyle.text
     }
 
 @Composable
-private fun StyleCard(style: PlayerStyle, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun StyleCard(style: PlayerStyle, isSelected: Boolean, marksPicture: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val scale = focusScale(focused, 1.08f)
-    Column(modifier.remoteClickable(interactions, onClick, onHold = null)) {
-        Preview(
-            style = style,
-            focused = focused,
-            modifier = Modifier
+    val state = if (marksPicture) Modifier.semantics { selected = isSelected } else Modifier
+    Column(modifier.then(state).remoteClickable(interactions, onClick, onHold = null)) {
+        Box(
+            Modifier
                 .fillMaxWidth()
                 .aspectRatio(264f / 148f)
                 .graphicsLayer {
@@ -135,10 +159,13 @@ private fun StyleCard(style: PlayerStyle, isSelected: Boolean, onClick: () -> Un
                 }
                 .testTag(PREVIEW_TAG)
                 .cardBorder(focused, WideCardShape)
-                .clip(WideCardShape),
-        )
+                .clip(WideCardShape)
+        ) {
+            Preview(style, focused, Modifier.fillMaxSize())
+            if (marksPicture && isSelected) CheckMark(Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
         Text(
-            if (isSelected) "${style.label} (selected)" else style.label,
+            if (isSelected && !marksPicture) "${style.label} (selected)" else style.label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 12.dp),
@@ -146,6 +173,17 @@ private fun StyleCard(style: PlayerStyle, isSelected: Boolean, onClick: () -> Un
         Text(style.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+@Composable
+private fun CheckMark(modifier: Modifier) = Icon(
+    Icons.Default.Check,
+    contentDescription = null,
+    tint = MaterialTheme.colorScheme.onPrimary,
+    modifier = modifier
+        .size(22.dp)
+        .background(MaterialTheme.colorScheme.primary, CircleShape)
+        .padding(4.dp),
+)
 
 /** A small drawing of a video with its bars. They come in when it gets [focused]. */
 @Composable
@@ -165,14 +203,20 @@ private fun Preview(style: PlayerStyle, focused: Boolean, modifier: Modifier) {
 }
 
 /** A road at dusk. */
-private fun DrawScope.drawPicture() {
+internal fun DrawScope.drawPicture() {
     drawRect(Brush.verticalGradient(listOf(Color(0xFF3D3568), Color(0xFFC46A7C), Color(0xFFF2B27A))))
     drawCircle(Color(0xFFFFE9C4), radius = size.height * .11f, center = Offset(size.width * .7f, size.height * .42f))
     drawOval(Color(0xFF6B4567), Offset(-size.width * .2f, size.height * .58f), Size(size.width * .9f, size.height * .9f))
     drawOval(Color(0xFF452F52), Offset(size.width * .35f, size.height * .68f), Size(size.width, size.height * .8f))
 }
 
-private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color, floating: Color) {
+/** What the sizes of the bars are made for: a card on the page behind "Player style". */
+private val DrawnWidth = 260.dp
+
+// In a smaller card every dp is smaller
+private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color, floating: Color) = with(
+    Density(density * size.width / DrawnWidth.toPx())
+) {
     val hidden = 1 - shown
     fun box(color: Color, x: Float, y: Float, width: Float, height: Float, corner: Float) = drawRoundRect(
         color = color.copy(alpha = color.alpha * shown),

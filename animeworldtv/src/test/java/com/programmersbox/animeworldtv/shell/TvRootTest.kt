@@ -3,6 +3,7 @@ package com.programmersbox.animeworldtv.shell
 import android.app.Application
 import android.content.pm.PackageInfo
 import android.graphics.Bitmap
+import android.os.Bundle
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -10,7 +11,9 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -21,14 +24,18 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -59,6 +66,7 @@ import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
@@ -69,7 +77,6 @@ import com.programmersbox.animeworldtv.about.release
 import com.programmersbox.animeworldtv.about.testNotes
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.about.testUpdates
-import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.ai.NoAiText
 import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.ai.TvAi
@@ -91,6 +98,10 @@ import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.readInvite
+import com.programmersbox.animeworldtv.onboarding.OnboardingKey
+import com.programmersbox.animeworldtv.onboarding.OnboardingStep
+import com.programmersbox.animeworldtv.onboarding.OnboardingSteps
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -104,14 +115,14 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.PlayerStyleKey
 import com.programmersbox.animeworldtv.settings.SettingsSection
+import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
-import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.SetupPairKey
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
-import com.programmersbox.animeworldtv.setup.SetupStyleKey
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.setup.TvUse
 import com.programmersbox.animeworldtv.setup.WelcomeKey
@@ -183,11 +194,13 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
+import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalColorSweep
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
+import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
@@ -263,6 +276,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.programmersbox.animeworldtv.account.proxy as testProxy
+import com.programmersbox.animeworldtv.data.TV_SETTINGS_KEY
+import com.programmersbox.animeworldtv.data.TestBackups
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -288,14 +303,15 @@ class TvRootTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val actions = Navigation3Actions(TvHome)
+    private var actions = Navigation3Actions(TvHome)
     private var release: AppUpdate.AppUpdates? = null
     private lateinit var updates: AppUpdateRepository
     private var storedSettings: Flow<Settings> = flowOf(Settings())
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
             override val data get() = storedSettings
-            override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
+            override suspend fun updateData(transform: suspend (Settings) -> Settings) =
+                (storedSettings as? MutableStateFlow<Settings>)?.let { transform(it.value).also { new -> it.value = new } } ?: error("unused")
         }
     )
     private val currentSource = CurrentSourceRepository()
@@ -511,12 +527,32 @@ class TvRootTest {
         }.let { }
     }
 
-    private val surroundings = module {
+    private val subtitles = InMemorySubtitleSettingsRepository()
+    private val sync by lazy { TestSync() }
+    private val lazyBackups = lazy { TestBackups() }
+    private val backups by lazyBackups
+
+    @After
+    fun closeBackups() {
+        if (lazyBackups.isInitialized()) backups.close()
+    }
+
+    /** The steps of the setup. One is enough for most of these tests. */
+    private var steps = setOf(OnboardingStep.Sources)
+
+    /** New on each use, because a module keeps what it has made. */
+    private val surroundings get() = module {
         single { actions }
         single { server }
         single { LinkTyping(server) }
         single { linkedPhones }
-        single { testSignIn() }
+        single { sync.signIn }
+        single { sync.work }
+        single { sync.engine }
+        single { sync.manager }
+        single { backups.places }
+        single { backups.restore }
+        single { backups.work }
         single<ActivityDao> { activity }
         single { ActivityRepository(activity, get(), TestSync().manager) }
         single { ExtensionSetup(installer) }
@@ -529,6 +565,7 @@ class TvRootTest {
             })
         }
         viewModel { ReposViewModel(settings) { emptyList() } }
+        viewModel { NotificationSettingsViewModel(get(), settings, get(), TestWork(), noReport) }
         single {
             SetupReceiver(
                 server, setupRestore(), get(),
@@ -537,7 +574,9 @@ class TvRootTest {
             )
         }
         single { TvFront(actions, get<GenericAnimeTv>().episodeLoader) }
-        single { SetupPages(actions, get<SetupReceiver>().state, get(), get(), get(), use()) }
+        single { TvOnboarding(actions, get(), get<SetupReceiver>().state, get(), get(), sources, steps) }
+        single<SubtitleSettingsRepository> { subtitles }
+        single { SetupPages(actions, get<SetupReceiver>().state, get(), get(), get(), use(), get()) }
         single<InAppNotifier> { DefaultInAppNotifier() }
         single { settings }
         single { testUpdates { release }.also { updates = it } }
@@ -1596,13 +1635,17 @@ class TvRootTest {
     }
 
     private fun isSetUp() = runBlocking { DataStoreHandling().hasGoneThroughOnboarding.get() }
+    private fun isMarked() = runBlocking { DataStoreHandling().tvSetupStarted.get() }
 
-    /** The page that the next start of the app begins with. */
+    private fun onboarding(navigation: Navigation3Actions) = TvOnboarding(
+        navigation, DataStoreHandling(), MutableStateFlow(null), ExtensionSetup(installer), ExtensionInstalls(installer), sources,
+    )
+
     @Test
     fun a_page_from_a_notification_waits_for_the_first_page() {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         pages.openOnTop { navigation.goToDailyOverview() }
         compose.runUntil { navigation.backStack.size == 2 }
         assertTrue(pages.isReady.value)
@@ -1614,7 +1657,7 @@ class TvRootTest {
     fun a_page_from_a_notification_does_not_wait_for_the_end_of_an_episode() {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         compose.runUntil { pages.isReady.value }
         navigation.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
         pages.openOnTop { navigation.goToDailyOverview() }
@@ -1631,7 +1674,7 @@ class TvRootTest {
     fun a_page_from_a_notification_waits_until_nothing_is_typed() {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         compose.runUntil { pages.isReady.value }
         front.textPanels++
         var isDropped = false
@@ -1650,17 +1693,18 @@ class TvRootTest {
         newTv()
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         pages.openOnTop { navigation.goToDailyOverview() }
         compose.runUntil { pages.isReady.value }
         compose.waitForIdle()
         assertEquals(listOf<NavKey>(WelcomeKey), navigation.backStack.toList())
     }
 
+    /** The page that the next start of the app begins with. */
     private fun nextStart(): NavKey {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         compose.runUntil { pages.isReady.value }
         return navigation.backStack.single()
     }
@@ -1760,6 +1804,53 @@ class TvRootTest {
         compose.runUntil { !picture().has(green) }
     }
 
+    private data object LookPage : NavKey
+
+    /** In the middle of the change, outside of the circle: the old picture, with its color vision correction made once. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_new_theme_sweeps_over_the_whole_app_but_not_over_a_video() {
+        storedSettings = flowOf(
+            Settings(colorBlindnessType = ColorBlindnessType.Protanopia, colorVisionMode = ColorVisionMode.Simulate, colorVisionStrength = 1f)
+        )
+        lateinit var sweep: (Offset, () -> Unit) -> Unit
+        val page = module { navigation<LookPage> { sweep = LocalColorSweep.current!! } }
+        val koin = koinApplication { modules(surroundings, tvNavGraph(), page) }
+        val appearance = koin.koin.get<TvAppearance>()
+        compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
+        waitForFocus("Hoshi 0")
+        actions.navigate(LookPage)
+        compose.waitForIdle()
+        // The closed menu is over the page on this side
+        fun left() = picture().let { picture -> (4 until picture.height step 8).map { picture[32, it] } }
+        val before = left()
+        assertTrue(before.toSet().size > 1)
+
+        fun change(theme: TvThemeColor) = compose.runOnUiThread {
+            CoroutineScope(Dispatchers.Main).launch { appearance.change(appearance.look.copy(theme = theme), Offset(900f, 270f), sweep) }
+        }
+        compose.mainClock.autoAdvance = false
+        change(TvThemeColor.Green)
+        compose.waitUntil(5_000) {
+            compose.passTime(16)
+            // The sweep waits for the app to be drawn, which only this does here
+            picture()
+            appearance.colors !== TvColors
+        }
+        compose.passTime(160)
+        assertEquals(before, left())
+        compose.passTime(1_000)
+        assertFalse(before == left())
+        compose.mainClock.autoAdvance = true
+
+        actions.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        var applied = false
+        compose.runOnUiThread {
+            sweep(Offset.Zero) { applied = true }
+            assertTrue(applied)
+        }
+    }
+
     @Test
     fun a_new_activity_does_not_wait_for_the_stored_look_again() {
         var activity by mutableStateOf(0)
@@ -1836,7 +1927,7 @@ class TvRootTest {
         sources = SourceRepository()
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         compose.waitForIdle()
         assertFalse(pages.isReady.value)
         navigation.navigate(Screen.RecentScreen)
@@ -1844,6 +1935,36 @@ class TvRootTest {
         compose.runUntil { pages.isReady.value }
         assertEquals(listOf(TvHome, Screen.RecentScreen), navigation.backStack.toList())
         assertFalse(isSetUp())
+
+        // A mark of an earlier start would welcome somebody who has used the TV by the next one
+        runBlocking { DataStoreHandling().tvSetupStarted.set(true) }
+        val next = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        compose.runUntil { next.isReady.value }
+        compose.runUntil { !isMarked() }
+        assertEquals(listOf(TvHome, Screen.RecentScreen), navigation.backStack.toList())
+    }
+
+    @Test
+    fun a_start_that_took_too_long_leaves_no_mark() {
+        newTv()
+        runBlocking { DataStoreHandling().tvSetupStarted.set(true) }
+        val stored = otakuDataStore
+        val disk = CompletableDeferred<Unit>()
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override val data = stored.data.onStart { disk.await() }
+        }
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        compose.runUntil { pages.isReady.value }
+        assertEquals(listOf(TvHome), navigation.backStack.toList())
+        disk.complete(Unit)
+        compose.runUntil { !isMarked() }
+        assertFalse(isSetUp())
+        favoriteCount = 1
+        assertEquals(TvHome, nextStart())
     }
 
     @Test
@@ -1854,7 +1975,7 @@ class TvRootTest {
         }
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
-        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         compose.waitForIdle()
         assertFalse(pages.isReady.value)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
@@ -1871,56 +1992,134 @@ class TvRootTest {
         assertEquals(WelcomeKey, nextStart())
     }
 
-    /** The last page of the first run, which is over by then. */
-    private fun waitForStyles(style: String = "Classic") {
-        waitForFocus("$style (selected)")
-        compose.onNodeWithText("Pick a player style").assertIsDisplayed()
-        compose.onNodeWithText("You can change it later in Settings.").assertIsDisplayed()
-        assertEquals(listOf(TvHome, SetupStyleKey), actions.backStack.toList())
-        assertTrue(isSetUp())
+    /** The end of the first run. */
+    private fun waitForHome() {
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        compose.runUntil { isSetUp() }
         assertEquals(TvHome, nextStart())
     }
 
-    private fun startWatching() {
-        compose.press(Key.DirectionDown)
-        waitForFocus("Start watching")
-        ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+    private fun waitForSources() = waitForStep("Plug in sources")
+
+    /** Until its buttons work. */
+    private fun waitForStep(title: String) {
+        waitForFocus("Next")
+        compose.onNodeWithText(title).assertIsDisplayed()
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList().takeLast(2))
+        compose.passTime(500)
     }
 
+    /** The only one of most of these tests. */
     private fun toTheLastStep(disk: CompletableDeferred<Unit>? = null) {
         newTv()
         disk?.let(::slowDisk)
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Repos")
-        compose.press(Key.DirectionUp)
-        waitForFocus("Next")
+        waitForSources()
+    }
+
+    // What a restore brings, and what it can say about the phone that it came from
+    @Test
+    fun closed_in_the_middle() {
+        newTv()
+        assertEquals(WelcomeKey, nextStart())
+        compose.runUntil { isMarked() }
+        favoriteCount = 1
+        sources.setSources(listOf(KmpSourceInformation(hoshi, "Hoshi", null, "Hoshi")))
+        runBlocking { DataStoreHandling().hasGoneThroughOnboarding.set(true) }
+        assertEquals(WelcomeKey, nextStart())
+        runBlocking { DataStoreHandling().endTvSetup() }
+        assertEquals(TvHome, nextStart())
     }
 
     @Test
-    fun first_run_asks_for_it() {
+    fun a_tv_in_use_never_sees_it() {
+        // Its first run was one of an older version, and nothing is on it anymore
+        newTv()
+        runBlocking { DataStoreHandling().hasGoneThroughOnboarding.set(true) }
+        assertEquals(TvHome, nextStart())
+        assertFalse(isMarked())
+    }
+
+    @Test
+    fun the_menu_stays_away_from_pages_that_a_step_opens() {
         toTheLastStep()
+        compose.press(Key.DirectionUp)
+        waitForFocus("Allow installs")
+        compose.press(Key.DirectionDown, times = 2)
+        waitForFocus("Pick extensions")
         ok()
-        waitForStyles()
+        waitForFocus("Repos")
+        compose.press(Key.DirectionLeft, times = 6)
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+        compose.pressBack()
+        waitForFocus("Pick extensions")
+        compose.passTime(500)
+        compose.pressBack()
+        waitForFocus("Set up with remote")
+        assertFalse(isSetUp())
+    }
+
+    @Test
+    fun skipping_ends_the_first_run() {
+        toTheLastStep()
         compose.press(Key.DirectionRight)
         ok()
-        waitFor(hasText("Floating (selected)"))
-        assertEquals(PlayerStyle.Floating, runBlocking { videoPlayerStyle.get() })
-        startWatching()
-        compose.onNodeWithText("Pick a player style").assertDoesNotExist()
+        waitForFocus("Go on")
+        compose.press(Key.DirectionDown)
+        ok()
+        waitForHome()
     }
 
     @Test
-    fun a_style_that_came_from_the_phone_is_kept() {
-        runBlocking { videoPlayerStyle.set(PlayerStyle.Theater) }
+    fun the_phone_comes_in_during_a_step() {
+        server.start("127.0.0.1")
         toTheLastStep()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionDown)
+        waitForFocus("Add a repo")
+        pair()
+        sendSetup("gone")
+        waitForFocus("Done")
+        assertEquals(listOf(WelcomeKey, OnboardingKey, SetupStepsKey), actions.backStack.toList())
+        compose.passTime(500)
         ok()
-        waitForStyles("Cinematic")
-        compose.pressBack()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
-        assertEquals(PlayerStyle.Theater, runBlocking { videoPlayerStyle.get() })
+        waitForFocus("Add a repo")
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
+        assertFalse(isSetUp())
+    }
+
+    @Test
+    fun the_code_over_a_step_leads_back_to_it() {
+        toTheLastStep()
+        compose.runOnIdle { setupPages().showCode() }
+        waitForFocus("Use remote instead")
+        ok()
+        waitForSources()
+    }
+
+    @Test
+    fun what_opens_over_a_step_leads_back_to_that_step() {
+        newTv()
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val onboarding = TvOnboarding(
+            navigation, DataStoreHandling(), MutableStateFlow(null), ExtensionSetup(installer), ExtensionInstalls(installer), sources,
+            steps = OnboardingStep.entries.toSet(),
+        )
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding)
+        compose.runUntil { pages.isReady.value }
+        pages.useRemote()
+        onboarding.next()
+        onboarding.next()
+        listOf({ pages.openSteps() } to pages::done, { pages.showCode() } to pages::useRemote).forEach { (open, close) ->
+            open()
+            assertEquals(3, navigation.backStack.size)
+            close()
+            assertEquals(listOf(WelcomeKey, OnboardingKey), navigation.backStack.toList())
+            assertEquals(OnboardingStep.Player, onboarding.step.value)
+        }
     }
 
     /** Storing takes until [disk] is done, or fails with it. */
@@ -1936,13 +2135,13 @@ class TvRootTest {
 
     // Or a power cut there would bring the first run back
     @Test
-    fun the_styles_wait_until_the_first_run_is_saved_as_done() {
+    fun home_waits_until_the_first_run_is_saved_as_done() {
         val disk = CompletableDeferred<Unit>()
         toTheLastStep(disk)
         ok()
-        assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
         disk.complete(Unit)
-        waitForStyles()
+        waitForHome()
     }
 
     // It may still have to store what the phone sent
@@ -1952,11 +2151,50 @@ class TvRootTest {
         toTheLastStep(disk)
         ok()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
-        waitForFocus("Classic (selected)")
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
         assertFalse(isSetUp())
         disk.complete(Unit)
-        compose.runUntil { isSetUp() }
-        assertEquals(TvHome, nextStart())
+        waitForHome()
+    }
+
+    // Or the next start would show Home to somebody who has seen one step
+    @Test
+    fun the_mark_of_a_first_run_is_tried_again() {
+        newTv()
+        val stored = otakuDataStore
+        var failures = 2
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                if (failures-- > 0) throw IOException("full") else stored.updateData(transform)
+        }
+        assertEquals(WelcomeKey, nextStart())
+        compose.runUntil {
+            // The clock of the test, past both waits
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+            isMarked()
+        }
+    }
+
+    // The button goes away at the first press, but not the thumb
+    @Test
+    fun a_second_press_on_the_last_button_opens_nothing_on_home() {
+        continuing.value = listOf(watching("Lantern"))
+        toTheLastStep()
+        // Or the animations of Home take longer than somebody who presses twice
+        compose.mainClock.autoAdvance = false
+        ok()
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(isFocused() and hasText("Lantern")).fetchSemanticsNodes().isNotEmpty()
+        }
+        ok()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("The extension for Lantern isn't installed").assertDoesNotExist()
+        compose.onNode(isFocused() and hasText("Lantern")).assertExists()
+        compose.passTime(500)
+        ok()
+        waitForFocus("Get extensions")
     }
 
     /** What the user does, or gets to see, before the end of the first run is stored. */
@@ -1968,112 +2206,510 @@ class TvRootTest {
         compose.waitForIdle()
         val pages = actions.backStack.toList()
         disk.complete(Unit)
-        compose.runUntil { isSetUp() }
+        // The way didn't end, so the setup isn't over
+        compose.runUntil { isSetUp() && isMarked() }
         compose.waitForIdle()
         assertEquals(pages, actions.backStack.toList())
         return pages
     }
 
     @Test
-    fun the_styles_never_close_a_video_that_the_phone_started() {
+    fun home_never_closes_a_video_that_the_phone_started() {
         val video = VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")
         val pages = whileItIsStored { compose.runOnIdle { actions.navigate(video) } }
-        assertEquals(listOf(WelcomeKey, SetupExtensionsKey, video), pages)
+        assertEquals(listOf(WelcomeKey, OnboardingKey, video), pages)
         compose.pressBack()
         compose.pressBack()
-        waitForFocus("Next")
+        waitForSources()
         ok()
-        waitForStyles()
+        waitForHome()
     }
 
     @Test
-    fun the_styles_do_not_follow_a_user_who_went_back() {
-        assertEquals(listOf(WelcomeKey), whileItIsStored { compose.pressBack() })
+    fun a_page_over_the_sample_player_leads_back_to_its_step() {
+        steps = setOf(OnboardingStep.Tips)
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Three things to try")
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionDown, times = 2)
+        ok()
+        compose.press(Key.DirectionRight)
+        waitFor(isFocused() and hasContentDescription("Sample player", substring = true))
+        compose.runOnIdle { actions.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")) }
+        compose.runUntil { compose.onAllNodes(hasContentDescription("Sample player", substring = true)).fetchSemanticsNodes().isEmpty() }
+        compose.pressBack()
+        compose.pressBack()
+        waitForFocus("Left and Right in the player")
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
+        compose.onNode(hasText("Left and Right in the player") and hasStateDescription("Tried")).assertExists()
+        // It opens again, and the step goes on
+        ok()
+        waitFor(isFocused() and hasContentDescription("Sample player", substring = true))
+        compose.pressBack()
+        waitForFocus("Left and Right in the player")
+        compose.press(Key.DirectionLeft)
+        waitForFocus("Next")
+        compose.passTime(500)
+        ok()
+        waitForHome()
+    }
+
+    @Test
+    fun presses_do_nothing_while_the_end_is_stored() {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        compose.passTime(500)
+        compose.pressBack()
+        ok()
+        compose.press(Key.DirectionRight)
+        ok()
+        compose.onNodeWithText("Skip the setup?").assertDoesNotExist()
+        compose.onNode(isFocused() and hasText("Next")).assertExists()
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
+        disk.complete(Unit)
+        waitForHome()
+        assertFalse(isMarked())
+    }
+
+    // The first save is still under way when the way ends for the second time
+    @Test
+    fun a_way_that_ends_after_all_is_stored_as_done() {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        compose.runOnIdle { actions.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")) }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        while (actions.backStack.last() != OnboardingKey) compose.pressBack()
+        waitForSources()
+        ok()
+        disk.complete(Unit)
+        waitForHome()
+        compose.waitForIdle()
+        assertFalse(isMarked())
+    }
+
+    /** Android ends the app and opens it again with what it had saved. Returns the stack of the new process. */
+    private fun afterProcessDeath(withState: Boolean = true, isAgain: Boolean = false, meanwhile: () -> Unit = {}): List<NavKey> {
+        val restoration = StateRestorationTester(compose)
+        val bundle = Bundle()
+        var processes = 0
+        lateinit var current: TvOnboarding
+        lateinit var pages: SetupPages
+        restoration.setContent {
+            val koin = remember {
+                if (processes++ > 0) actions = Navigation3Actions(TvHome)
+                koinApplication { modules(surroundings, tvNavGraph()) }.also {
+                    current = it.koin.get()
+                    current.restoreFrom(bundle.takeIf { withState && processes == 2 })
+                    pages = it.koin.get()
+                }
+            }
+            KoinIsolatedContext(koin) { TvRoot() }
+        }
+        if (isAgain) {
+            compose.runUntil { pages.isReady.value }
+            compose.runOnIdle { pages.runAgain() }
+        }
+        waitForFocus("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForSources()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionDown, times = 2)
+        waitForFocus("Pick extensions")
+        ok()
+        waitForFocus("Repos")
+        compose.runOnIdle { current.saveTo(bundle) }
+        meanwhile()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.runUntil { processes == 2 && pages.isReady.value }
+        return actions.backStack.toList()
+    }
+
+    @Test
+    fun a_process_that_android_ended_goes_on_at_the_same_row() {
+        newTv()
+        assertEquals(listOf(WelcomeKey, OnboardingKey), afterProcessDeath())
+        waitForFocus("Pick extensions")
+        compose.passTime(500)
+        compose.pressBack()
         waitForFocus("Set up with remote")
+        assertFalse(isSetUp())
     }
 
     @Test
-    fun the_styles_do_not_close_the_steps_of_a_new_setup() {
+    fun an_app_that_was_closed_begins_at_welcome() {
+        newTv()
+        assertEquals(listOf<NavKey>(WelcomeKey), afterProcessDeath(withState = false))
+    }
+
+    @Test
+    fun a_tv_in_use_does_not_get_the_steps_of_an_old_state() {
+        newTv()
+        assertEquals(listOf<NavKey>(TvHome), afterProcessDeath { runBlocking { DataStoreHandling().endTvSetup() } })
+    }
+
+    @Test
+    fun a_second_setup_of_the_phone_during_a_step() {
+        server.start("127.0.0.1")
+        toTheLastStep()
+        compose.press(Key.DirectionUp)
+        waitForFocus("Allow installs")
+        pair()
+        listOf("gone", "gone 2").forEach {
+            sendSetup(it)
+            waitForFocus("Done")
+            assertEquals(listOf(WelcomeKey, OnboardingKey, SetupStepsKey), actions.backStack.toList())
+            compose.onNodeWithText(it).assertExists()
+            compose.passTime(500)
+            ok()
+            waitForFocus("Allow installs")
+            assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
+        }
+        assertFalse(isSetUp())
+    }
+
+    @Test
+    fun home_does_not_close_the_steps_of_a_new_setup() {
         server.start("127.0.0.1")
         val pages = whileItIsStored {
             pair()
             sendSetup("a")
             waitForFocus("a")
         }
-        assertEquals(listOf(WelcomeKey, SetupExtensionsKey, SetupStepsKey), pages)
+        assertEquals(listOf(WelcomeKey, OnboardingKey, SetupStepsKey), pages)
         compose.onNode(isFocused() and hasText("a")).assertExists()
-    }
-
-    // The page is the same one then, but what it shows isn't what "Done" was about
-    @Test
-    fun a_new_setup_right_after_done_goes_on() {
-        newTv()
-        val disk = CompletableDeferred<Unit>()
-        slowDisk(disk)
-        server.start("127.0.0.1")
-        showHome("Set up with phone")
-        pair()
-        sendSetup("gone")
-        waitForFocus("Done")
-        compose.passTime(500)
-        ok()
-        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
-        // Nor does the page lose its result before that
-        compose.onNodeWithText("This TV is set up").assertExists()
-        sendSetup("b")
-        waitForFocus("b")
-        disk.complete(Unit)
-        compose.runUntil { isSetUp() }
-        compose.waitForIdle()
-        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
-        compose.onNode(isFocused() and hasText("b")).assertExists()
     }
 
     @Test
     fun a_disk_that_fails_does_not_hold_up_the_end_of_the_first_run() {
         toTheLastStep(CompletableDeferred<Unit>().apply { completeExceptionally(IOException("full")) })
         ok()
-        waitForFocus("Classic (selected)")
-        startWatching()
-    }
-
-    // A setup that comes in then belongs to a TV in use
-    @Test
-    fun a_setup_over_the_styles_does_not_bring_them_twice() {
-        server.start("127.0.0.1")
-        toTheLastStep()
-        ok()
-        waitForStyles()
-        pair()
-        sendSetup("a")
-        waitForFocus("a")
-        answer(DownloadAndInstallStatus.Installed)
-        waitForFocus("Done")
-        compose.passTime(500)
-        ok()
-        waitForStyles()
-        startWatching()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
     }
 
     @Test
     fun with_the_remote() {
+        steps = OnboardingSteps.keys
         newTv()
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Repos")
-        compose.onNodeWithText("Add your first sources").assertIsDisplayed()
-        assertFalse(isSetUp())
-        compose.press(Key.DirectionUp)
-        compose.onNode(isFocused() and hasText("Next")).assertExists()
+        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data", "Never miss an episode", "Three things to try")
+        waitForHome()
+    }
+
+    /** With nothing but Next, to the last page and past it. */
+    private fun goThrough(vararg steps: String, isFirstRun: Boolean = true) {
+        steps.forEach {
+            waitForStep(it)
+            assertEquals(!isFirstRun, isSetUp())
+            ok()
+        }
+        waitForFocus("Start watching")
+        compose.onNodeWithText("You're all set").assertIsDisplayed()
+        assertEquals(!isFirstRun, isSetUp())
+        compose.passTime(500)
         ok()
-        waitForStyles()
-        startWatching()
+    }
+
+    // region The setup once more
+
+    private val allSteps = arrayOf(
+        "Make it yours", "Plug in sources", "Set up the player", "Bring your data", "Never miss an episode", "Three things to try",
+    )
+    private val overSettings = listOf(TvHome, Screen.Settings, WelcomeKey)
+
+    /** From Settings, on a TV that is in use. */
+    private fun runAgain() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        repeat(SettingsSection.entries.size) {
+            if (compose.onAllNodes(isFocused() and hasText("About")).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        waitForFocus("About")
+        compose.press(Key.DirectionRight)
+        waitForFocus("App update")
+        repeat(12) {
+            if (compose.onAllNodes(isFocused() and hasText("Run setup again")).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        waitForFocus("Run setup again")
+        ok()
+        waitForFocus("Set up with phone")
+        assertEquals(overSettings, actions.backStack.toList())
+    }
+
+    private fun assertStartsAtHome() {
+        compose.waitForIdle()
+        assertTrue(isSetUp())
+        assertFalse(isMarked())
+        assertEquals(TvHome, nextStart())
+        assertFalse(isMarked())
+    }
+
+    @Test
+    fun run_setup_again() {
+        steps = OnboardingSteps.keys
+        favoriteCount = 1
+        runBlocking { tvThemeColor.set(TvThemeColor.Green) }
+        storedSettings = MutableStateFlow(Settings())
+        val installed = sources.list
+        // Nothing of it as a new TV has it
+        val before = runBlocking {
+            settings.mediaCheckerSettings.run { set(get().copy(shouldRun = false, interval = 6)) }
+            subtitles.update { it.copy(preferredLanguages = listOf("de", "ja")) }
+            videoPlayerStyle.set(PlayerStyle.Theater)
+            Triple(otakuDataStore.data.first(), storedSettings.first(), subtitles.style.first())
+        }
+        runAgain()
+        // Neither the menu nor another page
+        compose.press(Key.DirectionLeft)
+        compose.onNode(isFocused() and hasText("Set up with phone")).assertExists()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Make it yours")
+        compose.press(Key.DirectionUp)
+        waitFor(isFocused() and hasContentDescription("Green"))
+        compose.press(Key.DirectionLeft, times = 7)
+        waitForFocus("Next")
+        // With the remote every step is there, also those that have nothing left to do
+        goThrough(*allSteps, isFirstRun = false)
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        assertStartsAtHome()
+        assertEquals(before, runBlocking { Triple(otakuDataStore.data.first(), storedSettings.first(), subtitles.style.first()) })
+        assertEquals(installed, sources.list)
+    }
+
+    @Test
+    fun back_from_welcome() {
+        runAgain()
+        compose.pressBack()
+        waitForFocus("Run setup again")
+        assertEquals(listOf(TvHome, Screen.Settings), actions.backStack.toList())
+
+        // Also after a step
+        ok()
+        waitForFocus("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForSources()
+        compose.pressBack()
+        waitForFocus("Set up with remote")
+        compose.pressBack()
+        waitForFocus("Run setup again")
+
+        ok()
+        waitForFocus("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForSources()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForFocus("Go on")
+        compose.press(Key.DirectionDown)
+        ok()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        assertStartsAtHome()
+    }
+
+    @Test
+    fun closed_while_running_again() {
+        // So that nothing but what is stored tells that this TV is in use
+        sources.setSources(emptyList())
+        runAgain()
+        assertStartsAtHome()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForSources()
+        assertStartsAtHome()
+
+        // The phone starts a video just as the setup ends
+        val disk = CompletableDeferred<Unit>()
+        slowDisk(disk)
+        ok()
+        val video = VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")
+        compose.runOnIdle { actions.navigate(video) }
+        disk.complete(Unit)
+        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        compose.waitForIdle()
+        assertEquals(overSettings + OnboardingKey + video, actions.backStack.toList())
+        assertStartsAtHome()
+        while (actions.backStack.last() != OnboardingKey) compose.pressBack()
+        waitForSources()
+        ok()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        assertStartsAtHome()
+    }
+
+    @Test
+    fun a_process_that_android_ended_while_running_again() {
+        sources.setSources(emptyList())
+        assertEquals(listOf<NavKey>(TvHome), afterProcessDeath(isAgain = true))
+        assertStartsAtHome()
+    }
+
+    @Test
+    fun with_the_phone_again() {
+        steps = OnboardingSteps.keys
+        server.start("127.0.0.1")
+        runAgain()
+        pair()
+        sendSetup("a", "gone")
+        waitForFocus("a")
+        assertEquals(overSettings + SetupStepsKey, actions.backStack.toList())
+        answer(DownloadAndInstallStatus.Installed)
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        // The TV has extensions
+        goThrough("Make it yours", "Set up the player", "Bring your data", "Never miss an episode", "Three things to try", isFirstRun = false)
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        assertStartsAtHome()
+    }
+
+    // What it has sent before this run doesn't leave out anything
+    @Test
+    fun with_the_remote_after_the_phone_was_used_before() {
+        steps = OnboardingSteps.keys
+        server.start("127.0.0.1")
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        pair()
+        sendSetup("gone")
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        waitForFocus("Account and sync")
+        compose.runOnIdle { setupPages().runAgain() }
+        waitForFocus("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        goThrough(*allSteps, isFirstRun = false)
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+    }
+
+    /** Somebody left the page with Back, long ago. */
+    private fun runAgainAfterTheSetupOf(extension: String, focused: String) {
+        server.start("127.0.0.1")
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        pair()
+        sendSetup(extension)
+        waitForFocus(focused)
+        compose.passTime(500)
+        compose.pressBack()
+        waitForFocus("Account and sync")
+        compose.runOnIdle { setupPages().runAgain() }
+    }
+
+    @Test
+    fun an_old_result_of_the_phone_is_not_part_of_a_run_again() {
+        runAgainAfterTheSetupOf("gone", focused = "Done")
+        waitForFocus("Set up with phone")
+        ok()
+        waitForFocus("Use remote instead")
+        assertEquals(overSettings + SetupPairKey, actions.backStack.toList())
+    }
+
+    @Test
+    fun a_setup_that_is_running_goes_on_in_a_run_again() {
+        runAgainAfterTheSetupOf("a", focused = "a")
+        waitForFocus("Continue setup")
+        ok()
+        waitForFocus("a")
+        assertEquals(overSettings + SetupStepsKey, actions.backStack.toList())
+    }
+
+    @Test
+    fun the_phone_comes_in_while_running_again() {
+        server.start("127.0.0.1")
+        runAgain()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForSources()
+        compose.press(Key.DirectionUp)
+        waitForFocus("Allow installs")
+        pair()
+        sendSetup("gone")
+        waitForFocus("Done")
+        assertEquals(overSettings + OnboardingKey + SetupStepsKey, actions.backStack.toList())
+        compose.passTime(500)
+        ok()
+        waitForFocus("Allow installs")
+        assertStartsAtHome()
+    }
+
+    // The first run keeps them away, but this user knows the app
+    @Test
+    fun a_page_from_a_notification_while_running_again() {
+        runAgain()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForSources()
+        val page = Screen.AppUpdate(startDownload = false)
+        var isDropped = false
+        compose.runOnIdle { setupPages().openOnTop(onDropped = { isDropped = true }) { actions.navigate(page) } }
+        compose.runUntil { actions.backStack.last() == page }
+        assertFalse(isDropped)
+        compose.runOnIdle { actions.popBackStack() }
+        waitForSources()
+    }
+
+    // endregion
+
+    @Test
+    fun the_subtitle_page_leads_back_to_its_row() {
+        steps = setOf(OnboardingStep.Player)
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Set up the player")
+        compose.press(Key.DirectionUp)
+        waitForFocus("Classic")
+        compose.press(Key.DirectionDown, times = 3)
+        waitForFocus("Size, font and color")
+        ok()
+        waitForFocus("Size")
+        assertEquals(SubtitleStyleKey, actions.backStack.last())
+        compose.pressBack()
+        waitForFocus("Size, font and color")
+    }
+
+    @Test
+    fun a_backup_from_the_data_step() {
+        steps = setOf(OnboardingStep.Data)
+        backups.write("a.zip", "favorites.json" to "[]", TV_SETTINGS_KEY to "{}")
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Bring your data")
+        compose.press(Key.DirectionUp)
+        waitForFocus("Sign in to sync")
+        compose.press(Key.DirectionDown)
+        waitForFocus("Restore a backup")
+        ok()
+        waitForFocus("a.zip")
+        ok()
+        waitForFocus("Restore")
+        compose.onNode(hasText("Settings") and hasClickAction()).assertIsOff()
+        compose.onNode(hasText("Favorites") and hasClickAction()).assertIsOn()
+        compose.pressBack()
+        waitForFocus("a.zip")
+        compose.pressBack()
+        waitForFocus("Restore a backup")
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun with_the_phone() {
+        steps = OnboardingSteps.keys
         newTv()
         server.start("127.0.0.1")
         showHome("Set up with phone")
@@ -2096,8 +2732,27 @@ class TvRootTest {
         compose.onNodeWithText("Couldn't install 1 of 3 extensions").assertExists()
         compose.passTime(500)
         ok()
-        waitForStyles()
-        startWatching()
+        // The test's installer adds no source
+        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data", "Never miss an episode", "Three things to try")
+        waitForHome()
+    }
+
+    @Test
+    fun a_phone_that_brought_the_extensions_leaves_out_their_step() {
+        steps = OnboardingSteps.keys
+        newTv()
+        server.start("127.0.0.1")
+        showHome("Set up with phone")
+        pair()
+        sendSetup("a")
+        waitForFocus("a")
+        sources.setSources(listOf(KmpSourceInformation(hoshi, "Hoshi", null, "Hoshi")))
+        answer(DownloadAndInstallStatus.Installed)
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        goThrough("Make it yours", "Set up the player", "Bring your data", "Never miss an episode", "Three things to try")
+        waitForHome()
     }
 
     @Test
@@ -2123,7 +2778,13 @@ class TvRootTest {
         assertFalse(isSetUp())
         // All is there now, and there is nothing left to continue
         answer(DownloadAndInstallStatus.Installed)
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
+        waitForSources()
+        assertFalse(isSetUp())
+        // Nor does Welcome lead there by itself again
+        compose.pressBack()
+        waitForFocus("Set up with phone")
+        compose.waitForIdle()
+        assertEquals(listOf<NavKey>(WelcomeKey), actions.backStack.toList())
     }
 
     @Test
@@ -2146,9 +2807,9 @@ class TvRootTest {
         answer(DownloadAndInstallStatus.Installed)
         waitForFocus("Done")
         compose.pressBack()
-        waitForStyles()
-        compose.pressBack()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        waitForSources()
+        ok()
+        waitForHome()
 
         // Nor does the old result come back later
         compose.runOnIdle { setupPages().openSteps() }
@@ -2158,27 +2819,58 @@ class TvRootTest {
 
     // Whoever has gone on without the phone isn't pulled out of what they do
     @Test
-    fun a_good_end_while_the_user_looks_for_extensions() {
-        newTv()
+    fun a_good_end_during_a_step() {
         server.start("127.0.0.1")
-        showHome("Set up with phone")
+        toTheLastStep()
         pair()
         sendSetup("a")
         waitForFocus("a")
         compose.pressBack()
-        waitForFocus("Continue setup")
-        compose.press(Key.DirectionRight)
-        ok()
-        waitForFocus("Repos")
+        waitForSources()
+        compose.press(Key.DirectionUp)
+        waitForFocus("Allow installs")
         answer(DownloadAndInstallStatus.Installed)
-        compose.runUntil { setupPages().shown.value?.isFinished == true && isSetUp() }
+        compose.runUntil { setupReceiver().state.value?.isFinished == true }
         compose.waitForIdle()
-        assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
-        compose.onNode(isFocused() and hasText("Repos")).assertExists()
-
-        // There is nothing left on Welcome
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
+        compose.onNode(isFocused() and hasText("Allow installs")).assertExists()
+        // Its result is no news anymore
+        compose.runOnIdle { setupPages().openSteps() }
+        waitForFocus("Show the code again")
         compose.pressBack()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        waitForFocus("Allow installs")
+
+        // Nor does Welcome lead back here
+        compose.pressBack()
+        waitForFocus("Set up with remote")
+        compose.waitForIdle()
+        assertEquals(listOf<NavKey>(WelcomeKey), actions.backStack.toList())
+        assertFalse(isSetUp())
+    }
+
+    // The page is the same one then, but what it shows isn't what "Done" was about
+    @Test
+    fun a_new_setup_right_after_done_goes_on() {
+        newTv()
+        val disk = CompletableDeferred<Unit>()
+        slowDisk(disk)
+        server.start("127.0.0.1")
+        showHome("Set up with phone")
+        pair()
+        sendSetup("gone")
+        waitForFocus("Done")
+        // So that there is no step left
+        sources.setSources(listOf(KmpSourceInformation(hoshi, "Hoshi", null, "Hoshi")))
+        compose.passTime(500)
+        ok()
+        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
+        sendSetup("b")
+        waitForFocus("b")
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() && isMarked() }
+        compose.waitForIdle()
+        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
+        compose.onNode(isFocused() and hasText("b")).assertExists()
     }
 
     // Not all went well, so Back goes back, and Welcome offers the result again
@@ -2200,13 +2892,13 @@ class TvRootTest {
     }
 
     @Test
-    fun use_remote_instead_leads_to_the_extensions() {
+    fun use_remote_instead_leads_to_the_steps() {
         newTv()
         showHome("Set up with phone")
         ok()
         waitForFocus("Use remote instead")
         ok()
-        waitForFocus("Repos")
+        waitForSources()
         compose.pressBack()
         waitForFocus("Set up with phone")
     }
@@ -2234,9 +2926,12 @@ class TvRootTest {
         waitForFocus("Your data")
         phone.setForeground(false)
         waitForFocus("Show the code again")
+        // "Go on without it"
         compose.press(Key.DirectionRight)
         ok()
-        waitForStyles()
+        waitForSources()
+        ok()
+        waitForHome()
     }
 
     @Test

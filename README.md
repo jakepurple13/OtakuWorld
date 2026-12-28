@@ -10,7 +10,7 @@ English | [中文](README-zh.md)
 
 <p align="center">
   <b>Read manga, watch anime, and read novels.</b><br/>
-  Three free apps for Android and Desktop, with your favorites, history, and lists kept in one place.
+  Free apps for Android, Android TV, and Desktop, with your favorites, history, and lists kept in one place.
 </p>
 
 <p align="center">
@@ -47,6 +47,7 @@ screen. See [Extensions](https://jakepurple13.github.io/OtakuWorld/extensions/) 
 1. **Download** the app from the [latest release](https://github.com/jakepurple13/OtakuWorld/releases/latest).
    Android uses the `.apk`; Desktop has a ZIP for macOS, an installer for Windows, and an AppImage
    for Linux. [Which file do I need?](https://jakepurple13.github.io/OtakuWorld/install/)
+   For a TV, see [AnimeWorld TV setup](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/).
 2. **Add extensions** from the Extensions screen so you have something to browse.
    [How](https://jakepurple13.github.io/OtakuWorld/extensions/)
 3. **Optional: sync** favorites and history between devices with your own free Supabase project.
@@ -188,6 +189,7 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 
 ### AnimeWorld TV
 - Stream and download anime on Android TV and Google TV, using only the remote
+- A guided first setup for your look, sources, player, and data, with your phone or only the remote
 - Home with Continue watching and new episodes, search across every source, favorites, lists,
   history, and notes
 - Built-in player with the same three styles, subtitles, upscaling, and autoplay of the next episode

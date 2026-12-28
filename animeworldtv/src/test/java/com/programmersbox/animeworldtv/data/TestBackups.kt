@@ -11,6 +11,7 @@ import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.sharedtools.ProcessorResult
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,12 @@ class TestBackups {
     val queue = MutableStateFlow(emptyList<QueuedDownload>())
     val files = EpisodeFiles(drives.context) { queue }
     var isSignedIn = false
+
+    /** The names in the sync. */
+    val tablesRead
+        get() = if (!isSignedIn) emptySet() else setOf(
+            "favorite_items", "chapters_watched", "notes", "bookmarked_chapters", "history", "heatmap_items", "custom_list_items", "custom_list_info",
+        )
 
     /** Runs in the middle of a backup. */
     var whileSaving: () -> Unit = {}
@@ -77,7 +84,6 @@ class TestBackups {
     }
     val restore = SetupRestore(
         tv.items, tv.lists, tv.notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
-        isSignedIn = { isSignedIn },
     ) { listOf(catalog) }
 
     val phones = MutableStateFlow(emptyList<BackupPlace.Phone>())
@@ -101,8 +107,15 @@ class TestBackups {
 
     /** How many rows there were when the sync was allowed to send again. */
     var rowsWhenSending = 0
-    private suspend fun withoutSending(restore: suspend () -> Unit) {
-        restore()
+
+    /** While set, a restore waits for it as for a sync that runs. */
+    var syncGate: CompletableDeferred<Unit>? = null
+    private suspend fun withoutSending(onWait: () -> Unit, restore: suspend (Set<String>) -> Unit) {
+        syncGate?.let {
+            onWait()
+            it.await()
+        }
+        restore(tablesRead)
         rowsWhenSending = tv.items.getAllFavoritesSync().size
     }
     val work = BackupWork(places, restore, File(cache, "work"), withoutSending = ::withoutSending, onRestored = { synced++ }, scope = scope)
@@ -122,10 +135,20 @@ class TestBackups {
         return file
     }
 
+    /** Only its first part can be read, so a restore of everything has a lot to say. Returns its path, and what that is. */
+    fun writeBroken(): Pair<String, String> {
+        val parts = BackupParts.keys.map { it to "not a list" } - ("favorites.json" to "not a list") +
+            ("favorites.json" to """[{"title":"T","description":"","url":"u","imageUrl":"","source":"s"}]""")
+        return write("broken.zip", *parts.toTypedArray()).path to "Couldn't restore: ${(BackupParts.values - "Favorites").joinToString()}"
+    }
+
     fun close() {
-        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        tv.close()
-        drives.delete()
-        root.deleteRecursively()
+        try {
+            runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            tv.close()
+        } finally {
+            drives.delete()
+            root.deleteRecursively()
+        }
     }
 }

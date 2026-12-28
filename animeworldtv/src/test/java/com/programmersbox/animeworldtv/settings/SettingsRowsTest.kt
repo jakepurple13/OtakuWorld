@@ -4,6 +4,7 @@ import android.app.Application
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,7 +49,12 @@ import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.animeworldtv.ui.LocalIsTopPage
+import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.datastore.DataStoreHandler
 import com.programmersbox.datastore.DataStoreHandlerObject
 import com.programmersbox.datastore.ProtoStoreHandler
@@ -135,6 +141,83 @@ class SettingsRowsTest {
         ok()
         assertEquals(emptyList<String>(), calls)
     }
+
+    // region Things beside each other
+
+    private var start by mutableStateOf("two")
+
+    private fun showItems() {
+        compose.setContent {
+            TvTheme {
+                CompositionLocalProvider(LocalIsTopPage provides { isTop }) {
+                    Box(Modifier.fillMaxSize()) {
+                        SettingsRows(
+                            listOf(
+                                open("Above"),
+                                ItemsRow("items", "Numbers", start) { items ->
+                                    Row {
+                                        listOf("one", "two", "three").forEach {
+                                            TvChip(it, selected = it == start, onClick = { items.press(it); calls += it }, items.place(it))
+                                        }
+                                    }
+                                },
+                                open("Below"),
+                            )
+                        )
+                    }
+                }
+                // Another page
+                if (!isTop) {
+                    val memory = rememberTvFocusMemory()
+                    TvChip("Other", selected = false, onClick = {}, Modifier.focusMemory(memory, "other"))
+                    RestoreFocus(memory, listOf("other"), "other")
+                }
+            }
+        }
+    }
+
+    private var isTop by mutableStateOf(true)
+
+    @Test
+    fun coming_to_things_beside_each_other_leads_to_the_chosen_one() {
+        showItems()
+        row("Above").assertIsFocused()
+        compose.press(Key.DirectionDown)
+        row("two").assertIsFocused()
+        compose.press(Key.DirectionRight, times = 2)
+        row("three").assertIsFocused()
+        compose.press(Key.DirectionDown)
+        row("Below").assertIsFocused()
+        compose.press(Key.DirectionUp)
+        row("two").assertIsFocused()
+        compose.press(Key.DirectionLeft)
+        row("one").assertIsFocused()
+        ok()
+        row("one").assertIsFocused()
+        assertEquals(listOf("one"), calls)
+        compose.press(Key.DirectionUp)
+        row("Above").assertIsFocused()
+        // Another one is chosen, also by something else
+        start = "three"
+        compose.press(Key.DirectionDown)
+        row("three").assertIsFocused()
+    }
+
+    @Test
+    fun the_page_comes_back_to_the_chosen_thing() {
+        showItems()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight)
+        row("three").assertIsFocused()
+        isTop = false
+        compose.waitForIdle()
+        row("Other").assertIsFocused()
+        isTop = true
+        compose.waitForIdle()
+        row("two").assertIsFocused()
+    }
+
+    // endregion
 
     // region Switches
 

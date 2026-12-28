@@ -41,6 +41,7 @@ import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.ai.TvModelPicker
 import com.programmersbox.animeworldtv.ai.checkBetweenEpisodes
 import com.programmersbox.animeworldtv.data.BackupPlaces
+import com.programmersbox.animeworldtv.data.BackupTask
 import com.programmersbox.animeworldtv.data.BackupWork
 import com.programmersbox.animeworldtv.data.PhoneBackups
 import com.programmersbox.animeworldtv.data.TvSettingsBackup
@@ -71,6 +72,8 @@ import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.link.PlayFromPhone
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.tvName
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
+import com.programmersbox.animeworldtv.onboarding.dataArrived
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.WatchLog
@@ -161,7 +164,6 @@ import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.sharedtools.backupProcessor
-import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.credentials.AndroidCredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
@@ -179,7 +181,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -234,7 +238,7 @@ val tvAppModule = module {
     single { PlayFromPhone(get(), get(), get()) }
     single { PhonePlayback(get(), get(), get(), get()) }
     single {
-        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get(), get<AuthManager>()::isLoggedIn) { customCatalogs() }
+        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) { customCatalogs() }
     }
     single<ExtensionInstaller> {
         val packages = get<Context>().packageManager
@@ -254,7 +258,10 @@ val tvAppModule = module {
     viewModel { ReposViewModel(get()) { customCatalogs() } }
     single {
         val sync = get<SyncSignIn>()
-        SetupReceiver(get(), get(), get(), sync::signIn, sync::withoutSending, sync::catchUp, File(get<Context>().cacheDir, "setup"))
+        SetupReceiver(
+            get(), get(), get(), sync::signIn, { restore -> sync.withoutSending { restore() } }, sync::catchUp,
+            File(get<Context>().cacheDir, "setup"),
+        )
     }
     single { TvFront(get(), get<GenericAnimeTv>().episodeLoader) }
     single {
@@ -266,7 +273,15 @@ val tvAppModule = module {
         )
     }
     single { TvAppearance(get()) }
-    single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
+    single {
+        // Not made on the main thread, which is starting the app
+        val arrived = flow { emitAll(dataArrived(get<BackupWork>().lastRestore, get<PullFirstEngine>().outcome)) }.flowOn(Dispatchers.Default)
+        TvOnboarding(
+            get(), get(), get<SetupReceiver>().state, get(), get(), get(),
+            arrived = arrived, isRestoring = { get<BackupWork>().state.value.running is BackupTask.Restore },
+        )
+    }
+    single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get(), get()) }
     singleOf(::Backup)
     backupProcessor("tvSettings", ::TvSettingsBackup)
     single { PhoneBackups(get(), get()) }

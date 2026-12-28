@@ -10,6 +10,7 @@ import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.account.AccountWork
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
@@ -53,6 +54,8 @@ class MainActivity : FragmentActivity() {
         get<LinkTyping>()
         get<TvFront>().follow(lifecycle)
         get<SetupReceiver>()
+        // Before the first page is chosen
+        get<TvOnboarding>().restoreFrom(savedInstanceState)
         get<SetupPages>()
         get<TvAppearance>()
         get<LinkHost>().follow(lifecycle)
@@ -90,6 +93,11 @@ class MainActivity : FragmentActivity() {
         setContent {
             TvRoot()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        get<TvOnboarding>().saveTo(outState)
     }
 
     override fun onNewIntent(intent: Intent) {

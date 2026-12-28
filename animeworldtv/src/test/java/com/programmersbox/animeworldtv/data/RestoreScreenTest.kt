@@ -2,13 +2,23 @@ package com.programmersbox.animeworldtv.data
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.player.TestPreferences
+import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -104,6 +114,23 @@ class RestoreScreenTest {
     }
 
     @Test
+    fun a_restore_that_waits_for_the_sync_says_so() {
+        test.write("a.zip", "favorites.json" to favorite)
+        val sync = CompletableDeferred<Unit>().also { test.syncGate = it }
+        showContents("a.zip")
+        page.waitForFocus("Restore")
+        page.ok()
+        page.waitForFocus("Cancel")
+        compose.press(Key.DirectionDown)
+        page.ok()
+        page.waitFor("Waiting for the sync to finish…")
+        assertEquals(0, runBlocking { test.tv.items.getAllFavoritesSync().size })
+        sync.complete(Unit)
+        page.waitFor("Restored")
+        assertFalse(page.isShown("Waiting for the sync"))
+    }
+
+    @Test
     fun one_bad_part() {
         test.write("a.zip", "favorites.json" to favorite, "notes.json" to "not a list")
         showContents("a.zip")
@@ -113,20 +140,25 @@ class RestoreScreenTest {
         page.waitForFocus("Cancel")
         compose.press(Key.DirectionDown)
         page.ok()
-        page.waitFor("Restored")
+        page.waitFor("Couldn't restore: Notes")
         assertEquals(1, runBlocking { test.tv.items.getAllFavoritesSync().size })
         assertTrue(page.isShown("Notes", "Can't be read"))
+        test.work.forgetLast()
         // One that only turns out to be bad while it is restored
         test.work.restore(File(test.folder(), "a.zip").path, setOf("favorites.json", "notes.json"))
         page.waitFor("Couldn't restore: Notes")
     }
 
     /** Both pages, as in the app. */
-    private fun showBoth() = page.show {
+    private fun showBoth(isSetup: Boolean = false) = page.show { Both(isSetup) }
+
+    @Composable
+    private fun Both(isSetup: Boolean) {
         val pages = rememberSaveableStateHolder()
         val top = page.navigation.backStack.last()
         pages.SaveableStateProvider(top.toString()) {
-            if (top is RestoreContentsKey) RestoreContentsScreen(top.path, test.places, test.restore, test.work) else RestoreScreen(test.places)
+            if (top is RestoreContentsKey) RestoreContentsScreen(top.path, test.places, test.restore, test.work, top.isSetup)
+            else RestoreScreen(test.places, isSetup)
         }
     }
 
@@ -213,5 +245,110 @@ class RestoreScreenTest {
         // One whose drive was pulled out, or that never was one of them
         val path = File(test.cache, "b.zip").path
         assertEquals(null, runBlocking { test.places.find(path) })
+    }
+
+    private fun writeWithSettings() =
+        test.write("a.zip", "favorites.json" to favorite, TV_SETTINGS_KEY to """{"switches":{"autoplayNextEpisode":false}}""")
+
+    @Test
+    fun settings_are_off_in_a_setup() {
+        writeWithSettings()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalNavActions provides page.navigation, LocalNav3Actions provides page.navigation) {
+                WithNotifier { TvTheme { Both(isSetup = true) } }
+            }
+        }
+        page.waitForFocus("a.zip")
+        page.ok()
+        page.waitForFocus("Restore")
+        page.row("Settings").assertIsOff()
+        assertTrue(page.isShown("Settings", "Also adds the repo links of the backup"))
+        page.row("Favorites").assertIsOn()
+        page.goTo("Favorites")
+        page.ok()
+        page.goTo("Settings")
+        page.ok()
+
+        // The user's own choice, also after Android has ended the activity
+        restoration.emulateSavedInstanceStateRestore()
+        page.waitFor("Settings")
+        page.row("Settings").assertIsOn()
+        page.row("Favorites").assertIsOff()
+    }
+
+    @Test
+    fun a_backup_is_deleted_in_a_setup() {
+        writeWithSettings()
+        showBoth(isSetup = true)
+        page.waitForFocus("a.zip")
+        delete("a.zip")
+        page.waitForFocus("No backups found")
+    }
+
+    @Test
+    fun settings_are_on_elsewhere() {
+        writeWithSettings()
+        showBoth()
+        page.waitForFocus("a.zip")
+        page.ok()
+        page.waitForFocus("Restore")
+        page.row("Settings").assertIsOn()
+        page.row("Favorites").assertIsOn()
+        assertFalse(page.isShown("repo links"))
+    }
+
+    /** At the end of a part nothing is wrong yet, but the rest is missing. */
+    @Test
+    fun a_file_that_breaks_off() {
+        val whole = test.write("a.zip", "favorites.json" to favorite, "notes.json" to "[]")
+        val bytes = whole.readBytes()
+        val second = String(bytes, Charsets.ISO_8859_1).indexOf("notes.json") - 30
+        for (length in listOf(second, second + 35)) {
+            whole.writeBytes(bytes.copyOf(length))
+            test.work.restore(whole.path, setOf("favorites.json"))
+            compose.runUntil { test.work.state.value.last != null }
+            assertEquals(
+                BackupResult("Couldn't restore: the rest of the file", listOf("Favorites"), isComplete = false),
+                test.work.lastRestore.value,
+            )
+            test.work.forgetLast()
+        }
+        showContents("a.zip")
+        page.waitForFocus("Restore")
+        assertTrue(page.isShown("The rest of this backup can't be read"))
+        assertTrue(page.isShown("Favorites", "1 entry"))
+    }
+
+    @Test
+    fun how_the_last_restore_went_is_kept() {
+        val good = test.write("good.zip", "favorites.json" to favorite, "lists.json" to "[]").path
+        val path = test.write("a.zip", "favorites.json" to favorite, "notes.json" to "not a list").path
+        fun restore(path: String, vararg keys: String): BackupResult? {
+            test.work.restore(path, keys.toSet())
+            compose.runUntil { test.work.state.value.last != null }
+            // The page does this when the user changes a switch
+            test.work.forgetLast()
+            return test.work.lastRestore.value
+        }
+        assertEquals(null, test.work.lastRestore.value)
+        assertEquals(
+            // There are no lists in it
+            BackupResult("Restored", listOf("Favorites"), isComplete = true),
+            restore(good, "favorites.json", "lists.json"),
+        )
+        assertEquals(
+            BackupResult("Couldn't restore: Notes", listOf("Favorites"), isComplete = false),
+            restore(path, "favorites.json", "notes.json"),
+        )
+        // What came in before is still here
+        assertEquals(BackupResult("This backup isn't there any more", listOf("Favorites")), restore("$path.gone", "favorites.json"))
+        // One that has just failed isn't among them, also if it came in before
+        val bad = test.write("bad.zip", "favorites.json" to "not a list").path
+        assertEquals(BackupResult("Couldn't restore: Favorites"), restore(bad, "favorites.json"))
+        // It is about restoring
+        test.work.save(test.places.drives().first(), setOf("favorites.json"))
+        compose.runUntil { test.work.state.value.last is BackupTask.Save }
+        assertEquals("Couldn't restore: Favorites", test.work.lastRestore.value?.message)
     }
 }

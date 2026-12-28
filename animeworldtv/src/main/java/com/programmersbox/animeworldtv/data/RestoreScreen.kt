@@ -31,16 +31,20 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
-/** The backups on the drives. */
+/**
+ * The backups on the drives.
+ *
+ * @param isSetup whether it is open during the setup, where the user has just chosen settings
+ */
 @Serializable
-data object RestoreKey : NavKey
+data class RestoreKey(val isSetup: Boolean = false) : NavKey
 
 /** What is in one of them. */
 @Serializable
-data class RestoreContentsKey(val path: String) : NavKey
+data class RestoreContentsKey(val path: String, val isSetup: Boolean = false) : NavKey
 
 @Composable
-fun RestoreScreen(places: BackupPlaces = koinInject()) {
+fun RestoreScreen(places: BackupPlaces = koinInject(), isSetup: Boolean = false) {
     val context = LocalContext.current
     val navActions = LocalNavActions.current
     val backups by remember(places) { places.observeBackups() }.collectAsStateWithLifecycle(null)
@@ -54,7 +58,7 @@ fun RestoreScreen(places: BackupPlaces = koinInject()) {
                 detail = "${backup.place.name} · ${sizeText(backup.sizeBytes)}",
                 icon = backup.place.icon,
                 value = DateUtils.formatDateTime(context, backup.savedAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME),
-            ) { navActions.navigate(RestoreContentsKey(backup.file.path)) }
+            ) { navActions.navigate(RestoreContentsKey(backup.file.path, isSetup)) }
         }?.ifEmpty {
             listOf(
                 InfoRow(
@@ -77,6 +81,7 @@ fun RestoreContentsScreen(
     places: BackupPlaces = koinInject(),
     restore: SetupRestore = koinInject(),
     work: BackupWork = koinInject(),
+    isSetup: Boolean = false,
 ) {
     // Read again when a drive comes or goes
     val open by remember(path) {
@@ -86,7 +91,7 @@ fun RestoreContentsScreen(
         }
     }.collectAsStateWithLifecycle(null)
     val state by work.state.collectAsStateWithLifecycle()
-    var off by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var off by rememberSaveable { mutableStateOf(if (isSetup) listOf(TV_SETTINGS_KEY) else emptyList()) }
     var question by remember { mutableStateOf<Question?>(null) }
     var isStillThere by remember { mutableStateOf(false) }
     val navActions = LocalNavActions.current
@@ -103,6 +108,7 @@ fun RestoreContentsScreen(
 
             else -> contents.rows(
                 off = off,
+                isSetup = isSetup,
                 restoreRow = { keys ->
                     val task = BackupTask.Restore(path)
                     OpenRow(
@@ -111,7 +117,7 @@ fun RestoreContentsScreen(
                         detail = state.messageFor(task)
                             ?: if (keys.isEmpty()) "Turn on what to restore first" else "Adds what isn't on this TV",
                         icon = Icons.Default.Restore,
-                        value = "Restoring…".takeIf { state.running == task },
+                        value = state.restoringText.takeIf { state.running == task },
                         busy = state.running != null,
                         announces = true,
                     ) {
@@ -147,7 +153,7 @@ fun RestoreContentsScreen(
                             onYes = {
                                 save {
                                     isStillThere = !places.delete(path)
-                                    if (!isStillThere) navActions.popBackStack(RestoreContentsKey(path), inclusive = true)
+                                    if (!isStillThere) navActions.popBackStack(RestoreContentsKey(path, isSetup), inclusive = true)
                                 }
                             },
                         )
@@ -162,6 +168,7 @@ fun RestoreContentsScreen(
 
 private fun BackupContents.rows(
     off: List<String>,
+    isSetup: Boolean,
     restoreRow: (keys: Set<String>) -> OpenRow,
     onChange: (key: String, isOn: Boolean) -> Unit,
 ): List<SettingsRow> = buildList {
@@ -177,7 +184,9 @@ private fun BackupContents.rows(
                     key = key,
                     title = name,
                     detail = when {
-                        key == TV_SETTINGS_KEY -> "Replaces those on this TV, but not its look, its drive and its accounts"
+                        key == TV_SETTINGS_KEY -> "Replaces those on this TV, but not its look, its drive and its accounts" +
+                            // They are off there, and the user may miss the repos
+                            if (isSetup) ". Also adds the repo links of the backup" else ""
                         count == 1 -> "1 entry"
                         else -> "$count entries"
                     },
@@ -186,6 +195,7 @@ private fun BackupContents.rows(
             }
         )
     }
+    if (isCutShort) add(InfoRow("rest", "The rest of this backup can't be read", icon = Icons.Default.ErrorOutline))
     if (counts.isEmpty()) {
         add(InfoRow("none", if (hasOthers) "Nothing in it is for a TV" else "This file isn't a backup", icon = Icons.Default.ErrorOutline))
     } else if (hasOthers) {

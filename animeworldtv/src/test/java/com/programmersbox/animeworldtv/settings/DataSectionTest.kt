@@ -72,7 +72,7 @@ class DataSectionTest {
         page.waitForFocus("Back up")
         page.waitFor("Download folder", "SanDisk USB drive")
         listOf<Pair<String, NavKey>>(
-            "Back up" to BackupKey, "Restore" to RestoreKey, "Download folder" to TvDownloads, "Free up space" to StorageKey,
+            "Back up" to BackupKey, "Restore" to RestoreKey(), "Download folder" to TvDownloads, "Free up space" to StorageKey,
         ).forEach { (title, key) ->
             page.goTo(title)
             page.ok()

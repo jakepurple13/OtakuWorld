@@ -162,20 +162,8 @@ private fun rows(
             icon = Icons.Default.Style,
             on = style.useEmbeddedStyles,
         ) { on -> change { it.copy(useEmbeddedStyles = on) } },
-        SwitchRow(
-            key = "auto",
-            title = "Turn on by itself",
-            detail = "Begins an episode with subtitles in a preferred language",
-            icon = Icons.Default.AutoMode,
-            on = style.autoEnable,
-        ) { on -> change { it.copy(autoEnable = on) } },
-        OpenRow(
-            key = "languages",
-            title = "Preferred languages",
-            icon = Icons.Default.Language,
-            value = preferredLanguagesSummary(style.preferredLanguages),
-            onClick = onLanguages,
-        ),
+        autoSubtitlesRow("Turn on by itself", style, change),
+        subtitleLanguagesRow(style, onLanguages),
         SwitchRow(
             key = "signs",
             title = "Skip signs and songs",
@@ -187,9 +175,26 @@ private fun rows(
     )
 }
 
+internal fun autoSubtitlesRow(title: String, style: SubtitleStyle, change: ((SubtitleStyle) -> SubtitleStyle) -> Unit) = SwitchRow(
+    key = "auto",
+    title = title,
+    detail = "Begins an episode with subtitles in a preferred language",
+    icon = Icons.Default.AutoMode,
+    on = style.autoEnable,
+) { on -> change { it.copy(autoEnable = on) } }
+
+/** @param onClick opens the [LanguagesPanel] */
+internal fun subtitleLanguagesRow(style: SubtitleStyle, onClick: () -> Unit) = OpenRow(
+    key = "languages",
+    title = "Preferred languages",
+    icon = Icons.Default.Language,
+    value = preferredLanguagesSummary(style.preferredLanguages),
+    onClick = onClick,
+)
+
 /** The rows never change places, or the one with focus would run away. */
 @Composable
-private fun LanguagesPanel(
+internal fun LanguagesPanel(
     visible: Boolean,
     chosen: List<String>,
     onChange: ((List<String>) -> List<String>) -> Unit,

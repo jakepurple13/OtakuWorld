@@ -20,16 +20,19 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -44,13 +47,10 @@ class PlayerStylePickerTest {
 
     private var selected by mutableStateOf(PlayerStyle.Floating)
     private val chosen = mutableListOf<PlayerStyle>()
-    private var starts = 0
 
-    private fun show(firstRun: Boolean = false, fontScale: Float = 1f) = compose.setContent {
+    private fun show(fontScale: Float = 1f) = compose.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-            TvTheme {
-                PlayerStylePicker(selected, onSelect = { chosen += it }, onStart = if (firstRun) ({ starts++ }) else null)
-            }
+            TvTheme { PlayerStylePicker(selected, onSelect = { chosen += it }) }
         }
     }
 
@@ -65,7 +65,6 @@ class PlayerStylePickerTest {
         card("Floating").assertIsFocused()
         assertMarked("Floating")
         compose.onNodeWithText("Player style").assertExists()
-        compose.onNodeWithText("Start watching").assertDoesNotExist()
         compose.press(Key.DirectionRight)
         card("Cinematic").assertIsFocused()
         assertMarked("Floating")
@@ -101,6 +100,8 @@ class PlayerStylePickerTest {
         val pictures = compose.onAllNodesWithTag(PREVIEW_TAG, useUnmergedTree = true)
         fun width(index: Int) = pictures[index].getBoundsInRoot().run { right - left }
         val usual = width(0)
+        // What the sizes of the drawn bars are made for
+        assertEquals(260f, usual.value, .1f)
         compose.press(Key.DirectionLeft)
         assertEquals(usual.value * 1.08f, width(0).value, .5f)
         assertTrue(pictures[0].getBoundsInRoot().left > TvSizes.RailClosed)
@@ -112,24 +113,21 @@ class PlayerStylePickerTest {
     }
 
     @Test
-    fun the_first_run_goes_on_from_any_card() {
-        show(firstRun = true, fontScale = 1.3f)
-        compose.onNodeWithText("Pick a player style").assertExists()
-        compose.onNodeWithText("You can change it later in Settings.").assertExists()
-        listOf("Floating", "Cinematic", "Classic").forEach { name ->
-            repeat(2) { compose.press(Key.DirectionLeft) }
-            if (name != "Classic") compose.press(Key.DirectionRight, times = if (name == "Floating") 1 else 2)
-            card(name).assertIsFocused()
-            val bounds = card(name).getBoundsInRoot()
-            assertTrue("$bounds", bounds.left >= TvSizes.SafeX && bounds.right <= 960.dp - TvSizes.SafeX)
-            compose.press(Key.DirectionDown)
-            card("Start watching").assertIsFocused()
-            compose.press(Key.DirectionUp)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun large_text() {
+        show(fontScale = 1.3f)
+        compose.press(Key.DirectionLeft)
+        val texts = mapOf(
+            "Classic" to "Full-width bars that slide in",
+            "Floating" to "Rounded pills and a dock",
+            "Cinematic" to "No boxes, soft fade at the edges",
+        )
+        texts.forEach { (name, text) ->
+            val bounds = card(name).assertIsFocused().getBoundsInRoot()
+            assertTrue("$name $bounds", bounds.left >= TvSizes.RailClosed && bounds.right <= 960.dp - TvSizes.SafeX)
+            assertTrue("$name $bounds", bounds.top >= TvSizes.SafeY && bounds.bottom <= 540.dp - TvSizes.SafeY)
+            listOf(if (name == "Floating") "$name (selected)" else name, text).forEach { assertFalse(it, compose.isCutOff(it)) }
+            compose.press(Key.DirectionRight)
         }
-        compose.press(Key.DirectionDown)
-        assertTrue(card("Start watching").getBoundsInRoot().bottom <= 540.dp - TvSizes.SafeY)
-        compose.press(Key.DirectionCenter)
-        assertEquals(1, starts)
-        assertEquals(emptyList<PlayerStyle>(), chosen)
     }
 }

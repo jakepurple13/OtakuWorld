@@ -32,13 +32,15 @@ class TvColorVision {
     /** How many videos are on the screen. More than one only while one page takes the place of another. */
     private var videos by mutableIntStateOf(0)
 
+    internal val hasVideo get() = videos > 0
+
     fun update(type: ColorBlindnessType, mode: ColorVisionMode, strength: Float) {
         val matrix = ColorVisionMatrix.of(type, mode, strength)
         this.matrix = matrix
         effect = matrix?.let(::colorVisionRenderEffect)
     }
 
-    internal fun effectFor(overVideo: Boolean) = effect.takeIf { (videos > 0) == overVideo }
+    internal fun effectFor(overVideo: Boolean) = effect.takeIf { hasVideo == overVideo }
 
     /** Takes the effect off everything that isn't in a [ColorVisionBox] over the video. For as long as this is composed. */
     @Composable

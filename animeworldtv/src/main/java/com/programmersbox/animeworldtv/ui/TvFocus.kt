@@ -24,12 +24,16 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequesterModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.requestFocus
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.toOffset
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -144,7 +148,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     internal fun isPlaced(key: String) = key in placed
 
     /** Focuses the item, as a move by the user. */
-    internal fun moveTo(key: String): Boolean = placed[key]?.requestFocus() == true
+    internal fun moveTo(key: String): Boolean = placed[key]?.takeFocus() == true
 
     /** Focuses the item as soon as the page may have focus. For what needs the user, which can also come before the page. */
     internal fun goTo(key: String) {
@@ -178,7 +182,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         val node = placed[key] ?: return false
         // Set first, so that onFocused doesn't take this for a move by the user
         standIn = key
-        return node.requestFocus()
+        return node.takeFocus()
     }
 
     private fun rememberIndex(keys: List<String>) {
@@ -384,6 +388,9 @@ internal class TvFocusTracker {
     var panelOpen by mutableStateOf(false)
         private set
 
+    /** How many panels are on the screen, also while they slide away. */
+    var shownPanels by mutableIntStateOf(0)
+
     /** The open panels with a text field, whose text is gone when another page opens. */
     var textPanels by mutableIntStateOf(0)
 
@@ -457,6 +464,9 @@ internal class FocusTrackerNode :
 
     fun focus() = isAttached && requestFocus()
 
+    /** In root coordinates. */
+    fun middle(): Offset? = if (isAttached) requireLayoutCoordinates().let { it.localToRoot(it.size.center.toOffset()) } else null
+
     private fun untrack() {
         tracker?.let { if (it.control === this) it.control = null }
     }
@@ -515,6 +525,9 @@ internal class FocusMemoryNode(private var memory: TvFocusMemory, private var ke
         if (isPlaced) memory.onPlaced(key, this)
         if (hasFocus) onFocused()
     }
+
+    /** Does nothing when something in it has focus already, or that could go to another thing in it. */
+    fun takeFocus() = hasFocus || requestFocus()
 
     private fun onFocused() {
         tracker?.memory = memory

@@ -335,17 +335,24 @@ class PairScreenTest {
     }
 }
 
-/** Answers the question for the local network that is on screen. */
-internal fun AndroidComposeTestRule<*, out ComponentActivity>.answer(isAllowed: Boolean) {
+/** Answers the question for [permission] that is on screen. Null for one that was closed without an answer. */
+internal fun AndroidComposeTestRule<*, out ComponentActivity>.answer(
+    isAllowed: Boolean?,
+    permission: String = Manifest.permission.ACCESS_LOCAL_NETWORK,
+) {
     val question = shadowOf(activity).lastRequestedPermission
-    assertEquals(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK), question.requestedPermissions.toList())
+    assertEquals(listOf(permission), question.requestedPermissions.toList())
     // Android asks on a page of its own
     while (shadowOf(activity).peekNextStartedActivity() != null) shadowOf(activity).nextStartedActivity
-    val result = if (isAllowed) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+    val result = if (isAllowed == true) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
     runOnUiThread {
         // Android does this too. It refuses a second question while the first is open.
         ReflectionHelpers.setField(Activity::class.java, activity, "mHasCurrentPermissionsRequest", false)
-        activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, intArrayOf(result))
+        if (isAllowed == null) {
+            activity.onRequestPermissionsResult(question.requestCode, emptyArray(), intArrayOf())
+        } else {
+            activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, intArrayOf(result))
+        }
     }
     waitForIdle()
 }
