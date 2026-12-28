@@ -33,8 +33,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "07A000000000000000000200"
-               BuildableName = "OtakuWorldUITests.xctest"
-               BlueprintName = "OtakuWorldUITests"
+               BuildableName = "MangaWorldUITests.xctest"
+               BlueprintName = "MangaWorldUITests"
                ReferencedContainer = "container:OtakuWorld.xcodeproj">
             </BuildableReference>
          </TestableReference>

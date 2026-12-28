@@ -14,19 +14,42 @@
 			remoteGlobalIDString = 07A000000000000000000100;
 			remoteInfo = MangaWorld;
 		};
+		07A000000000000000000601 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 07A000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 07A000000000000000000400;
+			remoteInfo = NovelWorld;
+		};
+		07A000000000000000000901 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 07A000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 07A000000000000000000700;
+			remoteInfo = AnimeWorld;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		07A000000000000000000101 /* MangaWorld.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MangaWorld.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		07A000000000000000000201 /* OtakuWorldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OtakuWorldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		07A000000000000000000201 /* MangaWorldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MangaWorldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		07A000000000000000000401 /* NovelWorld.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NovelWorld.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		07A000000000000000000501 /* NovelWorldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NovelWorldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		07A000000000000000000701 /* AnimeWorld.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AnimeWorld.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		07A000000000000000000801 /* AnimeWorldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AnimeWorldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		07A000000000000000000010 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Config; sourceTree = "<group>"; };
 		07A000000000000000000011 /* Scripts */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Scripts; sourceTree = "<group>"; };
 		07A000000000000000000012 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		07A000000000000000000013 /* OtakuWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OtakuWorldUITests; sourceTree = "<group>"; };
 		07A000000000000000000103 /* MangaWorld */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MangaWorld; sourceTree = "<group>"; };
-		07A000000000000000000203 /* OtakuWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OtakuWorldUITests; sourceTree = "<group>"; };
+		07A000000000000000000203 /* MangaWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MangaWorldUITests; sourceTree = "<group>"; };
+		07A000000000000000000403 /* NovelWorld */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NovelWorld; sourceTree = "<group>"; };
+		07A000000000000000000503 /* NovelWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NovelWorldUITests; sourceTree = "<group>"; };
+		07A000000000000000000703 /* AnimeWorld */ = {isa = PBXFileSystemSynchronizedRootGroup; path = AnimeWorld; sourceTree = "<group>"; };
+		07A000000000000000000803 /* AnimeWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = AnimeWorldUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXGroup section */
@@ -36,8 +59,13 @@
 				07A000000000000000000010 /* Config */,
 				07A000000000000000000011 /* Scripts */,
 				07A000000000000000000012 /* Shared */,
+				07A000000000000000000013 /* OtakuWorldUITests */,
 				07A000000000000000000103 /* MangaWorld */,
-				07A000000000000000000203 /* OtakuWorldUITests */,
+				07A000000000000000000203 /* MangaWorldUITests */,
+				07A000000000000000000403 /* NovelWorld */,
+				07A000000000000000000503 /* NovelWorldUITests */,
+				07A000000000000000000703 /* AnimeWorld */,
+				07A000000000000000000803 /* AnimeWorldUITests */,
 				07A000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -46,7 +74,11 @@
 			isa = PBXGroup;
 			children = (
 				07A000000000000000000101 /* MangaWorld.app */,
-				07A000000000000000000201 /* OtakuWorldUITests.xctest */,
+				07A000000000000000000201 /* MangaWorldUITests.xctest */,
+				07A000000000000000000401 /* NovelWorld.app */,
+				07A000000000000000000501 /* NovelWorldUITests.xctest */,
+				07A000000000000000000701 /* AnimeWorld.app */,
+				07A000000000000000000801 /* AnimeWorldUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,9 +108,9 @@
 			productReference = 07A000000000000000000101 /* MangaWorld.app */;
 			productType = "com.apple.product-type.application";
 		};
-		07A000000000000000000200 /* OtakuWorldUITests */ = {
+		07A000000000000000000200 /* MangaWorldUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 07A000000000000000000208 /* Build configuration list for PBXNativeTarget "OtakuWorldUITests" */;
+			buildConfigurationList = 07A000000000000000000208 /* Build configuration list for PBXNativeTarget "MangaWorldUITests" */;
 			buildPhases = (
 				07A000000000000000000205 /* Sources */,
 				07A000000000000000000206 /* Frameworks */,
@@ -90,11 +122,100 @@
 				07A000000000000000000302 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				07A000000000000000000203 /* OtakuWorldUITests */,
+				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000203 /* MangaWorldUITests */,
 			);
-			name = OtakuWorldUITests;
-			productName = OtakuWorldUITests;
-			productReference = 07A000000000000000000201 /* OtakuWorldUITests.xctest */;
+			name = MangaWorldUITests;
+			productName = MangaWorldUITests;
+			productReference = 07A000000000000000000201 /* MangaWorldUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		07A000000000000000000400 /* NovelWorld */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07A000000000000000000408 /* Build configuration list for PBXNativeTarget "NovelWorld" */;
+			buildPhases = (
+				07A000000000000000000404 /* Build Kotlin */,
+				07A000000000000000000405 /* Sources */,
+				07A000000000000000000406 /* Frameworks */,
+				07A000000000000000000407 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				07A000000000000000000012 /* Shared */,
+				07A000000000000000000403 /* NovelWorld */,
+			);
+			name = NovelWorld;
+			productName = NovelWorld;
+			productReference = 07A000000000000000000401 /* NovelWorld.app */;
+			productType = "com.apple.product-type.application";
+		};
+		07A000000000000000000500 /* NovelWorldUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07A000000000000000000508 /* Build configuration list for PBXNativeTarget "NovelWorldUITests" */;
+			buildPhases = (
+				07A000000000000000000505 /* Sources */,
+				07A000000000000000000506 /* Frameworks */,
+				07A000000000000000000507 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				07A000000000000000000602 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000503 /* NovelWorldUITests */,
+			);
+			name = NovelWorldUITests;
+			productName = NovelWorldUITests;
+			productReference = 07A000000000000000000501 /* NovelWorldUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		07A000000000000000000700 /* AnimeWorld */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07A000000000000000000708 /* Build configuration list for PBXNativeTarget "AnimeWorld" */;
+			buildPhases = (
+				07A000000000000000000704 /* Build Kotlin */,
+				07A000000000000000000705 /* Sources */,
+				07A000000000000000000706 /* Frameworks */,
+				07A000000000000000000707 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				07A000000000000000000012 /* Shared */,
+				07A000000000000000000703 /* AnimeWorld */,
+			);
+			name = AnimeWorld;
+			productName = AnimeWorld;
+			productReference = 07A000000000000000000701 /* AnimeWorld.app */;
+			productType = "com.apple.product-type.application";
+		};
+		07A000000000000000000800 /* AnimeWorldUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07A000000000000000000808 /* Build configuration list for PBXNativeTarget "AnimeWorldUITests" */;
+			buildPhases = (
+				07A000000000000000000805 /* Sources */,
+				07A000000000000000000806 /* Frameworks */,
+				07A000000000000000000807 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				07A000000000000000000902 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000803 /* AnimeWorldUITests */,
+			);
+			name = AnimeWorldUITests;
+			productName = AnimeWorldUITests;
+			productReference = 07A000000000000000000801 /* AnimeWorldUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -109,6 +230,12 @@
 				TargetAttributes = {
 					07A000000000000000000200 = {
 						TestTargetID = 07A000000000000000000100;
+					};
+					07A000000000000000000500 = {
+						TestTargetID = 07A000000000000000000400;
+					};
+					07A000000000000000000800 = {
+						TestTargetID = 07A000000000000000000700;
 					};
 				};
 			};
@@ -127,7 +254,11 @@
 			projectRoot = "";
 			targets = (
 				07A000000000000000000100 /* MangaWorld */,
-				07A000000000000000000200 /* OtakuWorldUITests */,
+				07A000000000000000000200 /* MangaWorldUITests */,
+				07A000000000000000000400 /* NovelWorld */,
+				07A000000000000000000500 /* NovelWorldUITests */,
+				07A000000000000000000700 /* AnimeWorld */,
+				07A000000000000000000800 /* AnimeWorldUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -141,6 +272,34 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		07A000000000000000000206 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000406 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000506 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000706 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000806 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -164,10 +323,76 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		07A000000000000000000407 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000507 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000707 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000807 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		07A000000000000000000104 /* Build Kotlin */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Kotlin";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/build-kotlin.sh\"\n";
+		};
+		07A000000000000000000404 /* Build Kotlin */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Kotlin";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/build-kotlin.sh\"\n";
+		};
+		07A000000000000000000704 /* Build Kotlin */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -203,6 +428,34 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		07A000000000000000000405 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000505 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000705 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000805 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -210,6 +463,16 @@
 			isa = PBXTargetDependency;
 			target = 07A000000000000000000100 /* MangaWorld */;
 			targetProxy = 07A000000000000000000301 /* PBXContainerItemProxy */;
+		};
+		07A000000000000000000602 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 07A000000000000000000400 /* NovelWorld */;
+			targetProxy = 07A000000000000000000601 /* PBXContainerItemProxy */;
+		};
+		07A000000000000000000902 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 07A000000000000000000700 /* AnimeWorld */;
+			targetProxy = 07A000000000000000000901 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -250,7 +513,7 @@
 				FRAMEWORK_SEARCH_PATHS = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "";
-				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.otakuworld.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.mangaworld.uitests;
 				TEST_TARGET_NAME = MangaWorld;
 			};
 			name = Debug;
@@ -261,8 +524,80 @@
 				FRAMEWORK_SEARCH_PATHS = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "";
-				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.otakuworld.uitests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.mangaworld.uitests;
 				TEST_TARGET_NAME = MangaWorld;
+			};
+			name = Release;
+		};
+		07A000000000000000000409 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTAKU_APP = novelworld;
+			};
+			name = Debug;
+		};
+		07A00000000000000000040A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTAKU_APP = novelworld;
+			};
+			name = Release;
+		};
+		07A000000000000000000509 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				FRAMEWORK_SEARCH_PATHS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.novelworld.uitests;
+				TEST_TARGET_NAME = NovelWorld;
+			};
+			name = Debug;
+		};
+		07A00000000000000000050A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				FRAMEWORK_SEARCH_PATHS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.novelworld.uitests;
+				TEST_TARGET_NAME = NovelWorld;
+			};
+			name = Release;
+		};
+		07A000000000000000000709 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTAKU_APP = animeworld;
+			};
+			name = Debug;
+		};
+		07A00000000000000000070A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTAKU_APP = animeworld;
+			};
+			name = Release;
+		};
+		07A000000000000000000809 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				FRAMEWORK_SEARCH_PATHS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.animeworld.uitests;
+				TEST_TARGET_NAME = AnimeWorld;
+			};
+			name = Debug;
+		};
+		07A00000000000000000080A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				FRAMEWORK_SEARCH_PATHS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.animeworld.uitests;
+				TEST_TARGET_NAME = AnimeWorld;
 			};
 			name = Release;
 		};
@@ -287,11 +622,47 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		07A000000000000000000208 /* Build configuration list for PBXNativeTarget "OtakuWorldUITests" */ = {
+		07A000000000000000000208 /* Build configuration list for PBXNativeTarget "MangaWorldUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				07A000000000000000000209 /* Debug */,
 				07A00000000000000000020A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07A000000000000000000408 /* Build configuration list for PBXNativeTarget "NovelWorld" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000409 /* Debug */,
+				07A00000000000000000040A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07A000000000000000000508 /* Build configuration list for PBXNativeTarget "NovelWorldUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000509 /* Debug */,
+				07A00000000000000000050A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07A000000000000000000708 /* Build configuration list for PBXNativeTarget "AnimeWorld" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000709 /* Debug */,
+				07A00000000000000000070A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07A000000000000000000808 /* Build configuration list for PBXNativeTarget "AnimeWorldUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000809 /* Debug */,
+				07A00000000000000000080A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

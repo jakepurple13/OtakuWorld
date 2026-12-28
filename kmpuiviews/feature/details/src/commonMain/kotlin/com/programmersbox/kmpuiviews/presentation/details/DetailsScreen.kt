@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.details
 
 
+import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.RegisterPageRefresh
 import androidx.compose.foundation.layout.WindowInsets
 import com.programmersbox.telemetry.events.ItemShared
@@ -133,6 +134,7 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -368,9 +370,10 @@ private fun DetailsScreenInternal(
                                 isRefreshing = { details.isRefreshing },
                                 onClick = { model ->
                                     scope.launch(Dispatchers.IO) {
-                                        genericInfo.chapterOnClick(model, target.info.chapters, infoModel, navActions, currentPaletteSeed?.toArgb())
-                                        insertRecent()
-                                        heatMapDao.upsertHeatMap()
+                                        genericInfo.openChapter(model, infoModel, navActions, currentPaletteSeed?.toArgb()) {
+                                            insertRecent()
+                                            heatMapDao.upsertHeatMap()
+                                        }
                                     }
                                 },
                                 onDownload = { model ->
@@ -462,6 +465,18 @@ private fun DetailsScreenInternal(
             }
         }
     }
+}
+
+/** Opens [model], then runs [recordVisit] if this app can open chapters at all. */
+internal suspend fun KmpGenericInfo.openChapter(
+    model: KmpChapterModel,
+    infoModel: KmpInfoModel,
+    navActions: NavigationActions,
+    seedColor: Int?,
+    recordVisit: suspend () -> Unit,
+) {
+    chapterOnClick(model, infoModel.chapters, infoModel, navActions, seedColor)
+    if (opensChapters) recordVisit()
 }
 
 data class DetailsActions(
