@@ -548,7 +548,44 @@
                 
             },
             "tests": {
-                
+                "testNoFirebaseDebugUnitTest": {
+                    "platform": "android",
+                    "modules": [
+                        ":Models",
+                        ":UIViews",
+                        ":animeworld:shared",
+                        ":animeworldtv",
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":source_utilities:aniyomi",
+                        ":source_utilities:cloudstream",
+                        ":telemetry",
+                        ":telemetry:android"
+                    ]
+                }
             }
         },
         ":datastore": {

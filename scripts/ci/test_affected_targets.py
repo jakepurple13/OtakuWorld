@@ -15,6 +15,7 @@ import affected_targets as at  # noqa: E402
 GRAPH = at.Graph(json.loads(at.DEFAULT_GRAPH.read_text()))
 ANDROID = {"mangaworld", "animeworld", "animeworldtv", "novelworld"}
 DESKTOP = {"mangaworld_desktop", "animeworld_desktop", "novelworld_desktop"}
+TV_TESTS = ":animeworldtv:testNoFirebaseDebugUnitTest"
 
 
 def run(*files):
@@ -52,6 +53,29 @@ class AffectedTargetsTest(unittest.TestCase):
     def test_other_apps_do_not_build_the_tv(self):
         self.assertEqual(run("animeworld/src/main/java/com/programmersbox/animeworld/GenericAnime.kt").targets, {"animeworld"})
         self.assertNotIn("animeworldtv", run("mangaworld/shared/src/commonMain/kotlin/Reader.kt").targets)
+
+    def test_animeworldtv_runs_its_tests(self):
+        for path in ["animeworldtv/src/main/java/com/programmersbox/animeworldtv/MainActivity.kt",
+                     "animeworldtv/src/test/java/HomeTest.kt"]:
+            self.assertIn(TV_TESTS, run(path).tests, path)
+        self.assertEqual(run("animeworldtv/src/test/java/HomeTest.kt").targets, set())
+
+    def test_shared_android_code_runs_the_tv_tests(self):
+        for path in ["animeworld/shared/src/androidMain/kotlin/TvLink.kt",
+                     "animeworld/shared/src/jvmAndroidShared/kotlin/Link.kt",
+                     "kmpuiviews/src/androidMain/kotlin/Repo.android.kt"]:
+            self.assertIn(TV_TESTS, run(path).tests, path)
+
+    def test_desktop_and_other_apps_do_not_run_the_tv_tests(self):
+        for path in ["animeworld/shared/src/jvmMain/kotlin/Player.kt",
+                     "mangaworld/shared/src/commonMain/kotlin/Reader.kt",
+                     "animeworld/src/main/java/com/programmersbox/animeworld/GenericAnime.kt"]:
+            self.assertNotIn(TV_TESTS, run(path).tests, path)
+
+    def test_a_full_build_runs_the_tv_tests(self):
+        for path in ["gradle/libs.versions.toml", ".github/workflows/unit_tests.yaml"]:
+            tasks = " ".join(run(path).tests).split()
+            self.assertEqual(tasks, ["jvmTest", "testAndroidHostTest", TV_TESTS], path)
 
     def test_kmpuiviews_android_builds_android_apps_only(self):
         r = run("kmpuiviews/src/androidMain/kotlin/Repo.android.kt")
