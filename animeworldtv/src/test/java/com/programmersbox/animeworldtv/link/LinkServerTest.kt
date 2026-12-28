@@ -12,6 +12,8 @@ import com.programmersbox.anime.shared.link.LinkMode
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.LinkTransport
 import com.programmersbox.anime.shared.link.Login
+import com.programmersbox.anime.shared.link.MatchConfirmed
+import com.programmersbox.anime.shared.link.MatchRequest
 import com.programmersbox.anime.shared.link.OpenResult
 import com.programmersbox.anime.shared.link.PairRequest
 import com.programmersbox.anime.shared.link.PlayFailed
@@ -38,12 +40,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -137,8 +141,8 @@ class LinkServerTest {
         server.connected.first { it == ids.toSet() }
 
     /** A connection without any library. */
-    private fun rawSocket(server: LinkServer = this.server) =
-        Socket(InetAddress.getByName("127.0.0.1"), server.port!!).also {
+    private fun rawSocket(server: LinkServer = this.server, host: String = "127.0.0.1") =
+        Socket(InetAddress.getByName(host), server.port!!).also {
             it.soTimeout = 30_000
             sockets += it
         }
@@ -309,36 +313,411 @@ class LinkServerTest {
 
     @Test
     fun a_phone_that_got_no_token_is_not_linked() = test {
-        val inner = TestPreferences()
-        var isStuck = false
-        val saved = object : DataStore<Preferences> by inner {
-            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
-                val new = inner.updateData(transform)
-                // Saved, but the time is over before anybody hears of it
-                if (isStuck) {
-                    isStuck = false
-                    awaitCancellation()
-                }
-                return new
-            }
-        }
+        val saved = StuckStore()
         val list = LinkedPhones { saved }
         val impatient = LinkServer(list, "Living room", clock, patience = 2.seconds)
         impatient.start("127.0.0.1")
         try {
-            isStuck = true
+            saved.isStuck = true
             assertNull(pair("pixel", impatient.invite()!!, impatient))
             list.phones.first { it.isEmpty() }
 
             // One that was linked before still is
             val before = LinkedPhone("pixel", "Pixel", "token", "secret", 1)
             list.add(before)
-            isStuck = true
+            saved.isStuck = true
             assertNull(pair("pixel", impatient.invite()!!, impatient))
             list.phones.first { it == listOf(before) }
         } finally {
             impatient.stop()
         }
+    }
+
+    /** Saves once more when [isStuck], but the time is over before anybody hears of it. */
+    private class StuckStore(private val inner: DataStore<Preferences> = TestPreferences()) : DataStore<Preferences> by inner {
+        @Volatile
+        var isStuck = false
+
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+            val new = inner.updateData(transform)
+            if (isStuck) {
+                isStuck = false
+                awaitCancellation()
+            }
+            return new
+        }
+    }
+
+    // endregion
+
+    // region Computers
+
+    private fun startForComputers(server: LinkServer = this.server, address: String = "127.0.0.1") {
+        server.mayAsk = { true }
+        server.start(address)
+    }
+
+    private suspend fun compare(id: String = "computer", server: LinkServer = this.server) =
+        openAsPhone(transport(server), id, LinkMode.Match, null)
+
+    private class Asking(val channel: LinkChannel, val secret: String, val question: LinkQuestion)
+
+    /** Until the TV shows its question. */
+    private suspend fun ask(id: String = "computer", name: String = "Mac", server: LinkServer = this.server): Asking {
+        val opened = compare(id, server) as OpenResult.Open
+        opened.channel.send(MatchRequest(name))
+        val question = server.question.filterNotNull().first()
+        assertEquals(opened.match!!.number, question.number)
+        return Asking(opened.channel, opened.match!!.secret, question)
+    }
+
+    private suspend fun Asking.assertNotLinked(phones: LinkedPhones = this@LinkServerTest.phones, server: LinkServer = this@LinkServerTest.server) {
+        assertEquals(emptyList<LinkMessage>(), channel.incoming.toList())
+        assertNull(server.question.value)
+        assertEquals(emptyList<LinkedPhone>(), phones.phones.first())
+        assertEquals(emptySet<String>(), server.connected.value)
+    }
+
+    /** Hangs up right after the TV's last frame. Returns once the TV is done with it. */
+    private suspend fun exchangeAndLeave(host: String = "127.0.0.1"): OpenResult? {
+        val socket = rawSocket(host = host).apply { upgrade() }
+        val result = openAsPhone(StuckPhone(socket), "stranger", LinkMode.Match, null)
+        if (result is OpenResult.Open) socket.shutdownOutput()
+        socket.awaitEnd()
+        return result
+    }
+
+    private fun assertRefused(why: LinkRefusal, result: OpenResult?) = assertEquals(why, (result as? OpenResult.Refused)?.why)
+
+    private fun assertStarted(result: OpenResult?) = assertTrue("$result", result is OpenResult.Open)
+
+    private fun linksWhenBothConfirm(isComputerFirst: Boolean) = test {
+        startForComputers()
+        val asking = ask(name = "Mac")
+        assertEquals("Mac", asking.question.name)
+        assertFalse(asking.question.isConfirmed.value)
+        val answers = listOf<suspend () -> Unit>(
+            { asking.channel.send(MatchConfirmed); asking.question.isConfirmed.first { it } },
+            { asking.question.answer(link = true) },
+        ).let { if (isComputerFirst) it else it.reversed() }
+        answers.first()()
+        assertEquals(emptyList<LinkedPhone>(), phones.phones.first())
+        assertEquals(emptySet<String>(), server.connected.value)
+        answers.last()()
+
+        val welcome = asking.channel.incoming.first() as Welcome
+        assertEquals("Living room", welcome.tvName)
+        untilConnected("computer")
+        assertNull(server.question.value)
+        assertEquals(emptySet<String>(), server.takeBackups.value)
+        val token = welcome.token!!
+        assertEquals(LinkedPhone("computer", "Mac", token, asking.secret, now.toEpochMilliseconds()), phones.find("computer"))
+        asking.channel.send(SetupEnd)
+        while (received.isEmpty()) yield()
+        assertEquals("computer", received.single().phoneId)
+        asking.channel.close()
+        untilConnected()
+
+        assertNull(enter("computer", loginKey(asking.secret, token), Login(token))!!.welcome.token)
+        untilConnected("computer")
+    }
+
+    @Test
+    fun links_when_both_confirm_the_computer_first() = linksWhenBothConfirm(isComputerFirst = true)
+
+    @Test
+    fun links_when_both_confirm_the_tv_first() = linksWhenBothConfirm(isComputerFirst = false)
+
+    @Test
+    fun not_without_the_computers_confirmation() = test {
+        val impatient = LinkServer(phones, "Living room", clock, answerTime = 2.seconds)
+        startForComputers(impatient)
+        try {
+            val asking = ask(server = impatient)
+            asking.question.answer(link = true)
+            asking.assertNotLinked(server = impatient)
+        } finally {
+            impatient.stop()
+        }
+    }
+
+    // Nor does it get in later, by an answer that comes too late
+    @Test
+    fun not_without_the_tvs_answer() = test {
+        val impatient = LinkServer(phones, "Living room", clock, answerTime = 2.seconds)
+        startForComputers(impatient)
+        try {
+            val asking = ask(server = impatient)
+            asking.channel.send(MatchConfirmed)
+            asking.question.isConfirmed.first { it }
+            asking.assertNotLinked(server = impatient)
+            asking.question.answer(link = true)
+            asking.assertNotLinked(server = impatient)
+
+            // As after "Don't link"
+            assertRefused(LinkRefusal.Busy, compare(server = impatient))
+            now += 1.minutes
+            assertStarted(compare(server = impatient))
+        } finally {
+            impatient.stop()
+        }
+    }
+
+    @Test
+    fun declining_closes_and_saves_nothing() = test {
+        startForComputers()
+        val asking = ask()
+        asking.channel.send(MatchConfirmed)
+        asking.question.isConfirmed.first { it }
+        asking.question.answer(link = false)
+        // Only the first answer counts
+        asking.question.answer(link = true)
+        asking.assertNotLinked()
+    }
+
+    @Test
+    fun the_question_goes_when_the_computer_hangs_up() = test {
+        startForComputers()
+        val asking = ask()
+        asking.channel.send(MatchConfirmed)
+        asking.question.isConfirmed.first { it }
+        asking.channel.close()
+        server.question.first { it == null }
+        asking.question.answer(link = true)
+        assertEquals(emptyList<LinkedPhone>(), phones.phones.first())
+    }
+
+    @Test
+    fun a_computer_that_says_anything_else_has_to_go() = test {
+        startForComputers()
+        val early = ask()
+        early.question.answer(link = true)
+        early.channel.send(Control(LinkAction.Stop))
+        early.assertNotLinked()
+
+        val twice = ask()
+        repeat(2) { twice.channel.send(MatchConfirmed) }
+        twice.assertNotLinked()
+        assertTrue(received.isEmpty())
+    }
+
+    // The question takes longer than a connection may be silent
+    @Test
+    fun a_computer_that_waits_quietly_stays_and_one_that_is_gone_is_noticed() = test {
+        val quick = LinkServer(phones, "Living room", clock, pingEvery = 200.milliseconds)
+        startForComputers(quick)
+        try {
+            val asking = ask(server = quick)
+            assertNull(withTimeoutOrNull(2.seconds) { quick.question.first { it == null } ?: "gone" })
+            asking.channel.close()
+            quick.question.first { it == null }
+
+            // It never answers a ping
+            val gone = openAsPhone(StuckPhone(rawSocket(quick).apply { upgrade() }), "gone", LinkMode.Match, null) as OpenResult.Open
+            val question = async(start = CoroutineStart.UNDISPATCHED) { quick.question.filterNotNull().first() }
+            gone.channel.send(MatchRequest("Gone"))
+            question.await()
+            quick.question.first { it == null }
+        } finally {
+            quick.stop()
+        }
+    }
+
+    @Test
+    fun a_computer_that_got_no_token_is_not_linked() = test {
+        val saved = StuckStore()
+        val list = LinkedPhones { saved }
+        val impatient = LinkServer(list, "Living room", clock, patience = 2.seconds)
+        startForComputers(impatient)
+        try {
+            val asking = ask(server = impatient)
+            saved.isStuck = true
+            asking.question.answer(link = true)
+            asking.channel.send(MatchConfirmed)
+            asking.assertNotLinked(list, impatient)
+        } finally {
+            impatient.stop()
+        }
+    }
+
+    @Test
+    fun a_second_computer_is_busy() = test {
+        startForComputers()
+        val asking = ask()
+        repeat(5) { assertRefused(LinkRefusal.Busy, compare("second")) }
+        assertEquals(asking.question, server.question.value)
+
+        // Also while the first one hasn't got to its question
+        asking.channel.close()
+        server.stop()
+        startForComputers()
+        assertStarted(compare())
+        assertRefused(LinkRefusal.Busy, compare("second"))
+        assertNull(server.question.value)
+    }
+
+    // On all addresses, so that this computer has two: IPv4 and IPv6
+    @Test
+    fun the_same_address_waits_a_minute() = test {
+        startForComputers(address = "::")
+        val asking = ask()
+        asking.question.answer(link = false)
+        asking.assertNotLinked()
+        now += 1.minutes - 1.seconds
+        assertRefused(LinkRefusal.Busy, compare("another-id"))
+        assertStarted(exchangeAndLeave(host = "::1"))
+        now += 1.seconds
+        assertStarted(compare("another-id"))
+    }
+
+    @Test
+    fun after_three_nobody_may_ask() = test {
+        startForComputers(address = "::")
+        repeat(3) {
+            val asking = ask()
+            asking.question.answer(link = false)
+            asking.assertNotLinked()
+            now += 1.minutes
+        }
+        now += 1.minutes
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave(host = "::1"))
+        // A QR code still does
+        assertNotNull(pair("pixel"))
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
+    }
+
+    // Somebody in the middle could otherwise repeat them until the TV has the number that the computer shows
+    @Test
+    fun exchanges_that_end_before_the_question_count() = test {
+        startForComputers(address = "::")
+        val questions = CopyOnWriteArrayList<LinkQuestion>()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { server.question.filterNotNull().collect { questions += it } }
+        repeat(3) { assertStarted(exchangeAndLeave()) }
+        repeat(3) { assertRefused(LinkRefusal.Busy, exchangeAndLeave()) }
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave(host = "::1"))
+        assertTrue(questions.isEmpty())
+    }
+
+    // Before its own keys the TV hasn't shown anything, but it has started
+    @Test
+    fun exchanges_that_end_early_count() = test {
+        startForComputers()
+        repeat(3) {
+            val socket = rawSocket().apply { upgrade() }
+            val leaving = object : LinkTransport by StuckPhone(socket) {
+                var frames = 0
+                override suspend fun send(frame: ByteArray) {
+                    // Its hello is the first, its public key the second
+                    if (++frames == 2) socket.shutdownOutput() else StuckPhone(socket).send(frame)
+                }
+
+                // Leaves the end to the TV
+                override suspend fun close() = Unit
+            }
+            assertNull(openAsPhone(leaving, "stranger", LinkMode.Match, null))
+            socket.awaitEnd()
+        }
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
+    }
+
+    @Test
+    fun exchanges_at_the_same_time_cannot_pass_the_limit() = test {
+        startForComputers()
+        var started = 0
+        suspend fun burst() {
+            started += List(6) { async(Dispatchers.IO) { exchangeAndLeave() } }.awaitAll().count { it is OpenResult.Open }
+        }
+        while (started < 3) burst()
+        repeat(3) { burst() }
+        assertEquals(3, started)
+    }
+
+    @Test
+    fun a_link_sets_the_count_back() = test {
+        startForComputers()
+        repeat(2) { assertStarted(exchangeAndLeave()) }
+        val asking = ask()
+        asking.channel.send(MatchConfirmed)
+        asking.question.answer(link = true)
+        assertTrue(asking.channel.incoming.first() is Welcome)
+        untilConnected("computer")
+        repeat(3) { assertStarted(exchangeAndLeave()) }
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
+    }
+
+    @Test
+    fun a_restart_forgets_them() = test {
+        startForComputers()
+        repeat(3) { assertStarted(exchangeAndLeave()) }
+        assertRefused(LinkRefusal.Busy, compare())
+        server.stop()
+        startForComputers()
+
+        // Also the address that has to wait
+        ask().run { question.answer(link = false); assertNotLinked() }
+        assertRefused(LinkRefusal.Busy, compare())
+        server.stop()
+        startForComputers()
+        val asking = ask()
+        server.stop()
+        assertNull(server.question.value)
+        asking.question.answer(link = true)
+        asking.assertNotLinked()
+    }
+
+    @Test
+    fun in_use_while_it_may_not_ask() = test {
+        startServer()
+        // Nothing has said yet that it can show the question
+        assertRefused(LinkRefusal.InUse, compare())
+        server.mayAsk = { false }
+        repeat(5) { assertRefused(LinkRefusal.InUse, compare()) }
+        server.mayAsk = { true }
+
+        // A video has started since the exchange
+        val opened = compare() as OpenResult.Open
+        server.mayAsk = { false }
+        opened.channel.send(MatchRequest("Mac"))
+        assertEquals(emptyList<LinkMessage>(), opened.channel.incoming.toList())
+        assertNull(server.question.value)
+    }
+
+    @Test
+    fun a_computers_name_is_cut_and_cleaned() = test {
+        startForComputers()
+        val asking = ask(name = "  Mac\n\u0000 9" + "x".repeat(3_000))
+        assertTrue(asking.question.name, asking.question.name.startsWith("Mac 9x"))
+        assertEquals(40, asking.question.name.length)
+        asking.question.toString().let { assertFalse(it, "Mac" in it || asking.question.number in it) }
+        asking.channel.close()
+        server.question.first { it == null }
+
+        server.stop()
+        startForComputers()
+        assertEquals("Computer", ask(name = " \n").question.name)
+    }
+
+    @Test
+    fun qr_codes_still_work_while_a_computer_asks() = test {
+        startForComputers()
+        val asking = ask()
+        assertNotNull(pair("pixel"))
+        untilConnected("pixel")
+        assertEquals(asking.question, server.question.value)
+    }
+
+    @Test
+    fun strangers_cannot_drive_out_the_computer_that_asks() = test {
+        startForComputers()
+        val asking = ask()
+        val idle = List(30) { rawSocket() }
+        // One place less than without the computer
+        withTimeout(8.seconds) { idle.take(23).map { async(Dispatchers.IO) { it.awaitEnd() } }.awaitAll() }
+        assertEquals(asking.question, server.question.value)
+        asking.channel.send(MatchConfirmed)
+        asking.question.answer(link = true)
+        assertTrue(asking.channel.incoming.first() is Welcome)
     }
 
     // endregion
@@ -411,14 +790,6 @@ class LinkServerTest {
 
         assertNotNull(pair("good"))
         assertTrue(received.isEmpty())
-    }
-
-    @Test
-    fun a_computer_that_wants_to_compare_a_number_is_hung_up_on() = test {
-        startServer()
-        server.invite()
-        assertNull(openAsPhone(transport(), "computer", LinkMode.Match, null))
-        assertNotNull(pair("good"))
     }
 
     @Test

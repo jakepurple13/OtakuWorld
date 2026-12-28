@@ -56,7 +56,10 @@ sealed interface TvAnswer {
     /** [baseKey] is a [pairingKey] or a [loginKey]. */
     class Accept(val baseKey: ByteArray) : TvAnswer
 
-    /** Goes on with the exchange of keys: the answer to [LinkMode.Match], and only to that. */
+    /**
+     * Goes on with the exchange of keys: the answer to [LinkMode.Match], and only to that. The caller has to limit how many
+     * exchanges it starts, also those that end early: each gives somebody in the middle one chance in a million.
+     */
     object Match : TvAnswer
     class Refuse(val why: LinkRefusal) : TvAnswer
 }

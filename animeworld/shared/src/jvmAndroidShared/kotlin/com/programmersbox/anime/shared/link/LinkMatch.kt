@@ -53,8 +53,9 @@ internal class OpeningRandom(
  * ```
  *
  * D and T are P-256 points, uncompressed: the byte 4, x and y, each with 32 bytes. nD and nT are random. All of it is made
- * for this connection only. The TV is bound to nT before it sees nD, and the desktop to nD before it sees nT. So somebody
- * in the middle can't try values until both sides show the same number.
+ * for this connection only. The TV is bound to nT before it sees nD, and the desktop to nD before it sees nT. So within one
+ * exchange, somebody in the middle can't try values until both sides show the same number: the chance is one in a million.
+ * Each further exchange gives another chance, so the TV has to limit them ([TvAnswer.Match]).
  *
  * ```
  *   transcript = SHA-256 of all seven frames: the TV's hello, the desktop's hello, "go on" and the four above. In front of

@@ -7,6 +7,8 @@ import com.programmersbox.anime.shared.link.LinkMessage
 import com.programmersbox.anime.shared.link.LinkMode
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.Login
+import com.programmersbox.anime.shared.link.MatchConfirmed
+import com.programmersbox.anime.shared.link.MatchRequest
 import com.programmersbox.anime.shared.link.OpenResult
 import com.programmersbox.anime.shared.link.PairRequest
 import com.programmersbox.anime.shared.link.TvAnswer
@@ -22,14 +24,18 @@ import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.isClosed
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,10 +44,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -61,20 +71,49 @@ private const val MAX_STRANGERS = 8
 private const val MAX_WRONG_CODES = 10
 private const val MAX_NAME = 40
 
+/** Exchanges of keys with computers, one after the other, that didn't end in a link. */
+private const val MAX_FAILED_MATCHES = 3
+
 /** What waits for a phone. One that falls further behind is disconnected. */
 private const val MAX_WAITING_MESSAGES = 64
 
 internal val CODE_LIFETIME = 5.minutes
 
+/** How long an address has to wait after "Don't link" or no answer. */
+private val WAIT_AFTER_NO = 1.minutes
+
 class FromPhone(val phoneId: String, val message: LinkMessage)
+
+/** A computer that wants to be linked. The user has to see the same [number] there. */
+class LinkQuestion(val name: String, val number: String) {
+    private val _isConfirmed = MutableStateFlow(false)
+
+    /** False until the computer said that the numbers match. */
+    val isConfirmed: StateFlow<Boolean> = _isConfirmed.asStateFlow()
+
+    internal val decision = CompletableDeferred<Boolean>()
+
+    /** Only the first answer counts, and none after the question is gone. */
+    fun answer(link: Boolean) {
+        decision.complete(link)
+    }
+
+    /** False if it had said so already. */
+    internal fun confirm() = _isConfirmed.compareAndSet(expect = false, update = true)
+
+    override fun toString() = "LinkQuestion(…)"
+}
 
 /**
  * The TV's side of the link: one WebSocket on the local network. Whoever connects is a stranger until they have shown the
- * code of [invite] or the token of a linked phone, and gets nothing but a reason to go.
+ * code of [invite] or the token of a linked phone, or the user has said yes to the [question]. Until then they get nothing
+ * but a reason to go.
  *
  * Ktor's own server isn't used: it has no limit for connections, and keeps one open as long as the other side wants.
  *
- * @param patience how long a stranger has to log in, from the first byte to [Welcome]
+ * @param patience how long a stranger has to log in, from the first byte to [Welcome]. For a computer that wants to be
+ * linked, until its [MatchRequest]
+ * @param answerTime how long the [question] stays after that
  */
 class LinkServer(
     private val phones: LinkedPhones,
@@ -82,8 +121,20 @@ class LinkServer(
     private val clock: Clock = Clock.System,
     private val patience: Duration = 10.seconds,
     private val pingEvery: Duration = 15.seconds,
+    private val answerTime: Duration = 60.seconds,
 ) {
-    private class Run(val address: String, val port: Int, val tvId: String, val socket: ServerSocket, val scope: CoroutineScope)
+    private class Run(val address: String, val port: Int, val tvId: String, val socket: ServerSocket, val scope: CoroutineScope) {
+        // What limits the computers that want to be linked
+
+        /** The one that has an exchange or its question, from the start of the exchange. */
+        var matching: Stranger? = null
+
+        /** In a row. Each counts from its start, so it doesn't matter how it ends. Only a link sets it back. */
+        var failedMatches = 0
+
+        /** Until when an address has to wait. */
+        val waits = mutableMapOf<List<Byte>?, Instant>()
+    }
 
     private class Invite(val code: String, val secret: String, val until: Instant) {
         var wrongCodes = 0
@@ -94,7 +145,14 @@ class LinkServer(
         val address = runCatching { (socket.remoteAddress as InetSocketAddress).resolveAddress()?.toList() }.getOrNull()
     }
 
-    private class Guest(val phone: LinkedPhone, val channel: LinkChannel, val takesBackups: Boolean)
+    private sealed interface Arrival
+
+    private class Guest(val phone: LinkedPhone, val channel: LinkChannel, val takesBackups: Boolean) : Arrival
+
+    /** Has a channel, but nobody has compared the [number] yet. */
+    private class Computer(val phone: LinkedPhone, val number: String, val channel: LinkChannel) : Arrival
+
+    private enum class Outcome { BothSure, Declined, Left }
 
     private class Connection(val phone: LinkedPhone, val takesBackups: Boolean, val job: Job) {
         val waiting = Channel<LinkMessage>(MAX_WAITING_MESSAGES)
@@ -127,6 +185,15 @@ class LinkServer(
 
     /** Whether a phone can still use the last [invite]. One that ran out only counts as gone once a phone tried it. */
     val hasInvite: StateFlow<Boolean> = _hasInvite.asStateFlow()
+
+    private val _question = MutableStateFlow<LinkQuestion?>(null)
+
+    /** What the user has to answer now, if anything. */
+    val question: StateFlow<LinkQuestion?> = _question.asStateFlow()
+
+    /** Whether a question may be shown now. Asked on the server's threads. No, as long as nothing can show one. */
+    @Volatile
+    var mayAsk: () -> Boolean = { false }
 
     private val _connected = MutableStateFlow(emptySet<String>())
 
@@ -194,6 +261,7 @@ class LinkServer(
         synchronized(lock) {
             run = null
             invite = null
+            _question.value = null
             connections.clear()
             showConnected()
             _openPort.value = null
@@ -237,7 +305,9 @@ class LinkServer(
             }
             val tooMany = synchronized(lock) {
                 strangers += stranger
-                if (strangers.size > MAX_STRANGERS) strangers.firstOfMost { it.address }.also { strangers -= it } else null
+                // Not the computer that the user is asked about, or a flood could end that
+                if (strangers.size > MAX_STRANGERS) (strangers - setOfNotNull(run.matching)).firstOfMost { it.address }.also { strangers -= it }
+                else null
             }
             tooMany?.socket?.cut()
             run.scope.launch { serve(run, stranger) }.invokeOnCompletion {
@@ -250,11 +320,16 @@ class LinkServer(
     private suspend fun serve(run: Run, stranger: Stranger) {
         var link: LinkSocket? = null
         try {
-            val guest = withTimeoutOrNull(patience) {
+            val arrival = withTimeoutOrNull(patience) {
                 LinkSocket.accept(stranger.socket, Dispatchers.IO + quietly, silence = pingEvery * 3)?.let {
                     link = it
-                    letIn(it)
+                    letIn(run, stranger, it)
                 }
+            }
+            val guest = when (arrival) {
+                is Computer -> ask(run, stranger, link!!, arrival)
+                is Guest -> arrival
+                null -> null
             }
             if (guest != null) talk(run, stranger, link!!, guest)
         } catch (e: CancellationException) {
@@ -263,12 +338,13 @@ class LinkServer(
             // Mostly somebody who left, or doesn't speak HTTP
             Log.d(TAG, "Connection ended: ${e::class.simpleName}")
         } finally {
+            endMatching(run, stranger)
             withContext(NonCancellable) { link?.finish() }
         }
     }
 
-    /** Null if there is no reason to let them in. */
-    private suspend fun letIn(link: LinkSocket): Guest? {
+    /** Null if there is no reason to let them in, nor to ask the user. */
+    private suspend fun letIn(run: Run, stranger: Stranger, link: LinkSocket): Arrival? {
         var invited: Invite? = null
         var known: LinkedPhone? = null
         val opened = openAsTv(link) { phoneId, mode ->
@@ -283,21 +359,76 @@ class LinkServer(
                     known?.let { TvAnswer.Accept(loginKey(it.secret, it.token)) } ?: TvAnswer.Refuse(LinkRefusal.NotPaired)
                 }
 
-                // Hangs up without a word, as on a mode it doesn't know
-                LinkMode.Match -> throw IOException("This TV can't compare a number yet")
+                LinkMode.Match -> when {
+                    !mayAsk() -> TvAnswer.Refuse(LinkRefusal.InUse)
+                    !startMatching(run, stranger) -> TvAnswer.Refuse(LinkRefusal.Busy)
+                    else -> TvAnswer.Match
+                }
             }
         } as? OpenResult.Open ?: return null
 
-        // Only somebody with the key gets this far
+        // Only somebody with the key gets this far. After an exchange that proves nothing
         val first = opened.channel.incoming.firstOrNull()
+        opened.match?.let { match ->
+            val name = cleanName((first as? MatchRequest ?: return null).name, "Computer")
+            val phone = LinkedPhone(opened.phoneId, name, newLinkSecret(), match.secret, clock.now().toEpochMilliseconds())
+            return Computer(phone, match.number, opened.channel)
+        }
         val invite = invited
         return when {
             first is PairRequest && invite != null && useUp(invite, first.code) ->
-                link(LinkedPhone(opened.phoneId, cleanName(first.phoneName), newLinkSecret(), invite.secret, clock.now().toEpochMilliseconds()), opened.channel)
+                link(LinkedPhone(opened.phoneId, cleanName(first.phoneName, "Phone"), newLinkSecret(), invite.secret, clock.now().toEpochMilliseconds()), opened.channel)
 
             first is Login -> known?.takeIf { isSame(first.token, it.token) && opened.channel.send(Welcome(tvName)) }
             else -> null
         }?.let { Guest(it, opened.channel, takesBackups = (first as? Login)?.takesBackups ?: (first as PairRequest).takesBackups) }
+    }
+
+    /** Takes the only place for a computer. Every exchange has to come through here, or somebody could repeat it unseen. */
+    private fun startMatching(run: Run, stranger: Stranger): Boolean = synchronized(lock) {
+        val hasToWait = run.waits[stranger.address]?.let { clock.now() < it } == true
+        if (run.matching != null || hasToWait || run.failedMatches >= MAX_FAILED_MATCHES) return false
+        run.matching = stranger
+        run.failedMatches++
+        true
+    }
+
+    private fun endMatching(run: Run, stranger: Stranger) = synchronized(lock) {
+        if (run.matching === stranger) run.matching = null
+    }
+
+    /** Null unless the user has said yes both here and there. */
+    private suspend fun ask(run: Run, stranger: Stranger, link: LinkSocket, computer: Computer): Guest? {
+        // Something may play since the exchange began
+        if (!mayAsk()) return null
+        val question = LinkQuestion(computer.phone.name, computer.number)
+        synchronized(lock) {
+            if (this.run !== run) return null
+            _question.value = question
+        }
+        val outcome = try {
+            withTimeoutOrNull(answerTime) { outcome(question, link, computer.channel) }
+        } finally {
+            _question.compareAndSet(question, null)
+        }
+        if (outcome == Outcome.Declined || outcome == null) synchronized(lock) { run.waits[stranger.address] = clock.now() + WAIT_AFTER_NO }
+        if (outcome != Outcome.BothSure) return null
+
+        val phone = withTimeoutOrNull(patience) { link(computer.phone, computer.channel) } ?: return null
+        synchronized(lock) { run.failedMatches = 0 }
+        return Guest(phone, computer.channel, takesBackups = false)
+    }
+
+    private suspend fun outcome(question: LinkQuestion, link: LinkSocket, channel: LinkChannel): Outcome = coroutineScope {
+        launch { keepPinging(link) }
+        // Ends when the computer hangs up, or says anything but one MatchConfirmed
+        val listening = launch { channel.incoming.takeWhile { it is MatchConfirmed && question.confirm() }.collect() }
+        val answer = async { question.decision.await() && question.isConfirmed.first { it } }
+        select {
+            // The first one wins if both are there
+            listening.onJoin { Outcome.Left }
+            answer.onAwait { if (it) Outcome.BothSure else Outcome.Declined }
+        }.also { coroutineContext.cancelChildren() }
     }
 
     /** Null if the phone didn't get its token. Then it isn't linked either. */
@@ -331,7 +462,7 @@ class LinkServer(
     /** Takes as long for a wrong one as for the right one, so nobody can find it letter by letter. */
     private fun isSame(one: String, other: String) = MessageDigest.isEqual(one.toByteArray(), other.toByteArray())
 
-    private fun cleanName(name: String) = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).ifEmpty { "Phone" }
+    private fun cleanName(name: String, fallback: String) = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).ifEmpty { fallback }
 
     // endregion
 
@@ -342,30 +473,33 @@ class LinkServer(
         val older = synchronized(lock) {
             if (this.run !== run) return
             strangers -= stranger
+            endMatching(run, stranger)
             connections.put(guest.phone.id, connection).also { showConnected() }
         }
         older?.job?.cancel()
         // Not children of this one: a send that is stuck only ends when the connection does
         val helpers = listOf(
             run.scope.launch { for (message in connection.waiting) if (!pass(message, guest.channel)) break },
-            run.scope.launch {
-                while (true) {
-                    delay(pingEvery)
-                    link.ping()
-                }
-            },
+            run.scope.launch { keepPinging(link) },
         )
         try {
             // It may have been removed since its login
             if (!isLinked(guest.phone)) return
             _joined.tryEmit(guest.phone.id)
             guest.channel.incoming.collect { message ->
-                if (message !is PairRequest && message !is Login) _messages.emit(FromPhone(guest.phone.id, message))
+                if (message !is PairRequest && message !is Login && message !is MatchRequest && message !is MatchConfirmed) _messages.emit(FromPhone(guest.phone.id, message))
             }
         } finally {
             helpers.forEach(Job::cancel)
             forget(connection)
             guest.channel.close()
+        }
+    }
+
+    private suspend fun keepPinging(link: LinkSocket) {
+        while (true) {
+            delay(pingEvery)
+            link.ping()
         }
     }
 
