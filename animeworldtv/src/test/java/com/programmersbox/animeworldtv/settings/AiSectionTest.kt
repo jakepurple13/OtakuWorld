@@ -247,6 +247,15 @@ class AiSectionTest {
     }
 
     @Test
+    fun only_translation_on_a_small_tv() {
+        memory = 3_499_999_999
+        hasTranslator = true
+        show()
+        waitForFocus("On-device AI")
+        row("AI and translation").assert(hasText("Translation only"))
+    }
+
+    @Test
     fun not_on_a_32_bit_system() {
         memory = 8_000_000_000
         is64Bit = false

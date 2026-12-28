@@ -68,6 +68,8 @@ import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.TranslationModel
+import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -75,6 +77,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -118,6 +121,16 @@ class SettingsScreenTest {
                     single { DataStoreHandling() }
                     single { testUpscaling() }
                     single { TvAi(DeviceSpecs(0, runsLocalModels = false)) {} }
+                    single<TranslationModelHandler> {
+                        object : TranslationModelHandler {
+                            override val isAvailable = false
+                            override val models = MutableStateFlow(emptyList<TranslationModel>())
+                            override suspend fun refresh() = Unit
+                            override fun download(code: String) = Unit
+                            override fun cancelDownload(code: String) = Unit
+                            override suspend fun delete(codes: Set<String>) = Unit
+                        }
+                    }
                     single { SourceRepository() }
                     single { testUpdates { null } }
                     single {

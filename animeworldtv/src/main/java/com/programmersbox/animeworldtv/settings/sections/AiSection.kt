@@ -137,7 +137,7 @@ internal object AiSection : SectionContent {
         return when (koinInject<TvAi>().rememberRuns()) {
             null -> null
             true -> isOn?.let { if (it) "On" else "Off" }
-            false -> "Not on this TV"
+            false -> if (koinInject<TranslationModelHandler>().isAvailable) "Translation only" else "Not on this TV"
         }
     }
 
