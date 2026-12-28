@@ -107,6 +107,8 @@ are shared rather than duplicated.
 - `com/lagradost/cloudstream3/utils/DataStore.kt` (shim, see `shims.md`) — `getSharedPrefs().all`
   is written `getAll()`, because the desktop `SharedPreferences` stub is Kotlin and has no synthetic
   property. Same bytecode on Android.
+- `com/lagradost/cloudstream3/plugins/Plugin.kt` (shim, see `shims.md`) — adds the static field `$stable`, which the
+  Compose compiler generates upstream. Plugins built with that compiler read it when they load.
 
 ## Dependencies
 

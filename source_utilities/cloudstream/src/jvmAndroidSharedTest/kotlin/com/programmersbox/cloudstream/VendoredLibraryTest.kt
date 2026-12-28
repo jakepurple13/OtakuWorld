@@ -2,13 +2,16 @@ package com.programmersbox.cloudstream
 
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.plugins.Plugin
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.test.runTest
+import java.lang.reflect.Modifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class VendoredLibraryTest {
 
@@ -39,5 +42,16 @@ class VendoredLibraryTest {
 
         assertEquals(ExtractorLinkType.M3U8, link.type)
         assertEquals("r", link.getAllHeaders()["referer"])
+    }
+
+    // A plugin compiled with Compose reads this field when its own class is loaded.
+    @Test
+    fun pluginHasTheStableFieldOfCompose() {
+        val field = Plugin::class.java.getField("\$stable")
+
+        assertEquals(Plugin::class.java, field.declaringClass)
+        assertTrue(Modifier.isStatic(field.modifiers))
+        assertEquals(Int::class.javaPrimitiveType, field.type)
+        assertEquals(8, field.getInt(null))
     }
 }

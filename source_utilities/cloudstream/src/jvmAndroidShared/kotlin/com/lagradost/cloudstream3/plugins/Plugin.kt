@@ -35,4 +35,11 @@ abstract class Plugin : BasePlugin() {
      * This will add a button in the settings allowing you to add custom settings
      */
     var openSettings: ((context: Context) -> Unit)? = null
+
+    // OTAKU: the Compose compiler adds this field upstream, and plugins built with it read it when they load.
+    // 8 means unstable, because this class has vars.
+    private companion object {
+        @Suppress("ConstPropertyName", "unused")
+        const val `$stable`: Int = 8
+    }
 }
