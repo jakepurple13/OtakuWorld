@@ -79,6 +79,8 @@ private const val MAX_WAITING_MESSAGES = 64
 
 internal val CODE_LIFETIME = 5.minutes
 
+private val NotInNames = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
+
 /** How long an address has to wait after "Don't link" or no answer. */
 private val WAIT_AFTER_NO = 1.minutes
 
@@ -469,9 +471,9 @@ class LinkServer(
     /** Takes as long for a wrong one as for the right one, so nobody can find it letter by letter. */
     private fun isSame(one: String, other: String) = MessageDigest.isEqual(one.toByteArray(), other.toByteArray())
 
-    /** Without format characters too: some of them turn around the text that follows. */
+    /** On one line, and without format characters: some of them turn around the text that follows. */
     private fun cleanName(name: String, fallback: String) =
-        name.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.trim().take(MAX_NAME).ifEmpty { fallback }
+        name.filterNot { it.isISOControl() || it.category in NotInNames }.trim().take(MAX_NAME).ifEmpty { fallback }
 
     // endregion
 

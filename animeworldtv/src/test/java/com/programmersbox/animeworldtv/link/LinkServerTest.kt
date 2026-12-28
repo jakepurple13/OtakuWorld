@@ -305,7 +305,7 @@ class LinkServerTest {
     fun a_phones_name_is_cut_and_cleaned() = test {
         startServer()
         val invite = server.invite()!!
-        enter("pixel", pairingKey(invite.secret), PairRequest(invite.code, "\u202E  Pixel\n\u0000 9" + "x".repeat(3_000)))!!
+        enter("pixel", pairingKey(invite.secret), PairRequest(invite.code, "\u202E  Pi\u2028x\u2029el\n\u0000 9" + "x".repeat(3_000)))!!
         val name = phones.find("pixel")!!.name
         assertTrue(name, name.startsWith("Pixel 9x"))
         assertEquals(40, name.length)
@@ -499,6 +499,21 @@ class LinkServerTest {
         repeat(2) { twice.channel.send(MatchConfirmed) }
         twice.assertNotLinked()
         assertTrue(received.isEmpty())
+    }
+
+    // It would keep the only place for a computer
+    @Test
+    fun a_computer_that_never_asks_has_to_go() = test {
+        val impatient = LinkServer(phones, "Living room", clock, patience = 2.seconds)
+        startForComputers(impatient)
+        try {
+            val silent = compare(server = impatient) as OpenResult.Open
+            assertRefused(LinkRefusal.Busy, compare("second", impatient))
+            assertEquals(emptyList<LinkMessage>(), silent.channel.incoming.toList())
+            assertStarted(compare("second", impatient))
+        } finally {
+            impatient.stop()
+        }
     }
 
     // The question takes longer than a connection may be silent
@@ -711,7 +726,7 @@ class LinkServerTest {
     @Test
     fun a_computers_name_is_cut_and_cleaned() = test {
         startForComputers()
-        val asking = ask(name = "  \u202EMac\n\u0000 9" + "x".repeat(3_000))
+        val asking = ask(name = "  \u202EM\u2028a\u2029c\n\u0000 9" + "x".repeat(3_000))
         assertTrue(asking.question.name, asking.question.name.startsWith("Mac 9x"))
         assertEquals(40, asking.question.name.length)
         asking.question.toString().let { assertFalse(it, "Mac" in it || asking.question.number in it) }
