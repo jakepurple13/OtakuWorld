@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
@@ -24,18 +25,18 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import java.io.IOException
-import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.security.MessageDigest
-import java.util.Base64
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -50,6 +51,7 @@ class TvLinkTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val servers = CopyOnWriteArrayList<TestTv>()
     private val sockets = CopyOnWriteArrayList<ServerSocket>()
+    private val connections = CopyOnWriteArrayList<Socket>()
 
     // Nothing is found on 127.0.0.1 in the app
     private fun link(
@@ -65,6 +67,7 @@ class TvLinkTest {
         scope.cancel()
         servers.forEach(TestTv::stop)
         sockets.forEach(ServerSocket::close)
+        connections.forEach(Socket::close)
     }
 
     private fun TestTv(id: String = "living-room", name: String = "Living room") = TestTv(scope, id, name).also { servers += it }
@@ -180,6 +183,8 @@ class TvLinkTest {
         tv.welcome = { Welcome("Living room", token = null) }
         assertEquals(message, failure(tv.invite()))
         tv.welcome = { Welcome("Living room", token = "") }
+        assertEquals(message, failure(tv.invite()))
+        tv.welcome = { Welcome("Living room", token = "x".repeat(129)) }
         assertEquals(message, failure(tv.invite()))
         tv.refusal = LinkRefusal.CodeExpired
         assertEquals(message, failure(tv.invite()))
@@ -333,7 +338,7 @@ class TvLinkTest {
     @Test
     fun aFakeTvWithoutATokenIsNotSaved() = test {
         val tv = TestTv().start()
-        listOf(Welcome("Living room"), Welcome("Living room", ""), PlayerState(null)).forEach { answer ->
+        listOf(Welcome("Living room"), Welcome("Living room", ""), Welcome("Living room", "x".repeat(129)), PlayerState(null)).forEach { answer ->
             tv.question = { channel, _ ->
                 channel.incoming.firstOrNull()
                 channel.send(answer)
@@ -355,6 +360,49 @@ class TvLinkTest {
         tv.opening = { awaitCancellation() }
         val message = "Couldn't reach the TV. Are both on the same network?"
         assertEquals(message, matchFailure(tv.open, link(patience = 500.milliseconds)).message)
+    }
+
+    @Test
+    fun aComparisonThatFailsIsANo() = test {
+        val tv = TestTv().start()
+        val said = CopyOnWriteArrayList<LinkMessage?>()
+        tv.question = { channel, _ ->
+            said += channel.incoming.firstOrNull()
+            null
+        }
+        assertEquals(notLinked, matchFailure(tv.open) { error("The number is $it") }.message)
+        assertEquals(notLinked, matchFailure(tv.open) { withTimeout(1.milliseconds) { awaitCancellation() } }.message)
+        assertEquals(notLinked, matchFailure(tv.open) { CompletableDeferred<Boolean>().apply { cancel() }.await() }.message)
+        assertTrue(said.all { it == null })
+    }
+
+    @Test
+    fun aFailedMatchLeavesTheConnectedTvAlone() = test {
+        val old = TestTv("old").start()
+        val tv = TestTv().start()
+        tvs.add(old.linked)
+        finder.tvs.value = listOf(old.open, tv.open)
+        link.setForeground(true)
+        val connected = until<LinkStatus.Connected>()
+        val fails: List<suspend () -> Result<LinkedTv>> = listOf(
+            { link.match(tv.open) { false } },
+            {
+                tv.question = { channel, _ -> channel.send(Welcome("Living room", "a-token")).let { null } }
+                link.match(tv.open) { awaitCancellation() }
+            },
+            {
+                tv.refusal = LinkRefusal.Busy
+                link.match(tv.open) { true }
+            },
+        )
+        fails.forEach { fail ->
+            assertTrue(fail().isFailure)
+            assertEquals(listOf(old.linked), tvs.tvs.first())
+            assertSame(connected, link.status.value)
+            assertTrue(link.send(SetupEnd, connected))
+            assertEquals(SetupEnd, old.received.receive())
+        }
+        assertEquals(1, old.attempts.value)
     }
 
     @Test
@@ -441,20 +489,19 @@ class TvLinkTest {
     }
 
     /** Its connection breaks after the computer's hello, without a goodbye. */
-    private fun tvThatIsCutOff(hello: ByteArray): OpenTv {
+    private fun tvThatIsCutOff(hello: ByteArray) = rawTv {
+        it.send(hello)
+        it.receive()
+    }
+
+    /** Does [serve] with each connection, and then cuts it. */
+    private fun rawTv(serve: suspend (RawTransport) -> Unit): OpenTv {
         val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).also { sockets += it }
         scope.launch(Dispatchers.IO) {
             try {
                 while (true) server.accept().use { socket ->
-                    val input = socket.getInputStream()
-                    val key = generateSequence { input.readLine() }.takeWhile(String::isNotEmpty).toList()
-                        .first { it.startsWith("Sec-WebSocket-Key", ignoreCase = true) }.substringAfter(':').trim()
-                    val accept = MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encodeToByteArray())
-                    val upgrade = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-                        "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(accept)}\r\n\r\n"
-                    // The last two bytes begin a binary frame
-                    socket.getOutputStream().write(upgrade.encodeToByteArray() + byteArrayOf(0x82.toByte(), hello.size.toByte()) + hello)
-                    input.read()
+                    connections += socket
+                    serve(RawTransport(socket).also { it.upgrade() })
                 }
             } catch (_: IOException) {
                 // The test is over
@@ -463,7 +510,38 @@ class TvLinkTest {
         return OpenTv("living-room", "Living room", "127.0.0.1", server.localPort)
     }
 
-    private fun InputStream.readLine() = generateSequence { read().takeIf { it >= 0 }?.toChar() }.takeWhile { it != '\n' }.joinToString("").trimEnd('\r')
+    // It asks for more and more answers, and takes none
+    @Test
+    fun aTvThatFloodsAndDoesNotReadIsLeft() = test {
+        val written = AtomicLong()
+        val tooMuch = 32L * 1024 * 1024
+        val tv = rawTv { transport ->
+            val open = assertIs<OpenResult.Open>(openAsTv(transport) { _, _ -> TvAnswer.Match })
+            assertIs<MatchRequest>(open.channel.incoming.first())
+            val ping = transport.frame(9, ByteArray(125))
+            val pings = ByteArray(ping.size * 100) { ping[it % ping.size] }
+            while (written.get() < tooMuch) {
+                transport.write(pings)
+                written.addAndGet(pings.size.toLong())
+            }
+            awaitCancellation()
+        }
+        val link = link(patience = 5.seconds, answerTime = 5.seconds)
+        // Not in this scope, which would wait for it whatever happens
+        val matching = scope.async {
+            matchFailure(tv, link) {
+                // Once nothing goes through anymore
+                do {
+                    val before = written.get()
+                    delay(500.milliseconds)
+                } while (before == 0L || written.get() != before)
+                true
+            }
+        }
+        // Ends when the time for the answer and the one for a stuck message are over
+        assertEquals(notLinked, withTimeout(30.seconds) { matching.await() }.message)
+        assertTrue(written.get() < tooMuch, "${written.get()}")
+    }
 
     @Test
     fun aTvThatChangesItsMindInTheExchangeFails() = test {
@@ -551,6 +629,13 @@ class TvLinkTest {
         tvs.remove(tv.id)
         assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
         looking.cancel()
+    }
+
+    @Test
+    fun newTvsHasALimit() = test {
+        val many = List(60) { OpenTv("tv-$it", "TV $it", "127.0.0.1", 1) }
+        finder.tvs.value = many
+        assertEquals(many.take(50), link.newTvs.first { it.isNotEmpty() })
     }
 
     @Test

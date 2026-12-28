@@ -19,7 +19,11 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import java.io.DataInputStream
 import java.net.InetAddress
+import java.net.Socket
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -151,4 +155,44 @@ internal class OkTransport : WebSocketListener(), LinkTransport {
         socket?.close(1000, null)
         frames.close()
     }
+}
+
+/** A WebSocket without any library, so that the test decides what is read and how the connection ends. */
+internal class RawTransport(private val socket: Socket) : LinkTransport {
+    private val input = DataInputStream(socket.getInputStream().buffered())
+    private val output = socket.getOutputStream()
+
+    fun upgrade() {
+        val headers = generateSequence { readLine() }.takeWhile(String::isNotEmpty).toList()
+        val key = headers.first { it.startsWith("Sec-WebSocket-Key", ignoreCase = true) }.substringAfter(':').trim()
+        val accept = MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encodeToByteArray())
+        output.write(
+            ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(accept)}\r\n\r\n").encodeToByteArray()
+        )
+    }
+
+    /** Waits as long as the other side doesn't take them. */
+    fun write(bytes: ByteArray) = output.write(bytes)
+
+    fun frame(kind: Int, data: ByteArray): ByteArray {
+        val size = if (data.size < 126) byteArrayOf(data.size.toByte()) else byteArrayOf(126, (data.size shr 8).toByte(), data.size.toByte())
+        return byteArrayOf((0x80 or kind).toByte()) + size + data
+    }
+
+    override suspend fun send(frame: ByteArray) = write(frame(2, frame))
+
+    override suspend fun receive(): ByteArray? {
+        val kind = input.read() and 0xF
+        val short = input.read() and 0x7F
+        val size = if (short == 126) input.readUnsignedShort() else short
+        val mask = ByteArray(4).also(input::readFully)
+        val data = ByteArray(size).also(input::readFully)
+        data.indices.forEach { data[it] = (data[it].toInt() xor mask[it % 4].toInt()).toByte() }
+        return data.takeIf { kind == 2 }
+    }
+
+    override suspend fun close() = socket.close()
+
+    private fun readLine() = generateSequence { input.read().takeIf { it >= 0 }?.toChar() }.takeWhile { it != '\n' }.joinToString("").trimEnd('\r')
 }

@@ -41,12 +41,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "TvLink"
 
-/** Frames from the TV that wait. Whoever is there may not be the TV, so there has to be a limit. */
+/** Frames that wait in either direction. Whoever is there may not be the TV, so there has to be a limit. */
 private const val WAITING_FRAMES = 4
 private const val WAITING_MESSAGES = 64
 
@@ -61,6 +62,12 @@ private val SEARCH_AGAIN = 8.seconds
 /** So many entries of one TV are tried without a pause, and before a new search. Anybody can announce more of them. */
 private const val ENTRIES_AT_ONCE = 4
 private const val ENTRIES_A_ROUND = 16
+
+/** The most that [TvLink.newTvs] shows. The first ones, so that more of them can't push out a real one. */
+private const val MAX_NEW_TVS = 50
+
+/** A real one is a third of it. It is saved, so there has to be a limit. */
+private const val MAX_TOKEN = 128
 
 sealed interface LinkStatus {
     /** Not connected, and nothing to say about it: in the background, without a linked TV, or no TV is open. */
@@ -92,9 +99,10 @@ class LinkException(override val message: String, val why: LinkRefusal? = null) 
  * after the connection was lost. Of several open TVs it takes the chosen one, or else the one that was linked or used last,
  * unless that can't be reached. Without a linked TV it does nothing, unless somebody collects [newTvs].
  *
- * @param patience for the connection, the opening and the TV's [Welcome] together
+ * @param patience for the connection, the opening and the TV's [Welcome] together, and then for each frame that the TV takes
  * @param retryAfter how long to wait before each new try; the last one counts for all that follow
- * @param answerTime how long [match] waits for the people. The TV stops asking after 60 s and may take 10 s more to save
+ * @param answerTime how long [match] waits for the people. The TV stops asking after 60 s and may take 10 s more to save. A TV
+ * that stops reading can add one [patience]
  * @param localAddress null for an address that must not be connected to; only tests need another one
  */
 class TvLink(
@@ -274,7 +282,7 @@ class TvLink(
                 Answer.Unreachable -> throw LinkException("Couldn't reach the TV. Are both on the same Wi-Fi?")
             }
             // The TV hangs up without a reason if the code or its secret is an old one
-            val token = welcome?.token?.ifEmpty { null } ?: throw LinkException(OLD_CODE)
+            val token = welcome?.usableToken() ?: throw LinkException(OLD_CODE)
             LinkedTv(invite.deviceId, welcome.tvName, token, invite.secret).also { remember(it, address, invite.port) }
         }
     }
@@ -290,7 +298,7 @@ class TvLink(
             }
             // The TV doesn't say whether its user declined or didn't answer
             val welcome = withTimeoutOrNull(answerTime) { confirm(open, compare) } ?: throw LinkException("The TV wasn't linked.")
-            val token = welcome.token?.ifEmpty { null } ?: throw LinkException(LINKING_FAILED)
+            val token = welcome.usableToken() ?: throw LinkException(LINKING_FAILED)
             LinkedTv(tv.deviceId, cleanTvName(welcome.tvName), token, open.match.secret).also { remember(it, address, tv.port) }
         }
     }
@@ -298,7 +306,16 @@ class TvLink(
     /** What the TV says once the user has said yes here. Null if either side doesn't want to, or the TV has hung up. */
     private suspend fun confirm(open: Answer.Unproven, compare: suspend (String) -> Boolean): Welcome? = coroutineScope {
         val messages = open.channel.incoming.produceIn(this)
-        val answer = async { compare(open.match.number) }
+        val answer = async {
+            try {
+                compare(open.match.number)
+            } catch (e: Exception) {
+                // Its own failure, also its own cancellation, is no yes. Its message could have the number
+                ensureActive()
+                logWarning(TAG, "The number wasn't compared: ${e::class.simpleName}")
+                false
+            }
+        }
         val isSame = select {
             // First, so that a yes doesn't count if the TV has hung up by then. A real TV says nothing before it knows the
             // answer: one that does wants to be linked without anybody comparing the numbers
@@ -309,6 +326,8 @@ class TvLink(
         coroutineContext.cancelChildren()
         welcome?.let { it as? Welcome ?: throw LinkException(LINKING_FAILED) }
     }
+
+    private fun Welcome.usableToken() = token?.takeIf { it.length in 1..MAX_TOKEN }
 
     /** The TV has let this device in, so this is done to the end even if nobody waits for the answer anymore. */
     private suspend fun remember(tv: LinkedTv, address: String, port: Int) = withContext(NonCancellable) {
@@ -336,7 +355,7 @@ class TvLink(
             combine(linked, found, foundBefore) { tvs, found, before ->
                 // Of several entries of one TV, the last one is the newest
                 (before + found).filter { tv -> tv.isWellFormed() && tvs.none { it.deviceId == tv.deviceId } }
-                    .associateBy { it.deviceId }.values.map { it.copy(name = cleanTvName(it.name)) }
+                    .associateBy { it.deviceId }.values.take(MAX_NEW_TVS).map { it.copy(name = cleanTvName(it.name)) }
             }.collect { _newTvs.value = it }
         }
         launch {
@@ -522,7 +541,7 @@ class TvLink(
                 // One for each connection, so nothing of it is left afterwards
                 newClient().use { client ->
                     client.webSocket(host = if (':' in address) "[$address]" else address, port = port, path = LINK_PATH) {
-                        val transport = SocketTransport(this)
+                        val transport = SocketTransport(this, patience)
                         try {
                             answer.complete(introduce(transport, phoneId, mode, baseKey, first))
                             awaitCancellation()
@@ -574,11 +593,15 @@ class TvLink(
         install(WebSockets) {
             pingIntervalMillis = PING_EVERY.inWholeMilliseconds
             maxFrameSize = LINK_MAX_FRAME.toLong()
-            channels { incoming = bounded(WAITING_FRAMES) }
+            // Outgoing too: the answers to the TV's pings wait there
+            channels {
+                incoming = bounded(WAITING_FRAMES)
+                outgoing = bounded(WAITING_FRAMES)
+            }
         }
     }
 
-    private class SocketTransport(private val session: DefaultWebSocketSession) : LinkTransport {
+    private class SocketTransport(private val session: DefaultWebSocketSession, private val patience: Duration) : LinkTransport {
         private var sent = 0
         var received = 0
             private set
@@ -589,9 +612,12 @@ class TvLink(
 
         override suspend fun send(frame: ByteArray) {
             sent++
-            session.send(Frame.Binary(true, frame))
-            // Waits for a slow TV, so that a big backup doesn't pile up in memory
-            session.flush()
+            // Nothing else ends a send to a TV that doesn't read
+            withTimeoutOrNull(patience) {
+                session.send(Frame.Binary(true, frame))
+                // Waits for a slow TV, so that a big backup doesn't pile up in memory
+                session.flush()
+            } ?: throw IOException("The TV doesn't read")
         }
 
         override suspend fun receive(): ByteArray? {
