@@ -360,3 +360,32 @@ position moves between the TV's messages without redrawing the toolbar.
 - [ ] A security review of Tasks 2 to 5 by a fresh reviewer, against the spec's part "Linking".
 - [ ] Ask the user before the hand check: computer and TV on the same Wi-Fi; link, wrong number, stream with headers, download
       with subtitles, two windows, typing, sleep and wake, VPN on, quit.
+
+### Task 12: Run the TV app's tests in PR CI
+
+Added on the user's request, 2026-12-28. Done right after Task 1, so that CI runs the tests of Tasks 3 and 4.
+
+**Files:**
+- Modify: `buildSrc/src/main/kotlin/CiModuleGraph.kt`, `ci/module-graph.json` (generated), `scripts/ci/affected_targets.py`,
+  `scripts/ci/test_affected_targets.py`, `docs/CI.md`
+
+The module graph lists `testNoFirebaseDebugUnitTest` (platform `android`) under `:animeworldtv`, with the modules on
+`noFirebaseDebugUnitTestRuntimeClasspath`. Only this module gets it, by name, as `ciTargets` does it. The script then picks the task
+by the rules it has. A full PR build runs `jvmTest testAndroidHostTest :animeworldtv:testNoFirebaseDebugUnitTest`.
+
+The default of `TASKS` in `unit_tests.yaml` stays as it is: releases and nightlies use it, and a failing TV test must not hold
+up the release of the other apps.
+
+- [ ] Write the failing tests in `test_affected_targets.py`: `test_animeworldtv_runs_its_tests` (a file in `src/main`, and one in
+      `src/test`, which builds no app), `test_shared_android_code_runs_the_tv_tests` (`animeworld/shared/src/androidMain`,
+      `jvmAndroidShared`, `kmpuiviews/src/androidMain`), `test_desktop_and_other_apps_do_not_run_the_tv_tests`
+      (`animeworld/shared/src/jvmMain`, `mangaworld/shared`, `animeworld/src/main`), `test_a_full_build_runs_the_tv_tests`
+- [ ] Run `python3 scripts/ci/test_affected_targets.py`. Expected: FAIL.
+- [ ] Implement, then run `CI=true ./gradlew ciModuleGraph` and `CI=true ./gradlew ciModuleGraph --check`. Expected: only the new
+      entry is added to the JSON.
+- [ ] Run the script's tests again, and `./gradlew :animeworldtv:testNoFirebaseDebugUnitTest`. Expected: PASS.
+- [ ] Update `docs/CI.md`: the sentence that CI doesn't run these tests, and the parts that name the test tasks.
+- [ ] Commit: `ci: run the TV app's tests when a PR affects it`
+
+In Task 11, before the PR is opened: `python3 scripts/ci/affected_targets.py --base origin/develop --explain`, and
+`CI=true ./gradlew ciModuleGraph --check`. In the PR, check that the TV's tests ran, and how long the job took.
