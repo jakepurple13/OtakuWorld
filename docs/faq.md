@@ -15,6 +15,13 @@ apps. Make a backup in **Settings › Backup & Restore** in the old one, then re
 **I can't go back to an older version.** Newer versions upgrade the app's database. To go back,
 make a backup, uninstall, install the older version, and restore.
 
+**My phone doesn't find AnimeWorld TV.** Open AnimeWorld on both the phone and the TV, on the same
+Wi-Fi. Both have to be from the same release. See
+[Link your phone](setup/animeworld-tv.md#link-your-phone).
+
+**My TV won't install the app.** Allow unknown apps first. See
+[Allow unknown apps](setup/animeworld-tv.md#allow-unknown-apps).
+
 **Still stuck?** Ask on [Discord](https://discord.gg/MhhHMWqryg) or
 [open an issue](https://github.com/jakepurple13/OtakuWorld/issues). Include your app, version,
 device, and what you tapped.
