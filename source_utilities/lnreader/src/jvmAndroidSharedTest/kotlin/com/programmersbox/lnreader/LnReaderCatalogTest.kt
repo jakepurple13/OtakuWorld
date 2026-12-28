@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -41,6 +42,7 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -70,10 +72,16 @@ class LnReaderCatalogTest {
 
     /** What the code of a plugin answers when it is asked about itself, by plugin id. */
     private val infos = ConcurrentHashMap<String, suspend (FakeRuntime) -> LnPluginInfo>()
-    private var download: suspend () -> Unit = {}
+
+    /** Runs before the store writes a file. */
+    @Volatile
+    private var beforeWrite: (file: File, text: String) -> Unit = { _, _ -> }
 
     @Volatile
     private var reloads = 0
+
+    @Volatile
+    private var reloadError: Exception? = null
 
     private lateinit var store: LnPluginStore
     private lateinit var catalog: LnReaderCatalog
@@ -81,10 +89,8 @@ class LnReaderCatalogTest {
     @BeforeTest
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                runBlocking { download() }
-                return MockResponse.Builder().body("code of ${request.url.encodedPath}").build()
-            }
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().body("code of ${request.url.encodedPath}").build()
         }
         server.start()
         restart()
@@ -137,7 +143,10 @@ class LnReaderCatalogTest {
         val http = HttpClient(MockEngine { request ->
             indexes[request.url.toString()]?.let { respond(it) } ?: respond("", HttpStatusCode.NotFound)
         })
-        store = LnPluginStore(File(root, "plugins"), client)
+        store = LnPluginStore(File(root, "plugins"), client) { file, text ->
+            beforeWrite(file, text)
+            file.writeAtomically(text)
+        }
         lateinit var new: LnReaderCatalog
         new = LnReaderCatalog(
             repoClient = LnRepoClient(http),
@@ -146,8 +155,9 @@ class LnReaderCatalogTest {
             trustedRepos = { trusted.toSet() },
             addTrustedRepo = { trusted += it },
             reloadSources = {
-                new.initialize()
                 reloads++
+                reloadError?.let { throw it }
+                new.initialize()
             },
             newRuntime = { plugin, code, storage -> FakeRuntime(plugin, code, storage).also { runtimes += it } },
         )
@@ -286,16 +296,98 @@ class LnReaderCatalogTest {
     }
 
     @Test
-    fun `a plugin that takes the app down is not checked again at each start`() = runBlocking {
+    fun `an interrupted check runs once more at the next start`() = runBlocking {
         install()
         trusted += REPO_A
         restart()
         infos["foo"] = { awaitCancellation() }
         catalog.initialize()
-        waitFor { runtimes.isNotEmpty() }
+        waitFor { runtimes.size == 1 }
+        restart()
+        infos -= "foo"
+        catalog.initialize()
+        waitFor { source().apiService.serviceName == "lnreader:foo" }
+        assertEquals(2, runtimes.size)
+    }
+
+    @Test
+    fun `a plugin that takes the app down twice is not checked again`() = runBlocking {
+        install()
+        trusted += REPO_A
+        infos["foo"] = { awaitCancellation() }
+        repeat(2) { start ->
+            restart()
+            catalog.initialize()
+            waitFor { runtimes.size == start + 1 }
+        }
         restart()
         catalog.initialize()
         assertTrue(source().reason.startsWith("Failed to load: "), source().reason)
+        assertTrue("Uninstall it and install it again" in source().reason, source().reason)
+        delay(100)
+        assertEquals(2, runtimes.size)
+    }
+
+    @Test
+    fun `checks that end together cause one reload`() = runBlocking {
+        val ids = (1..20).map { "p$it" }
+        ids.forEach { install(it) }
+        trusted += REPO_A
+        restart()
+        catalog.initialize()
+        waitFor { catalog.getSources().all { it.apiService is LnReaderApiService } }
+        delay(200)
+        assertEquals(1, reloads)
+    }
+
+    @Test
+    fun `a queued check reads the trust again`() = runBlocking {
+        val ids = (1..5).map { "p$it" }
+        ids.forEach { install(it) }
+        trusted += REPO_A
+        restart()
+        val stuck = CompletableDeferred<Unit>()
+        ids.forEach { id -> infos[id] = { stuck.await(); info(id) } }
+        catalog.initialize()
+        waitFor { runtimes.size == 4 }
+        trusted.clear()
+        stuck.complete(Unit)
+        waitFor { ids.all { source(it).reason.startsWith("Untrusted repo: ") } }
+        assertEquals(4, runtimes.size)
+    }
+
+    @Test
+    fun `the check of the plugin that the user trusts does not queue`() = runBlocking {
+        val ids = (1..4).map { "p$it" }
+        ids.forEach { install(it) }
+        install("foo", repo = REPO_B)
+        trusted += REPO_A
+        restart()
+        ids.forEach { infos[it] = { awaitCancellation() } }
+        catalog.initialize()
+        waitFor { runtimes.size == 4 }
+        withTimeout(5.seconds) { assertIs<KmpUntrustedApiService>(source("foo").apiService).trust() }
+        assertEquals("lnreader:foo", source("foo").apiService.serviceName)
+    }
+
+    @Test
+    fun `a check that cannot be saved shows a failure`() = runBlocking {
+        install()
+        trusted += REPO_A
+        restart()
+        infos["foo"] = {
+            beforeWrite = { _, _ -> throw IOException("No space left") }
+            info("foo")
+        }
+        catalog.initialize()
+        waitFor { source().reason == "Failed to load: No space left" }
+        delay(200)
+        assertEquals(1, runtimes.size)
+
+        // Code whose start cannot be recorded does not run.
+        restart()
+        catalog.initialize()
+        waitFor { source().reason == "Failed to load: No space left" }
         assertEquals(1, runtimes.size)
     }
 
@@ -381,6 +473,26 @@ class LnReaderCatalogTest {
         assertEquals("1.0.0", recorded().entry.version)
         assertTrue(runtimes.last().closed.isCompleted)
         assertEquals(1, source().apiService.recent(1).size)
+    }
+
+    @Test
+    fun `an install that is cancelled after it was recorded counts`() = runBlocking {
+        trusted += REPO_A
+        install(version = "1.0.0").apiService.recent(1)
+        val old = runtimes.last()
+        val update = remote(version = "2.0.0")
+        lateinit var job: Job
+        beforeWrite = { file, text -> if (file.name == "installed.json" && "2.0.0" in text) job.cancel() }
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) { catalog.install(update) }
+        job.join()
+        assertTrue(job.isCancelled)
+        assertEquals("2.0.0", recorded().entry.version)
+        assertEquals("2.0.0", source().version)
+        assertTrue(old.closed.isCompleted)
+        // The caller is gone, so the catalog tells the app itself.
+        waitFor { reloads == 1 }
+        source().apiService.recent(1)
+        assertEquals("code of /foo-2.0.0.js", runtimes.last().code)
     }
 
     @Test
@@ -506,11 +618,47 @@ class LnReaderCatalogTest {
             info("foo", settings, site = url?.content ?: "https://default.test")
         }
         catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test"))
-        assertEquals("https://mine.test", source().apiService.baseUrl)
+        waitFor { source().apiService.baseUrl == "https://mine.test" }
         // One that breaks on a value keeps working with what is known about it.
-        infos["foo"] = { throw LnPluginException("bad url") }
+        val asked = CompletableDeferred<Unit>()
+        infos["foo"] = { asked.complete(Unit); throw LnPluginException("bad url") }
         catalog.save("lnreader:foo", "url", JsonPrimitive("nonsense"))
+        asked.await()
         assertEquals("https://mine.test", source().apiService.baseUrl)
         assertEquals(listOf<Any>("nonsense", true, listOf("a")), values())
+    }
+
+    @Test
+    fun `saving does not wait for the plugin or the sources`() = runBlocking {
+        installWithSettings()
+        reloadError = IOException("no sources")
+        infos["foo"] = { awaitCancellation() }
+        withTimeout(5.seconds) { catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test")) }
+        assertEquals("https://mine.test", values()?.first())
+        val before = reloads
+        infos["foo"] = { info("foo", settings, site = "https://mine.test") }
+        catalog.save("lnreader:foo", "hide", JsonPrimitive(false))
+        waitFor { reloads > before }
+        // A reload that fails does not stop the later ones.
+        reloadError = null
+        infos["foo"] = { info("foo", settings, site = "https://other.test") }
+        catalog.save("lnreader:foo", "hide", JsonPrimitive(true))
+        waitFor { source().apiService.baseUrl == "https://other.test" }
+    }
+
+    @Test
+    fun `saves in a row refresh the plugin once`() = runBlocking {
+        installWithSettings()
+        delay(200)
+        runtimes.clear()
+        val before = reloads
+        infos["foo"] = { runtime -> info("foo", settings, site = "https://${runtime.storage.keys().size}.test") }
+        catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test"))
+        catalog.save("lnreader:foo", "hide", JsonPrimitive(false))
+        catalog.save("lnreader:foo", "tags", JsonArray(emptyList()))
+        waitFor { source().apiService.baseUrl == "https://3.test" }
+        delay(200)
+        assertEquals(1, runtimes.sumOf { it.calls.size })
+        assertEquals(before + 1, reloads)
     }
 }

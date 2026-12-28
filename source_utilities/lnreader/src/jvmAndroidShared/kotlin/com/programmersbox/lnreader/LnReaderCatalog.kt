@@ -27,15 +27,19 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -52,6 +56,9 @@ import java.io.File
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** The one that the app's other native catalogs send, see `NetworkHelper.DEFAULT_USER_AGENT`. */
 private const val USER_AGENT =
@@ -59,6 +66,15 @@ private const val USER_AGENT =
 
 /** Plugins whose code is checked at once. More than one, so that a plugin that hangs does not hold up the others. */
 private const val PARALLEL_CHECKS = 4
+
+/** A check that the app did not survive this often is not tried again, because the plugin may be the reason. */
+private const val MAX_OPEN_CHECKS = 2
+
+/** How long a finished check waits for the other ones, so that the app loads its sources once for all of them. */
+private val RELOAD_WAIT = 1.seconds
+
+/** Settings are often saved in a row, for example while the user types. */
+private val INFO_DELAY = 500.milliseconds
 
 /**
  * The installed plugins as sources. This is the only place that decides whether a plugin's code may run: its repo has
@@ -105,7 +121,7 @@ class LnReaderCatalog internal constructor(
         /** Null for a plugin without settings. Its file was read, so it can be used on the main thread. */
         @Volatile
         var storage: LnStorage? = null
-        val infoLock = Mutex()
+        val infoJob = AtomicReference<Job>()
     }
 
     override val name: String = "LNReader"
@@ -127,11 +143,35 @@ class LnReaderCatalog internal constructor(
     private val checks: ConcurrentMap<Key, Job> = ConcurrentHashMap()
     private val checkLimit = Semaphore(PARALLEL_CHECKS)
 
+    /** Why the result of a check could not be saved. */
+    private val unsavedChecks = ConcurrentHashMap<Key, String>()
+
+    /** Changes only under [mutex]. No check starts for these. */
+    private val uninstalling = mutableSetOf<Key>()
+
+    /** Holds at most one request, so that all requests during a reload lead to one more. */
+    private val reloadRequests = Channel<Unit>(Channel.CONFLATED)
+
     /** By plugin id. Held during an install or uninstall, because an id can only be installed from one repo. */
     private val idLocks = ConcurrentHashMap<String, Mutex>()
 
     @Volatile
     private var sources: List<KmpSourceInformation> = emptyList()
+
+    init {
+        scope.launch {
+            for (request in reloadRequests) {
+                withTimeoutOrNull(RELOAD_WAIT) { checks.values.toList().joinAll() }
+                reloadRequests.tryReceive()
+                try {
+                    reloadSources()
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
 
     override suspend fun initialize() = refresh()
 
@@ -163,7 +203,7 @@ class LnReaderCatalog internal constructor(
                     val changed = finished || installed().firstOrNull { it.key == key } != old
                     if (changed) unload(key)
                     refresh()
-                    if (changed && !finished) scope.launch { reloadSources() }
+                    if (changed && !finished) requestReload()
                 }
             }
         }
@@ -175,11 +215,13 @@ class LnReaderCatalog internal constructor(
         return idLock(id).withLock {
             val plugin = find(source) ?: return@withLock false
             withContext(NonCancellable) {
-                checks[plugin.key]?.cancelAndJoin()
-                unload(plugin.key)
+                mutex.withLock { uninstalling += plugin.key }
                 try {
+                    checks[plugin.key]?.cancelAndJoin()
+                    unload(plugin.key)
                     store.uninstall(plugin)
                 } finally {
+                    mutex.withLock { uninstalling -= plugin.key }
                     refresh()
                 }
                 (caches.remove(plugin.key) ?: newCache(plugin.key)).deleteAll()
@@ -210,44 +252,59 @@ class LnReaderCatalog internal constructor(
             }
             storage.set(key, item.toString())
             loaded.runtime.restart()
-            updateInfo(plugin, loaded)
         }.await()
+        val update = scope.launch {
+            delay(INFO_DELAY)
+            updateInfo(plugin, loaded)
+        }
+        loaded.infoJob.getAndSet(update)?.cancel()
     }
 
     /** Some plugins read their site or image headers from their settings. */
-    private suspend fun updateInfo(plugin: InstalledLnPlugin, loaded: Loaded) = loaded.infoLock.withLock {
+    private suspend fun updateInfo(plugin: InstalledLnPlugin, loaded: Loaded) {
         val info = try {
             loaded.runtime.info()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             // The next call shows the error. What is known about the plugin stays.
             println("LnReaderCatalog: ${plugin.entry.name} does not load with its new settings: ${e.message}")
-            return@withLock
+            return
         }
         val current = installed().firstOrNull { it.key == plugin.key }
-        if (current == null || current.entry != plugin.entry || current.info == info) return@withLock
+        if (current == null || current.entry != plugin.entry || current.info == info) return
         store.saveCheck(current, Result.success(info))
-        reloadSources()
+        requestReload()
     }
 
-    /** Makes the sources again from what is installed and trusted. Runs no plugin code itself, but starts missing checks. */
-    private suspend fun refresh() = withContext(Dispatchers.IO) {
+    private fun requestReload() {
+        reloadRequests.trySend(Unit)
+    }
+
+    /**
+     * Makes the sources again from what is installed and trusted. Runs no plugin code itself, but starts missing checks.
+     * The one of [urgent] does not queue.
+     */
+    private suspend fun refresh(urgent: Key? = null) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val trusted = trustedRepos()
             val installed = store.installed()
             val usable = installed.filter { it.repoKey in trusted && it.info != null }.associate { it.key to it.entry }
             loaded.filter { (key, plugin) -> usable[key] != plugin.entry }.keys.forEach { unloadLocked(it) }
-            sources = installed.map { toSource(it, it.repoKey in trusted) }
+            sources = installed.map { toSource(it, it.repoKey in trusted, urgent) }
         }
     }
 
-    private suspend fun unload(key: Key) = mutex.withLock { unloadLocked(key) }
+    private suspend fun unload(key: Key) = mutex.withLock {
+        unsavedChecks -= key
+        unloadLocked(key)
+    }
 
     private suspend fun unloadLocked(key: Key) = withContext(NonCancellable) {
         loaded.remove(key)?.runtime?.close()
     }
 
-    private fun toSource(plugin: InstalledLnPlugin, trusted: Boolean): KmpSourceInformation {
+    private fun toSource(plugin: InstalledLnPlugin, trusted: Boolean, urgent: Key?): KmpSourceInformation {
+        val failure = unsavedChecks[plugin.key] ?: plugin.loadError ?: CLOSED_MESSAGE.takeIf { plugin.openChecks >= MAX_OPEN_CHECKS }
         val service = when {
             !trusted -> placeholder(plugin, "Untrusted repo: ${plugin.repoKey}", canTrust = true)
             plugin.info != null -> try {
@@ -257,9 +314,10 @@ class LnReaderCatalog internal constructor(
                 placeholder(plugin, "Failed to load: ${e.message ?: e}")
             }
 
-            plugin.key !in checks && plugin.loadError != null -> placeholder(plugin, "Failed to load: ${plugin.loadError}")
+            plugin.key in checks || plugin.key in uninstalling -> placeholder(plugin, "Checking the plugin")
+            failure != null -> placeholder(plugin, "Failed to load: $failure")
             else -> {
-                startCheck(plugin)
+                startCheck(plugin, queue = plugin.key != urgent)
                 placeholder(plugin, "Checking the plugin")
             }
         }
@@ -291,27 +349,34 @@ class LnReaderCatalog internal constructor(
 
     private suspend fun trust(plugin: InstalledLnPlugin) {
         addTrustedRepo(plugin.repoKey)
-        refresh()
+        refresh(urgent = plugin.key)
+        // The app still shows it as untrusted, and the check can take a while.
+        requestReload()
         checks[plugin.key]?.join()
         refresh()
     }
 
-    private fun startCheck(plugin: InstalledLnPlugin) {
-        if (plugin.key in checks) return
-        val job = scope.launch(start = CoroutineStart.LAZY) { checkLimit.withPermit { check(plugin) } }
+    private fun startCheck(plugin: InstalledLnPlugin, queue: Boolean) {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (queue) checkLimit.withPermit { check(plugin) } else check(plugin)
+            } catch (e: Throwable) {
+                currentCoroutineContext().ensureActive()
+                // Without this, the reload would start the same check again.
+                unsavedChecks[plugin.key] = e.message ?: e.toString()
+            }
+        }
         checks[plugin.key] = job
-        job.invokeOnCompletion { failure ->
+        job.invokeOnCompletion {
             checks.remove(plugin.key, job)
-            // Without a recorded result, a reload would only start the same check again.
-            if (failure == null) scope.launch { reloadSources() }
+            requestReload()
         }
         job.start()
     }
 
     private suspend fun check(plugin: InstalledLnPlugin) {
-        if (plugin !in store.installed()) return
-        // If the code takes the whole app down, it must not do so again at every start.
-        store.saveCheck(plugin, Result.failure(LnPluginException("The app was closed during the check")))
+        // The check may have waited for a long time.
+        if (plugin.repoKey !in trustedRepos() || !store.beginCheck(plugin)) return
         val result = runCatching { inspect(plugin, store.code(plugin)) }
         currentCoroutineContext().ensureActive()
         store.saveCheck(plugin, result)
@@ -354,6 +419,8 @@ class LnReaderCatalog internal constructor(
 
     private val InstalledLnPlugin.packageName get() = lnPackageName(repoKey, entry.id)
 }
+
+private const val CLOSED_MESSAGE = "The app closed each time the plugin was checked. Uninstall it and install it again."
 
 /** The declared [setting] with the value in [item], which is what `@libs/storage` keeps. An unusable one is ignored. */
 private fun withSavedValue(setting: JsonElement, item: String?): JsonElement {

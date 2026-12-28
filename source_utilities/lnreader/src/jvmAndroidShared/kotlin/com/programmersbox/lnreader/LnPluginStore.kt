@@ -24,6 +24,7 @@ private const val MAX_PLUGIN_BYTES = 5L * 1024 * 1024
 
 /**
  * [info] describes the installed version and is null until its code was checked. [loadError] is why that check failed.
+ * [openChecks] counts the checks that started and never got a result, because the app was closed.
  */
 @Serializable
 data class InstalledLnPlugin(
@@ -31,6 +32,7 @@ data class InstalledLnPlugin(
     val entry: LnPluginEntry,
     val info: LnPluginInfo? = null,
     val loadError: String? = null,
+    val openChecks: Int = 0,
 )
 
 /**
@@ -101,12 +103,17 @@ class LnPluginStore internal constructor(
         }
     }
 
+    /** Records that a check of [plugin] starts. False if it was changed or uninstalled in the meantime. */
+    suspend fun beginCheck(plugin: InstalledLnPlugin): Boolean = locked(dir(plugin)) {
+        (find(plugin) == plugin).also { if (it) record(plugin.copy(openChecks = plugin.openChecks + 1)) }
+    }
+
     /**
      * Records the [result] of checking the code of [plugin] and returns what is installed now. Nothing is recorded if
      * another version was installed in the meantime, or none is.
      */
     suspend fun saveCheck(plugin: InstalledLnPlugin, result: Result<LnPluginInfo>): InstalledLnPlugin {
-        val checked = plugin.copy(info = result.getOrNull(), loadError = result.exceptionOrNull()?.loadMessage())
+        val checked = plugin.copy(info = result.getOrNull(), loadError = result.exceptionOrNull()?.loadMessage(), openChecks = 0)
         return locked(dir(plugin)) {
             val installed = find(plugin)
             when (installed?.entry) {
