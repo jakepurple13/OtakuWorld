@@ -116,9 +116,11 @@ open class GenericAnimeDesktop(
             episodeName = model.name,
             source = runCatching { model.source.serviceName }.getOrNull(),
         )
-        if (isCasting()) {
+        if (tv.isCasting) {
             scope.launch {
-                cast(streamCastRequest(storage, screen, infoModel.title, infoModel.imageUrl, 0, defaultSubtitle(storage.subtitles)))
+                tv.play(null) {
+                    streamCastRequest(storage, screen, infoModel.title, infoModel.imageUrl, 0, defaultSubtitle(storage.subtitles))
+                }
             }
             episodeLoader.finishHandoff()
             return
@@ -130,28 +132,28 @@ open class GenericAnimeDesktop(
         navController.navigate(screen)
     }
 
-    /** Whether an episode opens on the TV instead of here. Open, as [cast], so tests need no TV. */
-    protected open fun isCasting(): Boolean = tv.isCasting
-
-    protected open suspend fun cast(request: CastRequest) {
-        tv.play(null, request)
+    /** Plays a video of the library on the TV in use. */
+    private fun castDownload(content: SharedVideoContent) {
+        scope.launch { tv.play(null) { withContext(Dispatchers.IO) { downloadRequest(content) } } }
     }
 
-    /** Plays a video of the library on the TV in use. */
-    internal fun castDownload(content: SharedVideoContent) {
-        scope.launch {
-            val video = File(content.path)
-            val request = downloadCastRequest(video, DownloadSidecars.read(video), content.lastPlayedPositionMs, generatedSubtitles.forVideo(video))
-            cast(request.copy(selectedSubtitle = defaultSubtitle(request.subtitles)))
-        }
+    private suspend fun downloadRequest(content: SharedVideoContent): CastRequest {
+        val video = File(content.path)
+        val request = downloadCastRequest(video, DownloadSidecars.read(video), content.lastPlayedPositionMs, generatedSubtitles.forVideo(video))
+        return request.copy(selectedSubtitle = defaultSubtitle(request.subtitles))
     }
 
     /** The one that the player here would show. */
     private suspend fun defaultSubtitle(subtitles: List<KmpSubtitle>): Int? =
         buildSubtitleTracks(subtitles, emptyList(), subtitleSettings.style.first(), Locale.getDefault().language).second
 
+    /** The library, whose videos open on the TV while it has an episode. Only tests need another [screen]. */
     @Composable
-    internal fun Videos() = ViewVideoScreen(isCastActive = ::isCasting, onCastLoad = ::castDownload)
+    internal fun Videos(
+        screen: @Composable (isCastActive: () -> Boolean, onCastLoad: (SharedVideoContent) -> Unit) -> Unit = { isCastActive, onCastLoad ->
+            ViewVideoScreen(isCastActive = isCastActive, onCastLoad = onCastLoad)
+        },
+    ) = screen({ tv.isCasting }, ::castDownload)
 
     override fun downloadChapter(
         model: KmpChapterModel,

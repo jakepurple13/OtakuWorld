@@ -1,5 +1,9 @@
 package com.programmersbox.desktop
 
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.Recomposer
 import com.programmersbox.sharedcomponents.notify.DesktopNotifier
 import com.programmersbox.sharedcomponents.notify.DesktopNotificationType
 import com.programmersbox.anime.shared.StorageHolder
@@ -18,6 +22,8 @@ import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.anime.shared.subtitles.JvmSubtitleSettingsRepository
+import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.videos.SharedVideoContent
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -32,6 +38,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -40,10 +47,14 @@ import okhttp3.OkHttpClient
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.Proxy
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -65,6 +76,7 @@ class GenericAnimeDesktopTest {
         holder: StorageHolder,
         tv: DesktopTv,
         folder: File,
+        subtitleSettings: SubtitleSettingsRepository = JvmSubtitleSettingsRepository(File(folder, "style.json")),
     ) : GenericAnimeDesktop(
         appConfig = AppConfig("test", BuildType.NoFirebase, false),
         episodeDownloads = EpisodeDownloadQueue { _, _, _, _, _ -> error("enqueueDownload is overridden") },
@@ -73,16 +85,9 @@ class GenericAnimeDesktopTest {
             override fun notify(title: String, message: String, type: DesktopNotificationType) = Unit
         },
         tv = tv,
-        subtitleSettings = JvmSubtitleSettingsRepository(File(folder, "style.json")),
+        subtitleSettings = subtitleSettings,
         generatedSubtitles = SubtitleFallbackDirs(File(folder, "generated")),
     ) {
-        var tvPlays = false
-        val casts = CompletableDeferred<CastRequest>()
-        override fun isCasting() = tvPlays || super.isCasting()
-        override suspend fun cast(request: CastRequest) {
-            casts.complete(request)
-        }
-
         val messages = mutableListOf<String>()
         val enqueued = mutableListOf<KmpStorage>()
 
@@ -102,7 +107,19 @@ class GenericAnimeDesktopTest {
     val folder = TemporaryFolder()
     private val scope = CoroutineScope(Dispatchers.Default)
 
-    /** Nothing is linked. */
+    /** What it was asked to play, or why that couldn't be prepared. */
+    private class TestTv(link: TvLink, player: TvLinkPlayer, scope: CoroutineScope) :
+        DesktopTv(link, player, DefaultInAppNotifier(scope), scope) {
+        override var isCasting = false
+        val asked = CompletableDeferred<Result<CastRequest>>()
+        override suspend fun play(tvId: String?, request: suspend () -> CastRequest): Boolean {
+            assertNull(tvId)
+            return asked.complete(runCatching { request() })
+        }
+
+        suspend fun request() = withTimeout(10_000) { asked.await() }
+    }
+
     private val tv by lazy {
         val link = TvLink(
             LinkedTvs({ error("Nothing to read") }, hasFile = { false }),
@@ -113,7 +130,7 @@ class GenericAnimeDesktopTest {
             { "Computer" },
         )
         val player = TvLinkPlayer(link, CastMediaServer(OkHttpClient(), { null }), { false }, scope, onSession = {})
-        DesktopTv(link, player, DefaultInAppNotifier(scope), scope)
+        TestTv(link, player, scope)
     }
     private val info by lazy { TestInfo(holder, tv, folder.root) }
 
@@ -164,18 +181,36 @@ class GenericAnimeDesktopTest {
         val stream = storage("720p").copy(subtitles = listOf(KmpSubtitle("http://v/en.vtt", "English")))
         val source = FakeSource(listOf(stream))
         val (chapter, show) = fixtures(source)
-        info.tvPlays = true
+        tv.isCasting = true
 
         info.chapterOnClick(chapter, listOf(chapter), show, nav(navigated))
 
-        val request = withTimeout(10_000) { info.casts.await() }
+        val request = tv.request().getOrThrow()
         assertEquals("http://v/720p?resolved", request.url)
+        assertEquals(0, request.selectedSubtitle)
         assertEquals(listOf("Show", "Ep 1", "http://img"), listOf(request.showTitle, request.episodeName, request.posterUrl))
         assertEquals(listOf("u", "u"), listOf(request.itemUrl, request.episodeUrl))
         assertEquals("src", request.headers["referer"])
         assertTrue(navigated.isEmpty())
         assertNull(holder.storageModel)
         assertNull(info.episodeLoader.state)
+    }
+
+    /** The TV's part says that it failed. */
+    @Test
+    fun theTvLearnsThatAnEpisodeCannotBePrepared() = runBlocking<Unit> {
+        val (chapter, show) = fixtures(FakeSource(listOf(storage("720p"))))
+        val broken = object : SubtitleSettingsRepository {
+            override val style = flow<SubtitleStyle> { throw IOException("broken") }
+            override suspend fun update(transform: (SubtitleStyle) -> SubtitleStyle) = Unit
+            override suspend fun reset() = Unit
+        }
+        val info = TestInfo(holder, tv, folder.root, broken)
+        tv.isCasting = true
+
+        info.chapterOnClick(chapter, listOf(chapter), show, nav(navigated))
+
+        assertIs<IOException>(tv.request().exceptionOrNull())
     }
 
     @Test
@@ -185,7 +220,7 @@ class GenericAnimeDesktopTest {
         info.chapterOnClick(chapter, listOf(chapter), show, nav(navigated))
 
         assertEquals("Ep 1", (navigated.single() as VideoScreen).showName)
-        assertTrue(!info.casts.isCompleted)
+        assertFalse(tv.asked.isCompleted)
     }
 
     @Test
@@ -193,9 +228,21 @@ class GenericAnimeDesktopTest {
         val video = folder.newFile("Episode 1.mp4")
         folder.newFile("Episode 1.0.English.srt")
 
-        info.castDownload(SharedVideoContent("Episode 1", video.path, duration = 1_000, lastPlayedPositionMs = 500))
+        lateinit var isCastActive: () -> Boolean
+        lateinit var onCastLoad: (SharedVideoContent) -> Unit
+        compose {
+            info.Videos { isActive, onLoad ->
+                isCastActive = isActive
+                onCastLoad = onLoad
+            }
+        }
+        assertFalse(isCastActive())
+        tv.isCasting = true
+        assertTrue(isCastActive())
+        onCastLoad(SharedVideoContent("Episode 1", video.path, duration = 1_000, lastPlayedPositionMs = 500))
 
-        val request = withTimeout(10_000) { info.casts.await() }
+        val request = tv.request().getOrThrow()
+        assertEquals(0, request.selectedSubtitle)
         assertEquals(video, request.localFile)
         assertEquals(500, request.startPositionMs)
         assertEquals(listOf("English"), request.subtitles.map { it.lang })
@@ -278,6 +325,21 @@ class GenericAnimeDesktopTest {
 
         assertTrue(info.messages.single().contains("no videos"), info.messages.toString())
         assertTrue(info.enqueued.isEmpty())
+    }
+}
+
+/** Runs [content] once, without a window. */
+private fun compose(content: @Composable () -> Unit) {
+    val nothing = object : AbstractApplier<Unit>(Unit) {
+        override fun insertTopDown(index: Int, instance: Unit) = Unit
+        override fun insertBottomUp(index: Int, instance: Unit) = Unit
+        override fun remove(index: Int, count: Int) = Unit
+        override fun move(from: Int, to: Int, count: Int) = Unit
+        override fun onClear() = Unit
+    }
+    Composition(nothing, Recomposer(EmptyCoroutineContext)).run {
+        setContent(content)
+        dispose()
     }
 }
 

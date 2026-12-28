@@ -267,7 +267,11 @@ fun main(args: Array<String>) {
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
                 val player = TvLinkPlayer(
                     link = link,
-                    server = CastMediaServer(OkHttpClient(), { lanAddressFor((link.status.value as? LinkStatus.Connected)?.address) }),
+                    server = CastMediaServer(
+                        okHttp = OkHttpClient(),
+                        hostProvider = { lanAddressFor((link.status.value as? LinkStatus.Connected)?.address) },
+                        onlyOnHost = true,
+                    ),
                     isIncognito = { get<FavoritesRepository>().isIncognito(it) },
                     scope = scope,
                     onSession = {},

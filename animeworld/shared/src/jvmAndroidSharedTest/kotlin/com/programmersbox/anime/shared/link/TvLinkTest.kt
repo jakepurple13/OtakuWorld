@@ -103,6 +103,7 @@ class TvLinkTest {
         link.setForeground(true)
         assertTrue(link.pair(tv.invite()).isSuccess)
         assertEquals("living-room", until<LinkStatus.Connected>().tv.deviceId)
+        assertEquals(tv.open.address, until<LinkStatus.Connected>().address)
         assertIs<Login>(tv.firsts.last())
     }
 

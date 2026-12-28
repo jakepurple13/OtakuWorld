@@ -362,7 +362,7 @@ class TvLinkPlayer(
         val request = sent.request
         val session = session?.takeIf { isConnected } ?: return CastResult.Failed(NOT_CONNECTED)
         if (request.localFile != null || request.subtitles.any { !it.isOnline() }) {
-            val host = if (server.baseUrl == null) withContext(Dispatchers.IO) { server.findHost() } else null
+            val host = withContext(Dispatchers.IO) { server.findHost() }
             if (this.session !== session || !isConnected) return notSent(session)
             server.start(host).takeIf { it != CastResult.Started }?.let { return it }
         }

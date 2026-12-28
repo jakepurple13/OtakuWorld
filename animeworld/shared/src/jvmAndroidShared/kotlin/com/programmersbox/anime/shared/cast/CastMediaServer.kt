@@ -32,6 +32,11 @@ class CastMediaServer(
     private val port: Int = 0,
     /** Sent upstream by the proxy unless the stream's own headers set a User-Agent. */
     private val userAgent: String? = null,
+    /**
+     * Whether nobody can reach the server at another address of this device. Not for a phone: Android closes the sockets of an
+     * address for good when Wi-Fi drops, also for a moment that the session survives.
+     */
+    private val onlyOnHost: Boolean = false,
 ) {
     private class UpstreamException(cause: Throwable) : Exception(cause)
 
@@ -45,6 +50,7 @@ class CastMediaServer(
 
     @Volatile
     private var server: Server? = null
+    private var host: String? = null
 
     @Volatile
     var baseUrl: String? = null
@@ -58,11 +64,14 @@ class CastMediaServer(
     /** Where the server is reached. It can take a moment. */
     internal fun findHost(): String? = hostProvider()
 
-    /** As above, at a [host] from [findHost], and only there. */
+    /** As above, for a [host] from [findHost]. Starts anew if it isn't the one before: nothing can be reached there anymore. */
     internal fun start(host: String?): CastResult {
-        if (server != null) return CastResult.Started
+        if (server != null) {
+            if (host == null || host == this.host) return CastResult.Started
+            stop()
+        }
         if (host == null) return CastResult.NoWifi
-        val s = Server(host)
+        val s = Server(host.takeIf { onlyOnHost })
         try {
             s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         } catch (e: IOException) {
@@ -70,6 +79,7 @@ class CastMediaServer(
             return CastResult.Failed("Couldn't start local server")
         }
         server = s
+        this.host = host
         baseUrl = "http://$host:${s.listeningPort}"
         return CastResult.Started
     }
@@ -122,7 +132,7 @@ class CastMediaServer(
             UUID.randomUUID().toString().also { proxies[it] = ProxyTarget(url, headers) }
         }
 
-    private inner class Server(host: String) : NanoHTTPD(host, port) {
+    private inner class Server(host: String?) : NanoHTTPD(host, port) {
         override fun serve(session: IHTTPSession): Response {
             if (session.method == Method.OPTIONS) {
                 return newFixedLengthResponse(Response.Status.NO_CONTENT, null, "").also {

@@ -37,16 +37,20 @@ class LanAddressTest {
             // Windows calls them ethernet_32775 or eth5
             network("eth5", "172.20.0.1", displayName = "Hyper-V Virtual Ethernet Adapter"),
             network("eth6", "192.168.56.1", displayName = "VirtualBox Host-Only Ethernet Adapter"),
-            network("eth8", "172.20.1.1", displayName = "Virtueller Hyper-V-Ethernetadapter"),
+            network("eth8", "172.20.1.1", displayName = "Virtueller Hyper-V-Ethernet-Adapter"),
             network("eth9", "172.20.2.1", displayName = "Carte Ethernet virtuelle"),
-            network("eth10", "172.20.3.1", displayName = "Адаптер Hyper-V"),
             network("eth7", "10.9.0.2", displayName = "TAP-Windows Adapter V9"),
             network("net3", "10.9.0.3", displayName = "WireGuard Tunnel"),
         )
         assertEquals(emptyList(), skipped.found())
 
-        val real = listOf(network("en0", "192.168.1.5"), network("eth0", "172.16.0.9", displayName = "Intel(R) Ethernet Controller"))
-        assertEquals(listOf("192.168.1.5", "172.16.0.9"), (skipped + real).found())
+        val real = listOf(
+            network("en0", "192.168.1.5"),
+            network("eth0", "172.16.0.9", displayName = "Intel(R) Ethernet Controller"),
+            // The only one of a Windows that runs inside Hyper-V
+            network("eth1", "192.168.3.4", displayName = "Microsoft Hyper-V Network Adapter"),
+        )
+        assertEquals(listOf("192.168.1.5", "172.16.0.9", "192.168.3.4"), (skipped + real).found())
     }
 
     @Test

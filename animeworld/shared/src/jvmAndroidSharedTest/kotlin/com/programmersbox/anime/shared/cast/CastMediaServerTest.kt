@@ -18,7 +18,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -150,15 +150,32 @@ class CastMediaServerTest {
         get("${server.baseUrl}/sub/1.vtt").use { assertEquals(404, it.code) }
     }
 
-    @Test
-    fun onlyItsOwnAddressIsServed() {
+    /** Whether a server for this computer's loopback address answers at another one too. */
+    private fun answersElsewhere(onlyOnHost: Boolean): Boolean {
+        val server = CastMediaServer(client, { "127.0.0.1" }, onlyOnHost = onlyOnHost)
+        assertEquals(CastResult.Started, server.start())
         val port = server.baseUrl!!.substringAfterLast(':').toInt()
         // Another address of this computer, which a server for all of them would have too
         val other = NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
             .find { it is Inet4Address && !it.isLoopbackAddress }
         assumeTrue("Only loopback here", other != null)
-        assertFailsWith<IOException> { Socket().use { it.connect(InetSocketAddress(other, port), 2_000) } }
+        return try {
+            get("${server.baseUrl}/").use { assertEquals(404, it.code) }
+            Socket().use { it.connect(InetSocketAddress(other, port), 2_000) }
+            true
+        } catch (_: IOException) {
+            false
+        } finally {
+            server.stop()
+        }
     }
+
+    @Test
+    fun onlyItsOwnAddressIsServedIfAskedFor() = assertFalse(answersElsewhere(onlyOnHost = true))
+
+    // On a phone, a socket of one address is gone for good when Wi-Fi drops for a moment
+    @Test
+    fun everyAddressIsServedOtherwise() = assertTrue(answersElsewhere(onlyOnHost = false))
 
     @Test
     fun startFailsWithoutWifiHost() {

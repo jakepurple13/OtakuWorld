@@ -197,14 +197,69 @@ internal class DesktopTvTest : TvLinkPlayerHarness() {
     @Test
     fun aChosenTvIsConnectedFirst() = test {
         connected()
-        bedroom.start()
-        tvs.add(bedroom.linked)
-        finder.tvs.value = listOf(tv.open, bedroom.open)
+        openBedroom()
         val result = playAsync(tvId = "bedroom")
         val sent = received(bedroom)
         bedroom.phones.value.single().send(sent.playing())
         assertTrue(result.await())
         assertEquals("Bedroom", desktop.state.value.deviceName)
+    }
+
+    /** Another TV that is open too. */
+    private suspend fun openBedroom() {
+        bedroom.start()
+        tvs.add(bedroom.linked)
+        finder.tvs.value = listOf(tv.open, bedroom.open)
+    }
+
+    @Test
+    fun theTvBeforeIsStoppedFirst() = test {
+        val phone = connected()
+        phone.plays()
+        openBedroom()
+        val result = playAsync(tvId = "bedroom")
+        assertEquals(Control(LinkAction.Stop), receive())
+        // It is still connected, so that nothing gets lost
+        assertEquals("living-room", assertIs<LinkStatus.Connected>(link.status.value).tv.deviceId)
+        phone.send(PlayerState(null))
+        val sent = received(bedroom)
+        bedroom.phones.value.single().send(sent.playing())
+        assertTrue(result.await())
+        assertEquals("Bedroom", desktop.state.value.deviceName)
+        assertTrue(errorsShown().isEmpty())
+    }
+
+    @Test
+    fun aTvThatDoesNotStopHoldsUpNothing() = test {
+        connected().plays()
+        openBedroom()
+        val result = playAsync(tvId = "bedroom")
+        val sent = received(bedroom)
+        assertEquals(Control(LinkAction.Stop), receive())
+        bedroom.phones.value.single().send(sent.playing())
+        assertTrue(result.await())
+    }
+
+    @Test
+    fun somebodyElsesVideoGoesOnWhenAnotherTvIsChosen() = test {
+        val phone = connected()
+        phone.send(PlayerState(LinkPlayerState(showTitle = "Lantern Road", playing = true)))
+        player.onMain { choose(tv.id) }
+        player.until { it.playing }
+        openBedroom()
+        val result = playAsync(tvId = "bedroom")
+        bedroom.phones.first { it.isNotEmpty() }.single().send(received(bedroom).playing())
+        assertTrue(result.await())
+        assertTrue(tv.received.isEmpty)
+    }
+
+    @Test
+    fun anEpisodeThatCannotBePreparedSaysSo() = test {
+        val phone = connected()
+        assertFalse(desktop.play(null) { throw IOException("/videos/Hoshi 1.mp4") })
+        assertEquals(listOf<Pair<String, String?>>("Couldn't play on TV" to null), errorsShown())
+        assertTrue(notifier.banners.value.none { it.kind == BannerKind.Progress })
+        phone.plays()
     }
 
     @Test

@@ -802,6 +802,24 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
 
     // endregion
 
+    @Test
+    fun serves_at_a_new_address() = test {
+        connect()
+        val video = folder.newFile("Episode 1.mp4").apply { writeText("the video") }
+        val download = stream.copy(url = video.path, localFile = video, subtitles = emptyList())
+        assertTrue(cast(download).url.startsWith("http://127.0.0.1:"))
+        // Another name for the same computer, in place of its next address
+        wifi = "localhost"
+        val moved = cast(download)
+        assertTrue(moved.url.startsWith("http://localhost:"), moved.url)
+        assertEquals("the video", get(moved.url))
+        // The same one goes on, and so it does while none is known
+        cast(download)
+        wifi = null
+        cast(download)
+        assertEquals("the video", get(moved.url))
+    }
+
     // region Until the TV shows it
 
     /** What came of playing [stream], once the TV has done [answer]. */
@@ -819,13 +837,16 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
     fun plays_until_the_tv_shows_it() = test {
         val phone = connect()
         assertFalse(player.hasOwn)
-        val result = played { sent ->
-            assertTrue(player.hasOwn)
-            // It still says what was there before
-            phone.send(PlayerState(null))
-            phone.send(PlayerState(playing.of(sent)))
-        }
-        assertEquals(CastResult.Started, result)
+        val result = scope.async { player.onMain { play(stream) } }
+        val sent = received()
+        assertTrue(player.hasOwn)
+        // It still says what was there before
+        phone.send(PlayerState(untitled.copy(volume = 0.7f)))
+        player.until { it.volume == 0.7f }
+        player.onMain { }
+        assertFalse(result.isCompleted)
+        phone.send(PlayerState(playing.of(sent)))
+        assertEquals(CastResult.Started, result.await())
         assertTrue(player.state.value.playing)
     }
 
