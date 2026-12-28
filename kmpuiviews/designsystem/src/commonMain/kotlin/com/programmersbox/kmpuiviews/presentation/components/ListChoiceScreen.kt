@@ -99,7 +99,7 @@ import otakuworld.kmpuiviews.generated.resources.lists_selected
 import otakuworld.kmpuiviews.generated.resources.lists_suggested
 import otakuworld.kmpuiviews.generated.resources.new_list
 import otakuworld.kmpuiviews.generated.resources.pick_lists_hint
-import otakuworld.kmpuiviews.generated.resources.shortcuts_close
+import otakuworld.kmpuiviews.generated.resources.close
 import otakuworld.kmpuiviews.generated.resources.some_already_here
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -126,7 +126,7 @@ fun ListChoiceScreen(
         val navController = LocalNavActions.current
         IconButton(
             onClick = { navController.popBackStack() }
-        ) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
+        ) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
     },
     onConfirm: (List<CustomList>) -> Unit,
 ) {

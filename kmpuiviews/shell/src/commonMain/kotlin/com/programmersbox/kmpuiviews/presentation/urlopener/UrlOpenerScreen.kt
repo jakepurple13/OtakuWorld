@@ -52,7 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
-import otakuworld.kmpuiviews.generated.resources.tabs_open
+import otakuworld.kmpuiviews.generated.resources.open
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -101,7 +101,7 @@ fun UrlOpenerScreen(
                 trailingIcon = {
                     IconButton(
                         onClick = { viewModel.open(url) }
-                    ) { Icon(Icons.Default.FindInPage, stringResource(Res.string.tabs_open)) }
+                    ) { Icon(Icons.Default.FindInPage, stringResource(Res.string.open)) }
                 },
                 modifier = Modifier
                     .fillMaxWidth()

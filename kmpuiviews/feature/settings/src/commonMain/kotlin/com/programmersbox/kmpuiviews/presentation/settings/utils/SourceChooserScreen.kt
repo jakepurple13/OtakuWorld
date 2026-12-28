@@ -54,7 +54,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.chooseASource
-import otakuworld.kmpuiviews.generated.resources.shortcuts_close
+import otakuworld.kmpuiviews.generated.resources.close
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,7 +119,7 @@ fun SourceChooserScreen(
         navigationIcon = {
             IconButton(
                 onClick = onChosen
-            ) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
+            ) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
         },
         title = stringResource(Res.string.chooseASource),
         list = remember {
@@ -308,7 +308,7 @@ fun <T> GroupBottomScreen(
     includeInsetPadding: Boolean = true,
     navigationIcon: @Composable () -> Unit = {
         val navController = LocalNavActions.current
-        IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
+        IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
     },
     lazyListContent: LazyListScope.() -> Unit = {},
     trailingContent: (@Composable (T) -> Unit)? = null,

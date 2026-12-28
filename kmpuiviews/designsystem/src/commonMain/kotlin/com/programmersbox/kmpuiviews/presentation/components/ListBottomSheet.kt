@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
-import otakuworld.kmpuiviews.generated.resources.shortcuts_close
+import otakuworld.kmpuiviews.generated.resources.close
 
 class ListBottomSheetItemModel(
     val primaryText: String,
@@ -46,7 +46,7 @@ fun <T> ListBottomScreen(
     includeInsetPadding: Boolean = true,
     navigationIcon: @Composable () -> Unit = {
         val navController = LocalNavActions.current
-        IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
+        IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
     },
     lazyListContent: LazyListScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},

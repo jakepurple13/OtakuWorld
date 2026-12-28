@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialkolor.material3.rememberDynamicColorScheme
-import com.programmersbox.sharedcomponents.components.GenericBackButton
+import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
@@ -59,7 +59,7 @@ fun AccountStatDetailsScreen(
         topBar = {
             TopAppBar(
                 title = { Text(text = "Account Stat Details") },
-                navigationIcon = { GenericBackButton() }
+                navigationIcon = { BackButton() }
             )
         }
     ) { padding ->

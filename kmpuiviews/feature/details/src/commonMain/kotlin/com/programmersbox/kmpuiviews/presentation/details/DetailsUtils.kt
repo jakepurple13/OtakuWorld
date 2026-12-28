@@ -107,7 +107,7 @@ import otakuworld.kmpuiviews.generated.resources.removeNotification
 import otakuworld.kmpuiviews.generated.resources.reverseOrder
 import otakuworld.kmpuiviews.generated.resources.save_for_later
 import otakuworld.kmpuiviews.generated.resources.search
-import otakuworld.kmpuiviews.generated.resources.shortcuts_close
+import otakuworld.kmpuiviews.generated.resources.close
 import otakuworld.kmpuiviews.generated.resources.uc_share
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
@@ -154,7 +154,7 @@ internal fun AddToList(
                             scope.launch { sheetState.hide() }
                                 .invokeOnCompletion { showListsChange(false) }
                         }
-                    ) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
+                    ) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
                 },
             )
         }
