@@ -122,19 +122,34 @@ the extensions screen, global search and onboarding pick it up.
 
 - OkHttp, with LNReader's default request headers and a cookie jar per plugin.
 - `http` and `https` only. Plugins may reach any host, because self-hosted ones (Komga) need it.
-- A Cloudflare or captcha answer becomes a readable error on the screen that asked.
+- A Cloudflare, captcha or network failure becomes a readable error in Browse lists, Details, global
+  search and the reader. Search inside Browse hides source errors for every source in all three apps,
+  and that stays as it is.
 
 ### Repo, install and trust
 
 - Repo and plugin links must be `https`, with no redirect down to `http`.
 - An array whose entries have `id`, `site`, `version` and `url` is an LNReader repo. Anything else is
   `RepoCheck.NotThisFormat`. The name shown comes from the link's owner and repo.
-- Installing asks for trust in the repo the same way CloudStream does, stored in a new
-  `trustedLnReaderRepos` setting. An untrusted plugin's code never runs.
-- After download the plugin is run once to check that it loads. Its version, settings and default
-  filters are saved in `installed.json`, so app start runs no JavaScript. A plugin that fails here is
-  not installed, and an update that fails keeps the old version.
+- Trust works as in CloudStream: installing only downloads the file. If its repo is not trusted yet,
+  the plugin shows as a placeholder with a Trust button, and its code never runs before that. Trusted
+  repos are stored in a new `trustedLnReaderRepos` setting.
+- **What counts as one repo (designer's call, affects security).** For GitHub links, trust and plugin
+  storage are keyed by owner and repo name, not the full link. The official link contains a version
+  (`plugins/v3.0.0`), so a full-link key would ask for trust again and lose settings at each release.
+  The cost: one approval covers every branch and tag of that repo. Other links are keyed in full.
+- The same plugin id from a different repo is a different plugin for storage, because settings can hold
+  logins (Komga). It never sees the first repo's data, and it is not offered as an update: the user
+  must uninstall the first one.
+- A trusted plugin is run once after download to check that it loads (after Trust, if trust came
+  later). Its settings and default filters are saved in `installed.json`, so app start runs no
+  JavaScript. A first install that fails shows as a "Failed to load" placeholder. An update that fails
+  keeps the old version.
 - Ids are checked before they are used in a file name. Uninstall also deletes the plugin's storage.
+- **Updates (designer's call).** The extensions screen gets installed versions from the package manager
+  or APK stores, so it never sees one for a plain-file plugin. `KmpSourceInformation` gains an optional
+  `version`, null by default, which the update check prefers. Only this catalog sets it. CloudStream
+  has the same gap and stays as it is here.
 
 ### Mapping
 
@@ -145,12 +160,19 @@ the extensions screen, global search and onboarding pick it up.
 | `recent(page)` | `popularNovels(page, { showLatestNovels: true, filters: defaults })` |
 | `allList(page)` | the same with `false`, shown as Popular |
 | `search` | `searchNovels(text, page)` |
-| `itemInfo` | `parseNovel(path)`, plus every `parsePage` page when `totalPages` is over 1 |
+| `itemInfo` | `parseNovel(path)`, plus the `parsePage` pages it did not include (see below) |
 | `chapterInfo` | `parseChapter(path)`, one `KmpStorage` with the HTML in `link` and `mimeType = "text/html"` |
 
 - If the plugin never mentions `showLatestNovels`, `secondList` is `SameAsRecent`.
 - Plugins list chapters oldest first. The app wants newest first, so the list is reversed.
+- **Chapter pages.** Some plugins return no chapters from `parseNovel` even when `totalPages` is 1, so
+  page 1 is fetched whenever `parseNovel` gave none, as LNReader does.
 - If any chapter page fails, the whole load fails. A short list would look like removed chapters.
+- **Long novels (designer's call).** The background update check allows 15 seconds per title, and a
+  3,000 chapter novel can need 30 page requests. Fetched pages are saved on disk. A later load refetches
+  the first and last known pages and any new ones. If a page that should be unchanged differs, all pages
+  are loaded again. A first load that takes longer than 15 seconds in the background
+  still keeps the pages it finished, so the next check continues from there.
 - `imageRequestInit.headers` go into the item's extras, where the cover image reads its headers.
 - **URLs.** Plugins address novels and chapters by `path`, but the app saves only a URL. The URL is the
   page's web address (`resolveUrl`, or `site` + `path`) with the encoded path in the fragment:
@@ -179,12 +201,17 @@ context restarts after a change.
   opens the browser.
 - Recap and any other AI feature get plain text taken from the blocks, never HTML.
 - If no text or image is left after parsing, the reader says the chapter is empty.
+- The reader has no error state today, because `getChapterInfoFlow` turns failures into an empty list.
+  The LNReader service overrides that flow to pass the error on, and the reader shows the message with
+  a Retry button.
 
 ## Changes outside the new module
 
 - `novelworld:shared`: reader and settings screen. `novelworld` and `novelworld:desktop`: include
   `lnreaderModule` and the settings route.
 - `datastore`: `trustedLnReaderRepos` proto field and its accessors.
+- `kmpmodels` and `kmpuiviews`: the optional `version` on `KmpSourceInformation` and its use in the
+  update check.
 - `settings.gradle.kts` and `ci/module-graph.json`; R8 rules if the release build needs them.
 - `docs/extensions.md` and `CHANGELOG.md`.
 
