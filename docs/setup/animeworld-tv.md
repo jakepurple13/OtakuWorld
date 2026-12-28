@@ -94,10 +94,34 @@ A new TV shows two buttons:
     Keep AnimeWorld open on the phone until everything is sent. The TV asks about each extension
     before it installs it.
 
-- **Set up with remote** opens the list of extensions. Install what you want and choose **Next**.
+- **Set up with remote** starts right on the TV.
 
-Then pick a player style and choose **Start watching**. You can change all of this later in
-**Settings**.
+Either way, the TV then leads you through a few steps. It leaves out what your phone already sent:
+
+1. **Make it yours:** the color of the app, the size of the covers, and color vision correction. Stay
+   on a color for a moment or press OK to pick it.
+2. **Plug in sources:** allow installs, add a repo, and pick extensions. See
+   [Add extensions](#add-extensions).
+3. **Set up the player:** the style of the controls and your subtitles.
+4. **Bring your data:** sign in to sync, or restore a backup.
+5. **Never miss an episode:** whether the app looks for new episodes, and whether it may notify you.
+6. **Three things to try:** practice the remote on a sample.
+
+The last page shows what is set. Press OK on a line to change it, or choose **Start watching**. You can
+also choose **Skip setup** on any step. All of this is in **Settings** too.
+
+If you close the app in the middle, the setup starts over the next time. What you already chose stays.
+
+**To go through it again**, choose **Settings › About › Run setup again**. Nothing is deleted or reset.
+
+### What the app asks for
+
+| Permission             | What it is for                          | Without it                                      |
+|------------------------|-----------------------------------------|-------------------------------------------------|
+| Install unknown apps   | Installing Aniyomi extensions and app updates | CloudStream plugins still work. You can't install the others or update inside the app |
+| Notifications          | Telling you about new episodes          | New episodes still show in **Updates**          |
+
+Some TVs never show notifications from apps, even if you allow them.
 
 ## Add extensions
 

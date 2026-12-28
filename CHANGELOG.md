@@ -194,6 +194,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
   [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
   [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
+- **A first setup in a few steps:** pick your look, add sources, set up the player, bring your data,
+  and try the remote. Use only the remote, or let your phone send what it has. To go through it again,
+  choose **Settings › About › Run setup again**
 - **Find something to watch:**
   - **Home** shows what you were watching, new episodes of your favorites, recent titles, and your
     lists. OK on a **Continue watching** card plays it
@@ -220,8 +223,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **Link your phone with the TV:** in AnimeWorld on your phone, open **Link a TV** in Settings and
   scan the code on the TV. It works while AnimeWorld is open on both and they're on the same network
   - **Set up the TV from your phone:** it can send your extensions and repo links, favorites, lists
-    and history, where you stopped in each show, and your sync account. You choose what to send. A
-    new TV offers this when it first starts, or you can set it up with the remote
+    and history, where you stopped in each show, and your sync account. You choose what to send
   - **Play on the TV:** linked TVs that are open show up in the cast list. Your phone becomes the
     remote, and the TV goes on to the next episode by itself. Downloaded episodes play too
   - **Type with your phone:** when a text field is open on the TV, your phone offers its keyboard
