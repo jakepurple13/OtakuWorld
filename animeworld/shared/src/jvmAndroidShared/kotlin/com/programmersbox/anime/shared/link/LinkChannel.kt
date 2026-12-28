@@ -23,7 +23,7 @@ internal const val RANDOM_BYTES = 32
 private const val GO_ON: Byte = 0
 
 // It comes from a stranger, so nothing that could do harm in a log or a list.
-private val phoneIds = Regex("[A-Za-z0-9_-]{1,64}")
+internal val linkIds = Regex("[A-Za-z0-9_-]{1,64}")
 
 /** Whole binary frames, in order. What it throws counts as the end of the connection. */
 interface LinkTransport {
@@ -110,7 +110,7 @@ private suspend fun welcomePhone(
     val mode = LinkMode.entries.getOrNull(hello[1].toInt()) ?: return transport.end()
     val phoneRandom = hello.copyOfRange(2, 2 + RANDOM_BYTES)
     val phoneId = hello.decodeToString(startIndex = 2 + RANDOM_BYTES)
-    if (!phoneIds.matches(phoneId)) return transport.end()
+    if (!linkIds.matches(phoneId)) return transport.end()
 
     val said = answer(phoneId, mode)
     if (said is TvAnswer.Refuse) return refuse(said.why)
@@ -156,7 +156,7 @@ private suspend fun greetTv(
     baseKey: ByteArray?,
     random: OpeningRandom,
 ): OpenResult? {
-    require(phoneIds.matches(phoneId)) { "A phone ID has 1 to 64 letters, digits, - and _" }
+    require(linkIds.matches(phoneId)) { "A phone ID has 1 to 64 letters, digits, - and _" }
     require((baseKey == null) == (mode == LinkMode.Match)) { "$mode with the wrong kind of key" }
 
     val hello = transport.receiveOpening() ?: return transport.end()

@@ -1,5 +1,8 @@
 package com.programmersbox.anime.shared.link
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -8,7 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -18,8 +23,12 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import java.io.IOException
+import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -43,8 +52,11 @@ class TvLinkTest {
     private val sockets = CopyOnWriteArrayList<ServerSocket>()
 
     // Nothing is found on 127.0.0.1 in the app
-    private fun link(patience: Duration = 10.seconds, retryAfter: List<Duration> = listOf(1.milliseconds, 20.milliseconds)) =
-        TvLink(tvs, finder, scope, "Pixel 9", patience, retryAfter, localAddress = { it })
+    private fun link(
+        patience: Duration = 10.seconds,
+        retryAfter: List<Duration> = listOf(1.milliseconds, 20.milliseconds),
+        answerTime: Duration = 1.hours,
+    ) = TvLink(tvs, finder, scope, "Pixel 9", patience, retryAfter, answerTime, localAddress = { it })
 
     private val link by lazy { link() }
 
@@ -201,6 +213,365 @@ class TvLinkTest {
             assertEquals(1, fake.requestCount)
         }
         assertEquals(0, elsewhere.attempts.value)
+    }
+
+    // endregion
+
+    // region Comparing a number
+
+    private val linkingFailed = "Linking failed. Try again."
+    private val notLinked = "The TV wasn't linked."
+
+    /** Why it failed. Nothing may be left of it. */
+    private suspend fun matchFailure(tv: OpenTv, link: TvLink = this.link, compare: suspend (String) -> Boolean = { true }): LinkException {
+        val failure = assertIs<LinkException>(link.match(tv, compare).exceptionOrNull())
+        assertEquals(emptyList(), tvs.tvs.first())
+        return failure
+    }
+
+    @Test
+    fun matchLinksAndConnects() = test {
+        val tv = TestTv().start()
+        val shown = CompletableDeferred<String>()
+        val asked = tv.question
+        tv.question = { channel, match ->
+            shown.complete(match.number)
+            asked(channel, match)
+        }
+        link.setForeground(true)
+        var compared: String? = null
+        val linked = link.match(tv.open) { compared = it; true }.getOrThrow()
+        assertEquals(shown.await(), compared)
+        assertEquals(tv.linked, linked)
+        assertEquals(listOf(tv.linked), tvs.tvs.first())
+        assertEquals(MatchRequest("Pixel 9"), tv.firsts.first())
+        assertEquals("living-room", until<LinkStatus.Connected>().tv.deviceId)
+        assertIs<Login>(tv.firsts.last())
+    }
+
+    @Test
+    fun matchingAgainReplacesTheEntryAndTheConnection() = test {
+        val old = TestTv("old").start()
+        val tv = TestTv().start()
+        tvs.add(tv.linked.copy(token = "an-old-token"))
+        tvs.add(old.linked)
+        finder.tvs.value = listOf(old.open)
+        link.setForeground(true)
+        until<LinkStatus.Connected>()
+        link.match(tv.open) { true }.getOrThrow()
+        link.status.first { it is LinkStatus.Connected && it.tv.deviceId == tv.id }
+        old.phones.first { it.isEmpty() }
+        assertEquals(setOf(tv.linked, old.linked), tvs.tvs.first().toSet())
+    }
+
+    @Test
+    fun nothingIsSavedWhenTheUserSaysNo() = test {
+        val tv = TestTv().start()
+        val said = CompletableDeferred<LinkMessage?>()
+        tv.question = { channel, _ ->
+            said.complete(channel.incoming.firstOrNull())
+            null
+        }
+        assertEquals(notLinked, matchFailure(tv.open) { false }.message)
+        assertNull(said.await())
+    }
+
+    @Test
+    fun nothingIsSavedWhenTheTvDeclines() = test {
+        val tv = TestTv().start()
+        val asking = CompletableDeferred<Unit>()
+        tv.question = { _, _ ->
+            asking.await()
+            null
+        }
+        // The user still looks at the number
+        val isGone = CompletableDeferred<Unit>()
+        assertEquals(notLinked, matchFailure(tv.open) {
+            asking.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                isGone.complete(Unit)
+            }
+        }.message)
+        assertTrue(isGone.isCompleted)
+        assertNull(link.status.value.tv)
+    }
+
+    @Test
+    fun aYesIsTooLateOnceTheTvHasHungUp() = test {
+        val tv = TestTv().start()
+        tv.question = { _, _ -> null }
+        assertEquals(notLinked, matchFailure(tv.open) {
+            // Says yes in any case
+            try {
+                awaitCancellation()
+            } catch (_: CancellationException) {
+                true
+            }
+        }.message)
+        // Just as the yes arrives
+        tv.question = { channel, _ ->
+            assertEquals(MatchConfirmed, channel.incoming.firstOrNull())
+            null
+        }
+        assertEquals(notLinked, matchFailure(tv.open).message)
+    }
+
+    @Test
+    fun aFakeTvThatWelcomesTooEarlyIsNotSaved() = test {
+        val tv = TestTv().start()
+        listOf(Welcome("Living room", "a-token"), Welcome("Living room"), PlayerState(null)).forEach { early ->
+            tv.question = { channel, _ ->
+                channel.send(early)
+                awaitCancellation()
+            }
+            assertEquals(linkingFailed, matchFailure(tv.open) { awaitCancellation() }.message)
+        }
+    }
+
+    @Test
+    fun aFakeTvWithoutATokenIsNotSaved() = test {
+        val tv = TestTv().start()
+        listOf(Welcome("Living room"), Welcome("Living room", ""), PlayerState(null)).forEach { answer ->
+            tv.question = { channel, _ ->
+                channel.incoming.firstOrNull()
+                channel.send(answer)
+                awaitCancellation()
+            }
+            assertEquals(linkingFailed, matchFailure(tv.open).message)
+        }
+    }
+
+    @Test
+    fun aSilentTvDoesNotHoldItForever() = test {
+        val tv = TestTv().start()
+        tv.question = { _, _ -> awaitCancellation() }
+        val link = link(answerTime = 200.milliseconds)
+        // Neither before the user's answer nor after it
+        assertEquals(notLinked, matchFailure(tv.open, link) { awaitCancellation() }.message)
+        assertEquals(notLinked, matchFailure(tv.open, link).message)
+        // The exchange has a time of its own
+        tv.opening = { awaitCancellation() }
+        val message = "Couldn't reach the TV. Are both on the same network?"
+        assertEquals(message, matchFailure(tv.open, link(patience = 500.milliseconds)).message)
+    }
+
+    @Test
+    fun cancellingHangsUp() = test {
+        val tv = TestTv().start()
+        val said = CompletableDeferred<LinkMessage?>()
+        tv.question = { channel, _ ->
+            said.complete(channel.incoming.firstOrNull())
+            null
+        }
+        val asked = CompletableDeferred<Unit>()
+        val matching = launch {
+            link.match(tv.open) {
+                asked.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        asked.await()
+        matching.cancelAndJoin()
+        assertNull(said.await())
+        assertEquals(emptyList(), tvs.tvs.first())
+    }
+
+    @Test
+    fun cancellingWhileItIsSavedFinishesIt() = test {
+        val tv = TestTv().start()
+        val isSaving = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        var isConfirmed = false
+        val slow = object : DataStore<Preferences> by store {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                if (isConfirmed) {
+                    isSaving.complete(Unit)
+                    goOn.await()
+                }
+                return store.updateData(transform)
+            }
+        }
+        val link = TvLink(LinkedTvs({ slow }), finder, scope, "Pixel 9", localAddress = { it })
+        link.setForeground(true)
+        val matching = launch { link.match(tv.open) { isConfirmed = true; true } }
+        isSaving.await()
+        matching.cancel()
+        goOn.complete(Unit)
+        matching.join()
+        assertEquals(listOf(tv.linked), tvs.tvs.first())
+        until<LinkStatus.Connected>(link)
+    }
+
+    @Test
+    fun aTvThatCanNotBeSaved() = test {
+        val tv = TestTv().start()
+        tvs.phoneId()
+        store.isFull = true
+        assertEquals("Couldn't save the TV on this computer.", matchFailure(tv.open).message)
+    }
+
+    @Test
+    fun anOldTvSaysUpdate() = test {
+        val message = "Update AnimeWorld on the TV first."
+        val tv = TestTv().start()
+        val hello = byteArrayOf(LINK_VERSION.toByte()) + ByteArray(32)
+        // It doesn't know what the hello asks for
+        tv.instead = {
+            it.send(hello)
+            it.receive()
+            it.close()
+        }
+        repeat(20) { assertEquals(message, matchFailure(tv.open).message) }
+        tv.instead = null
+        tv.version = LINK_VERSION - 1
+        assertEquals(message, matchFailure(tv.open).message)
+
+        // The network fails
+        val unreachable = "Couldn't reach the TV. Are both on the same network?"
+        assertEquals(unreachable, matchFailure(dead(tv)).message)
+        tv.instead = {
+            it.awaitOpen()
+            it.close()
+        }
+        assertEquals(unreachable, matchFailure(tv.open).message)
+        val cut = tvThatIsCutOff(hello)
+        repeat(20) { assertEquals(linkingFailed, matchFailure(cut).message) }
+    }
+
+    /** Its connection breaks after the computer's hello, without a goodbye. */
+    private fun tvThatIsCutOff(hello: ByteArray): OpenTv {
+        val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).also { sockets += it }
+        scope.launch(Dispatchers.IO) {
+            try {
+                while (true) server.accept().use { socket ->
+                    val input = socket.getInputStream()
+                    val key = generateSequence { input.readLine() }.takeWhile(String::isNotEmpty).toList()
+                        .first { it.startsWith("Sec-WebSocket-Key", ignoreCase = true) }.substringAfter(':').trim()
+                    val accept = MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encodeToByteArray())
+                    val upgrade = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                        "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(accept)}\r\n\r\n"
+                    // The last two bytes begin a binary frame
+                    socket.getOutputStream().write(upgrade.encodeToByteArray() + byteArrayOf(0x82.toByte(), hello.size.toByte()) + hello)
+                    input.read()
+                }
+            } catch (_: IOException) {
+                // The test is over
+            }
+        }
+        return OpenTv("living-room", "Living room", "127.0.0.1", server.localPort)
+    }
+
+    private fun InputStream.readLine() = generateSequence { read().takeIf { it >= 0 }?.toChar() }.takeWhile { it != '\n' }.joinToString("").trimEnd('\r')
+
+    @Test
+    fun aTvThatChangesItsMindInTheExchangeFails() = test {
+        val tv = TestTv().start()
+        tv.instead = { transport ->
+            transport.send(byteArrayOf(LINK_VERSION.toByte()) + ByteArray(32))
+            transport.receive()
+            transport.send(byteArrayOf(0))
+            val point = transport.receive()!!
+            // Any point of the curve, and a promise that no nonce keeps
+            transport.send(point + ByteArray(32))
+            transport.receive()
+            transport.send(ByteArray(32))
+        }
+        assertEquals(linkingFailed, matchFailure(tv.open) { error("There is no number") }.message)
+    }
+
+    @Test
+    fun inUseSaysBusy() = test {
+        val tv = TestTv().start()
+        tv.refusal = LinkRefusal.InUse
+        val failure = matchFailure(tv.open)
+        assertEquals("The TV is busy. Go to its home screen, then try again.", failure.message)
+        assertEquals(LinkRefusal.InUse, failure.why)
+    }
+
+    @Test
+    fun busySaysToWaitOrReopen() = test {
+        val tv = TestTv().start()
+        tv.refusal = LinkRefusal.Busy
+        assertEquals(
+            "The TV isn't taking a new computer now. Wait a minute, or close and open AnimeWorld on the TV, then try again.",
+            matchFailure(tv.open).message,
+        )
+        tv.refusal = LinkRefusal.PhoneTooOld
+        assertEquals("Update AnimeWorld on this computer first.", matchFailure(tv.open).message)
+    }
+
+    @Test
+    fun onlyATvOfTheLocalNetworkIsMatched() = test {
+        val tv = TestTv().start()
+        // As in the app
+        matchFailure(tv.open, TvLink(tvs, finder, scope, "Pixel 9"))
+        matchFailure(tv.open.copy(deviceId = "living\nroom"))
+        assertEquals(0, tv.attempts.value)
+    }
+
+    @Test
+    fun withoutCollectorsAndLinkedTvsItDoesNotSearch() = test {
+        val tv = TestTv().start()
+        finder.tvs.value = listOf(tv.open)
+        link.setForeground(true)
+        // Shows that the link has looked at the list
+        tvs.remove("nobody")
+        assertEquals(0, finder.started.get())
+
+        val looking = link.newTvs.launchIn(scope)
+        assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
+        finder.tvs.value = emptyList()
+        link.newTvs.first { it.isEmpty() }
+        assertEquals(1, finder.started.get())
+        looking.cancel()
+        finder.searches.first { it == 0 }
+
+        // The list can be open in a window without the focus
+        link.setForeground(false)
+        finder.tvs.value = listOf(tv.open)
+        assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
+        finder.searches.first { it == 0 }
+        assertEquals(0, tv.attempts.value)
+    }
+
+    @Test
+    fun aLinkedTvIsNotInNewTvs() = test {
+        val tv = TestTv().start()
+        val new = TestTv("new", "New").start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open, new.open)
+        val looking = link.newTvs.launchIn(scope)
+        link.setForeground(true)
+        until<LinkStatus.Connected>()
+        assertEquals(listOf(new.open), link.newTvs.first { it.isNotEmpty() })
+        link.match(new.open) { true }.getOrThrow()
+        link.newTvs.first { it.isEmpty() }
+        tvs.remove(tv.id)
+        assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
+        looking.cancel()
+    }
+
+    @Test
+    fun whatTheNetworkSaysIsCleaned() = test {
+        val tv = TestTv(name = " Living\n\u202Eroom\u2028 " + "x".repeat(100)).start()
+        val clean = "Livingroom " + "x".repeat(29)
+        finder.tvs.value = listOf(
+            OpenTv("a\nb", "Strange", "127.0.0.1", 1),
+            OpenTv("no-port", "Strange", "127.0.0.1", 0),
+            // An old entry of the same TV
+            dead(tv),
+            tv.open,
+            OpenTv("nameless", "\u0000", "127.0.0.1", 1),
+        )
+        val found = link.newTvs.first { it.isNotEmpty() }
+        assertEquals(listOf(tv.open.copy(name = clean), OpenTv("nameless", "TV", "127.0.0.1", 1)), found)
+        link.setForeground(true)
+        assertEquals(clean, link.match(found.first()) { true }.getOrThrow().name)
+        // Also with what it says at its login
+        until<LinkStatus.Connected>()
+        assertEquals(clean, tvs.tvs.first().single().name)
     }
 
     // endregion

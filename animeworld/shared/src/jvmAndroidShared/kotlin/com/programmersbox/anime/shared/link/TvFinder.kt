@@ -10,6 +10,16 @@ import java.net.UnknownHostException
 /** A TV on the local network whose app is open. Anybody can claim to be one: only the login proves it. */
 data class OpenTv(val deviceId: String, val name: String, val address: String, val port: Int)
 
+private const val MAX_TV_NAME = 40
+private val NotInNames = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
+
+/** On one line, not too long, and without format characters: some of them turn around the text that follows. */
+internal fun cleanTvName(name: String) =
+    name.filterNot { it.isISOControl() || it.category in NotInNames }.trim().take(MAX_TV_NAME).ifEmpty { "TV" }
+
+/** Whether its ID and port can be those of a TV. Says nothing about the address. */
+internal fun OpenTv.isWellFormed() = linkIds.matches(deviceId) && port in 1..65535
+
 interface TvFinder {
     /** Searches while it is collected. Completes if searching isn't possible now. */
     val open: Flow<List<OpenTv>>

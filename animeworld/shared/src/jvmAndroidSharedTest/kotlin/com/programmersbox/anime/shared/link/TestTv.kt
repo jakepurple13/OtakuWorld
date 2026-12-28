@@ -37,7 +37,7 @@ internal class FakeFinder : TvFinder {
 
 /** What a TV says over a real WebSocket. */
 internal class TestTv(private val scope: CoroutineScope, val id: String = "living-room", val name: String = "Living room") {
-    val secret = "the-secret-of-$id"
+    var secret = "the-secret-of-$id"
     var token: String? = "the-token-of-$id"
     var refusal: LinkRefusal? = null
     var version = LINK_VERSION
@@ -47,6 +47,14 @@ internal class TestTv(private val scope: CoroutineScope, val id: String = "livin
 
     /** What the TV does with the code; true lets the phone in. */
     var welcome: suspend (PairRequest) -> Welcome? = { if (it.code == "123456") Welcome(name, token) else null }
+
+    /** What the TV does after the exchange of a computer; what isn't null lets it in. By itself it waits for the computer's yes. */
+    var question: suspend (LinkChannel, LinkMatch) -> Welcome? = { channel, _ ->
+        if (channel.incoming.firstOrNull() == MatchConfirmed) Welcome(name, token) else null
+    }
+
+    /** Replaces everything that the TV does. */
+    var instead: (suspend (OkTransport) -> Unit)? = null
     val attempts = MutableStateFlow(0)
     val phones = MutableStateFlow(emptyList<LinkChannel>())
     val firsts = CopyOnWriteArrayList<LinkMessage>()
@@ -79,21 +87,24 @@ internal class TestTv(private val scope: CoroutineScope, val id: String = "livin
     fun invite(code: String = "123456") = LinkInvite("127.0.0.1", server!!.port, id, name, code, secret)
 
     private suspend fun serve(transport: OkTransport) {
+        instead?.let { return it(transport) }
         if (version != LINK_VERSION) return transport.send(byteArrayOf(version.toByte()) + ByteArray(32))
         val opened = openAsTv(transport) { _, mode ->
             opening()
             refusal?.let(TvAnswer::Refuse) ?: when (mode) {
                 LinkMode.Login -> TvAnswer.Accept(loginKey(secret, token!!))
                 LinkMode.Pair -> TvAnswer.Accept(pairingKey(secret))
-                LinkMode.Match -> error("This TV has no number to compare")
+                LinkMode.Match -> TvAnswer.Match
             }
         }
         val channel = (opened as? OpenResult.Open)?.channel ?: return
+        opened.match?.let { secret = it.secret }
         val first = channel.incoming.firstOrNull() ?: return
         firsts += first
         val answer = when (first) {
             is PairRequest -> welcome(first)
             is Login -> Welcome(name).takeIf { first.token == token }
+            is MatchRequest -> question(channel, opened.match!!)
             else -> null
         }
         if (answer == null) return channel.close()
@@ -104,7 +115,7 @@ internal class TestTv(private val scope: CoroutineScope, val id: String = "livin
     }
 }
 
-private class OkTransport : WebSocketListener(), LinkTransport {
+internal class OkTransport : WebSocketListener(), LinkTransport {
     private val frames = Channel<ByteArray>(Channel.UNLIMITED)
     private val opened = Channel<WebSocket>(1)
 
@@ -130,8 +141,10 @@ private class OkTransport : WebSocketListener(), LinkTransport {
     }
 
     override suspend fun send(frame: ByteArray) {
-        check((socket ?: opened.receive()).send(frame.toByteString()))
+        check(awaitOpen().send(frame.toByteString()))
     }
+
+    suspend fun awaitOpen(): WebSocket = socket ?: opened.receive()
 
     override suspend fun receive() = frames.receiveCatching().getOrNull()
     override suspend fun close() {
