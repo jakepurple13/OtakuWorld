@@ -2,9 +2,7 @@ package com.programmersbox.novel.shared.reader
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import com.programmersbox.sharedcomponents.components.rememberSystemBarsState
 
 @Composable
-actual fun insetsController(defaultValue: Boolean): MutableState<Boolean> =
-    remember { mutableStateOf(defaultValue) }
+actual fun insetsController(defaultValue: Boolean): MutableState<Boolean> = rememberSystemBarsState(defaultValue)

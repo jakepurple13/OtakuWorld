@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +68,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -228,8 +230,8 @@ private fun NovelReadViewContent(
                             .currentChapterModel
                             ?.name
                             ?: "Ch ${viewModel.list.size - viewModel.currentChapter}",
-                        // The sheet only holds the recap toggle, so with no engine the icon does nothing
-                        onSettingsClick = { if (recapAvailable) showReaderSettings = true },
+                        // The sheet only holds the recap toggle, so with no engine there is nothing to open
+                        onSettingsClick = { showReaderSettings = true }.takeIf { recapAvailable },
                         showBlur = showBlur,
                         windowInsets = TopAppBarDefaults.windowInsets,
                         modifier = Modifier.setBlurKind(
@@ -276,6 +278,7 @@ private fun NovelReadViewContent(
                 }
             }
         ) { p ->
+            val barPadding = rememberBarPadding(p)
             Box(
                 modifier = Modifier.setBlurKindSource(blurKindState),
             ) {
@@ -316,6 +319,8 @@ private fun NovelReadViewContent(
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
                                 .verticalScroll(chapterScroll)
+                                // Inside the scroll, so the text starts clear of the bars and still scrolls under them
+                                .padding(barPadding)
                                 .fillMaxSize()
                         ) {
                             ChapterRecapBar(viewModel, chapter)
@@ -353,6 +358,18 @@ private fun NovelReadViewContent(
             }
         }
     }
+}
+
+/**
+ * [padding] as it is while the bars show. It shrinks when they hide, and following it would make the
+ * text jump on every tap. A window of another size starts over.
+ */
+@Composable
+internal fun rememberBarPadding(padding: PaddingValues): PaddingValues {
+    val largest = remember(LocalWindowInfo.current.containerSize) { arrayOf(0.dp, 0.dp) }
+    largest[0] = maxOf(largest[0], padding.calculateTopPadding())
+    largest[1] = maxOf(largest[1], padding.calculateBottomPadding())
+    return PaddingValues(top = largest[0], bottom = largest[1])
 }
 
 @Composable
