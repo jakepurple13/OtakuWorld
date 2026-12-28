@@ -3,14 +3,21 @@ package com.programmersbox.animeworldtv.link
 import android.app.Application
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -81,6 +88,7 @@ class LinkQuestionDialogTest {
         override val lifecycle = LifecycleRegistry(this)
     }
     private val front = TvFront(navigation, EpisodeLoader()).also { it.follow(activity.lifecycle) }
+    private val typing by lazy { LinkTyping(LinkServer(LinkedPhones { error("unused") }, "Living room")) }
     private val questions = MutableStateFlow<LinkQuestion?>(null)
     private var pagePresses = 0
 
@@ -93,6 +101,14 @@ class LinkQuestionDialogTest {
 
     /** As while a title from a phone opens. */
     private var isLoading by mutableStateOf(false)
+
+    /** As the one of the search, which has no text panel. */
+    private val field = FocusRequester()
+
+    private var isTyping by mutableStateOf(false)
+
+    /** How often the page handled Back. Null while it doesn't. */
+    private var pageBacks by mutableStateOf<Int?>(null)
 
     private fun question(name: String = "MacBook", number: String = "482 913") = LinkQuestion(name, number)
 
@@ -107,8 +123,19 @@ class LinkQuestionDialogTest {
             val memory = rememberTvFocusMemory()
             key(isRecreated) {
                 TvTheme {
-                    LinkQuestionHost(questions, front) {
+                    LinkQuestionHost(questions, front, typing) {
+                        BackHandler(enabled = pageBacks != null) { pageBacks = pageBacks!! + 1 }
                         Box {
+                            CompositionLocalProvider(LocalLinkTyping provides typing) {
+                                Box(
+                                    Modifier
+                                        .size(10.dp)
+                                        .typedFromPhone("Search", "", onText = {}, onDone = {})
+                                        .focusRequester(field)
+                                        .focusProperties { canFocus = isTyping }
+                                        .focusable()
+                                )
+                            }
                             val keys = listOf("one", "two", "three")
                             Row {
                                 keys.forEach {
@@ -353,6 +380,105 @@ class LinkQuestionDialogTest {
             }
         }
         assertTrue(shownFrames > 0)
+    }
+
+    // The server asked just before that whether it may
+    @Test
+    fun neverOverAFieldThatIsBeingTypedIn() {
+        fun type() = compose.runOnUiThread {
+            isTyping = true
+            Snapshot.sendApplyNotifications()
+        }
+        showPage()
+        type()
+        compose.waitForIdle()
+        compose.runOnUiThread { field.requestFocus() }
+        compose.waitForIdle()
+        assertTrue(typing.field.value != null)
+        val first = ask()
+        assertFalse(isShown("Link this computer?"))
+        assertEquals(false, first.said)
+        // The field never lost its focus
+        assertTrue(typing.field.value != null)
+        questions.value = null
+        compose.runOnUiThread { isTyping = false }
+        compose.passTime(400)
+        assertEquals(null, typing.field.value)
+
+        ask()
+        button("Don't link").assertIsFocused()
+    }
+
+    @Test
+    fun aClickThatBeganInTheFirstSecondDoesNothing() {
+        showPage()
+        val question = ask()
+        button("Link").performTouchInput { down(center) }
+        compose.passTime(1_000)
+        button("Link").performTouchInput { up() }
+        compose.passTime(80)
+        assertEquals(null, question.said)
+
+        button("Link").performTouchInput { click() }
+        compose.passTime(80)
+        assertEquals(true, question.said)
+    }
+
+    @Test
+    fun aQuickSecondBackDoesNotLeaveTheApp() {
+        showPage()
+        pageBacks = 0
+        askAndWait()
+        // The first one answers
+        repeat(12) {
+            compose.pressBack()
+            assertFalse("Back $it", compose.activity.isFinishing)
+            compose.runOnUiThread { Snapshot.sendApplyNotifications() }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        assertFalse(isShown("Don't link") && pageBacks == 0)
+        compose.passTime(800)
+        val before = pageBacks!!
+        compose.pressBack()
+        assertEquals(before + 1, pageBacks)
+    }
+
+    @Test
+    fun okThatWasMeantForItDoesNothingOnceItIsGone() {
+        showPage()
+        askAndWait()
+        questions.value = null
+        // Each press takes some time too
+        repeat(7) {
+            compose.runOnUiThread { Snapshot.sendApplyNotifications() }
+            compose.mainClock.advanceTimeByFrame()
+            compose.press(Key.DirectionCenter)
+        }
+        assertEquals(0, pagePresses)
+        compose.passTime(500)
+        button("two").assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(1, pagePresses)
+
+        // Held over the end of the question
+        askAndWait()
+        send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN)
+        questions.value = null
+        repeat(20) { send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, repeat = it + 1) }
+        send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP)
+        assertEquals(1, pagePresses)
+        press(Key.DirectionCenter)
+        assertEquals(2, pagePresses)
+    }
+
+    @Test
+    fun okWorksAtOnceAfterAnAnswer() {
+        showPage()
+        askAndWait()
+        press(Key.DirectionCenter)
+        assertFalse(isShown("Don't link") && pageFocus.last() != "two")
+        press(Key.DirectionCenter)
+        assertEquals(1, pagePresses)
     }
 
     @Test

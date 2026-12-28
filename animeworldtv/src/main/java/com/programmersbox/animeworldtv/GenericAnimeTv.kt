@@ -71,6 +71,7 @@ import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.link.PlayFromPhone
 import com.programmersbox.animeworldtv.link.PlayerRemote
+import com.programmersbox.animeworldtv.link.isBusy
 import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.onboarding.dataArrived
@@ -233,8 +234,12 @@ val tvAppModule = module {
     single { LinkedPhones { get<LinkStore>().dataStore } }
     single {
         LinkServer(get(), tvName(get())).apply {
-            // On the server's threads. The field is that of the search too, which has no panel.
-            mayAsk = { get<TvFront>().isFree && get<LinkTyping>().field.value == null }
+            // On the server's threads
+            mayAsk = {
+                val front = get<TvFront>()
+                val typing = get<LinkTyping>()
+                front.isFreeUnless { front.isBusy(typing.field.value) }
+            }
         }
     }
     single { LinkHost(get(), get()) }

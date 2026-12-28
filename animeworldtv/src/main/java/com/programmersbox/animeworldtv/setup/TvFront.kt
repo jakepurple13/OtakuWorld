@@ -45,16 +45,18 @@ class TvFront(
     val isBusy: Boolean get() = isWatching || textPanels > 0
 
     /** A page of Android may open now: this app is in front, and the user isn't busy. On any thread. */
-    val isFree: Boolean
-        get() {
-            // All of one moment, or a page that goes meanwhile could be read after it is gone
-            val now = Snapshot.takeSnapshot()
-            return try {
-                now.enter { isResumed.value && !isBusy }
-            } finally {
-                now.dispose()
-            }
+    val isFree: Boolean get() = isFreeUnless { isBusy }
+
+    /** As [isFree], for what has another idea of [isBusy]. */
+    internal fun isFreeUnless(isBusy: () -> Boolean): Boolean {
+        // All of one moment, or a page that goes meanwhile could be read after it is gone
+        val now = Snapshot.takeSnapshot()
+        return try {
+            now.enter { isResumed.value && !isBusy() }
+        } finally {
+            now.dispose()
         }
+    }
 
     fun follow(lifecycle: Lifecycle) = lifecycle.addObserver(
         LifecycleEventObserver { _, event ->

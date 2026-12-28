@@ -173,7 +173,7 @@ fun TvRoot() {
                     LookSweepHost(
                         canSweep = { !episodeLoader.isWatching(actions.backStack.lastOrNull()) && !appearance.colorVision.hasVideo }
                     ) {
-                        LinkQuestionHost(koinInject<LinkServer>().question, front) {
+                        LinkQuestionHost(koinInject<LinkServer>().question, front, koinInject<LinkTyping>()) {
                             TvShell(actions, episodeLoader) { key ->
                                 // Shared code can open pages that only the other apps have
                                 try {
