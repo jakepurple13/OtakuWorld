@@ -37,15 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -72,12 +66,10 @@ import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvSwitch
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.ui.steps
 
 /** How long a press on a switch waits for the stored value, for one that comes before it. */
 private const val QUICK_PRESS_MILLIS = 1_000L
-
-/** The shortest time between two steps while Left or Right is held. A remote repeats it every 50 ms. */
-private const val STEP_MILLIS = 120L
 
 /** How far the list goes beyond its rows on both sides, so that it doesn't cut off a focused one. */
 internal val RowInset = 8.dp
@@ -339,7 +331,7 @@ internal fun RowsPanel(visible: Boolean, rows: List<SettingsRow>, onDismiss: () 
                     title = row.title,
                     detail = "${row.value}. Left and Right change it.",
                     closes = false,
-                    onLeftRight = { row.onStep(it > 0) },
+                    onStep = row.onStep,
                 ) {}
             )
 
@@ -484,35 +476,5 @@ private class SwitchPresses {
 
     fun onStored(on: Boolean) {
         if (on == asked) asked = null
-    }
-}
-
-/** Keeps Left and Right for [onStep]. Without it they do what they do in every row. */
-@Composable
-private fun Modifier.steps(onStep: ((up: Boolean) -> Unit)?): Modifier {
-    val keys = remember { StepKeys() }
-    if (onStep == null) return this
-    return onFocusChanged { if (!it.hasFocus) keys.release() }.onKeyEvent {
-        if (it.key != Key.DirectionLeft && it.key != Key.DirectionRight) return@onKeyEvent false
-        val event = it.nativeKeyEvent
-        if (it.type == KeyEventType.KeyDown && keys.press(event.repeatCount, event.eventTime)) onStep(it.key == Key.DirectionRight)
-        true
-    }
-}
-
-private class StepKeys {
-    private var isPressed = false
-    private var lastStep = 0L
-
-    /** Whether to step. Not for the repeats of a key that was already down when the row got focus. */
-    fun press(repeat: Int, time: Long): Boolean {
-        if (repeat == 0) isPressed = true
-        if (!isPressed || (repeat > 0 && time - lastStep < STEP_MILLIS)) return false
-        lastStep = time
-        return true
-    }
-
-    fun release() {
-        isPressed = false
     }
 }

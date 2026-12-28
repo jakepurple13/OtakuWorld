@@ -33,8 +33,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -42,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.settings.ChoiceRow
 import com.programmersbox.animeworldtv.settings.ItemsRow
 import com.programmersbox.animeworldtv.settings.OpenRow
@@ -66,9 +73,10 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 internal const val SAMPLE_TAG = "sample"
+internal const val COLOR_NAME_TAG = "colorName"
 
-/** How long focus has to stay on a color to choose it. A key that is held moves on every 50 ms. */
-private const val REST_MILLIS = 150L
+/** How long focus has to stay on a color to choose it. Longer than between two presses of somebody who walks past the colors. */
+private const val REST_MILLIS = 500L
 
 /** What the app looks like. Every change shows on this page. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -86,7 +94,7 @@ internal object LookStep : StepContent {
         SettingsRows(
             if (rows == null) emptyList() else listOfNotNull(
                 ItemsRow("theme", "Theme", start = appearance.look.theme.name) { items ->
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                         ThemeColors(items, appearance.look, rows.onTheme)
                         SampleCovers()
                     }
@@ -117,16 +125,25 @@ private fun ThemeColors(items: RowItems, look: TvLook, onChoose: (TvThemeColor) 
         }
     }
     var focused by remember { mutableStateOf<TvThemeColor?>(null) }
-    LaunchedEffect(focused) {
-        val theme = focused ?: return@LaunchedEffect
+    // A held key moves on every 50 ms, but only after a pause that is about as long as a rest. It can come up in another row,
+    // and then this is right again with the next press that gets to a color.
+    var isKeyDown by remember { mutableStateOf(false) }
+    LaunchedEffect(focused, isKeyDown) {
+        val theme = focused?.takeUnless { isKeyDown } ?: return@LaunchedEffect
         delay(REST_MILLIS)
-        // Focus can have moved on just now
-        if (focused == theme) onChoose(theme)
+        // Focus can have moved on just now, or be about to
+        if (focused == theme && !isKeyDown) onChoose(theme)
     }
     // Leaving the app isn't resting, and neither is coming back to it
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (focused != null) items.goToStart() }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.onPreviewKeyEvent {
+            if (it.key == Key.DirectionLeft || it.key == Key.DirectionRight) isKeyDown = it.type == KeyEventType.KeyDown
+            false
+        },
+    ) {
         TvThemeColor.entries.forEach { theme ->
             ColorCircle(
                 theme = theme,
@@ -142,6 +159,14 @@ private fun ThemeColors(items: RowItems, look: TvLook, onChoose: (TvThemeColor) 
             )
         }
     }
+    Text(
+        (focused ?: look.theme).name,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        // The circles say it themselves
+        modifier = Modifier.testTag(COLOR_NAME_TAG).semantics { hideFromAccessibility() },
+    )
 }
 
 @Composable

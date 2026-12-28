@@ -16,12 +16,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -165,7 +168,9 @@ class PlayerStepTest {
     }
 
     private fun assertMarked(name: String) = listOf("Classic", "Floating", "Cinematic").forEach {
-        card(it).assert(hasText(if (it == name) "$it (selected)" else it))
+        // Without a word, which could take another line
+        if (it == name) card(it).assertIsSelected() else card(it).assertIsNotSelected()
+        card(it).assert(hasText(it))
     }
 
     private fun waitForStyle(style: PlayerStyle) = compose.runUntil { runBlocking { videoPlayerStyle.get() } == style }
@@ -235,6 +240,22 @@ class PlayerStepTest {
         compose.press(Key.DirectionUp)
         card("Cinematic").assertIsFocused()
         assertMarked("Cinematic")
+    }
+
+    @Test
+    fun the_chosen_style_moves_nothing() {
+        show()
+        listOf(1f, 1.3f).forEach { scale ->
+            fontScale = scale
+            val places = PlayerStyle.entries.map { style ->
+                runBlocking { videoPlayerStyle.set(style) }
+                compose.runUntil { compose.onAllNodes(isSelected() and hasText(style.label, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                // The cards too. Which names take another line depends on the font.
+                PlayerStyle.entries.map { card(it.label).getBoundsInRoot().bottom } +
+                        listOf(AUTO, LANGUAGES, STYLE).map { row(it).getBoundsInRoot().top }
+            }
+            assertEquals("At $scale: $places", 1, places.distinct().size)
+        }
     }
 
     /** One that has no focus. */

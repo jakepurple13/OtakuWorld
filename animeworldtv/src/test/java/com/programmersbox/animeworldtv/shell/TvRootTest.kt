@@ -2321,7 +2321,7 @@ class TvRootTest {
         ok()
         waitForStep("Set up the player")
         compose.press(Key.DirectionUp)
-        waitForFocus("Classic (selected)")
+        waitForFocus("Classic")
         compose.press(Key.DirectionDown, times = 3)
         waitForFocus("Size, font and color")
         ok()

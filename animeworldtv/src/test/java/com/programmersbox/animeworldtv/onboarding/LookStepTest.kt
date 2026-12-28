@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.onboarding
 
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
@@ -34,6 +37,7 @@ import androidx.compose.ui.test.isNotFocusable
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -46,6 +50,7 @@ import androidx.datastore.core.DataStore
 import androidx.lifecycle.Lifecycle
 import androidx.tv.material3.MaterialTheme
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
+import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -97,6 +102,7 @@ import org.koin.compose.KoinIsolatedContext
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -254,6 +260,7 @@ class LookStepTest {
         stopClock()
         move(Key.DirectionRight, times = 5)
         color(TvThemeColor.Magenta).assertIsFocused()
+        compose.passTime(320)
         assertEquals(TvThemeColor.Crimson, appearance.look.theme)
         waitForTheme(TvThemeColor.Magenta)
         assertEquals(1, sweeps.size)
@@ -269,6 +276,86 @@ class LookStepTest {
         assertEquals(2, sweeps.size)
         assertCameFrom(TvThemeColor.Cyan)
         assertNothingChanges(TvThemeColor.Cyan)
+    }
+
+    /** From the last color, as somebody with a remote does it. */
+    @Test
+    fun walking_back_to_next_chooses_nothing() {
+        runBlocking { tvThemeColor.set(TvThemeColor.Custom) }
+        show()
+        compose.press(Key.DirectionUp)
+        color(TvThemeColor.Custom).assertIsFocused()
+        stopClock()
+        repeat(6) {
+            // About 300 ms with the press itself
+            compose.press(Key.DirectionLeft)
+            compose.passTime(240)
+        }
+        color(TvThemeColor.Crimson).assertIsFocused()
+        move(Key.DirectionLeft)
+        row("Next").assertIsFocused()
+        assertNothingChanges(TvThemeColor.Custom)
+        assertEquals(0, sweeps.size)
+    }
+
+    @Test
+    fun a_held_key_is_no_rest() {
+        runBlocking { tvThemeColor.set(TvThemeColor.Custom) }
+        show()
+        compose.press(Key.DirectionUp)
+        stopClock()
+        // All the way, with the repeats of a remote
+        compose.hold(Key.DirectionLeft)
+        compose.onNode(isRoot()).performKeyInput { repeat(6) { pressKey(Key.DirectionLeft) } }
+        row("Next").assertIsFocused()
+        assertNothingChanges(TvThemeColor.Custom)
+
+        // However long the first repeat takes
+        move(Key.DirectionUp)
+        compose.onNode(isRoot()).performKeyInput { keyDown(Key.DirectionLeft) }
+        color(TvThemeColor.Magenta).assertIsFocused()
+        assertNothingChanges(TvThemeColor.Custom)
+        assertEquals(0, sweeps.size)
+        compose.onNode(isRoot()).performKeyInput { keyUp(Key.DirectionLeft) }
+        compose.passTime(320)
+        assertEquals(TvThemeColor.Custom, appearance.look.theme)
+        waitForTheme(TvThemeColor.Magenta)
+        assertEquals(1, sweeps.size)
+
+        // Let go in another row, which this row doesn't see
+        move(Key.DirectionLeft, times = 4)
+        compose.onNode(isRoot()).performKeyInput { keyDown(Key.DirectionLeft) }
+        compose.onNode(isRoot()).performKeyInput { keyUp(Key.DirectionLeft) }
+        move(Key.DirectionLeft)
+        row("Next").assertIsFocused()
+        move(Key.DirectionUp)
+        color(TvThemeColor.Magenta).assertIsFocused()
+        assertNothingChanges(TvThemeColor.Magenta)
+        move(Key.DirectionRight)
+        waitForTheme(TvThemeColor.Custom)
+    }
+
+    @Test
+    fun the_name_of_the_color_is_under_the_circles() {
+        show()
+        val name = compose.onNodeWithTag(COLOR_NAME_TAG)
+        name.assert(hasText("Crimson"))
+        // The circle says it already
+        name.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        val place = name.getBoundsInRoot()
+        compose.press(Key.DirectionUp)
+        stopClock()
+        TvThemeColor.entries.drop(1).forEach {
+            move(Key.DirectionRight)
+            name.assert(hasText(it.name))
+            assertEquals(place.top, name.getBoundsInRoot().top)
+            assertEquals(place.bottom, name.getBoundsInRoot().bottom)
+        }
+        assertTrue(place.top >= color(TvThemeColor.Green).getBoundsInRoot().bottom)
+        assertTrue(place.bottom <= samples()[0].getBoundsInRoot().top)
+        move(Key.DirectionDown)
+        name.assert(hasText("Crimson"))
+        assertEquals(TvThemeColor.Crimson, appearance.look.theme)
     }
 
     @Test
@@ -368,6 +455,7 @@ class LookStepTest {
         compose.passTime(100)
         assertEquals(backgroundOf(TvThemeColor.Crimson), corner())
         compose.press(Key.DirectionRight)
+        ok()
         waitForColors(TvThemeColor.Green)
         compose.passTime(100)
         // The first one is over, and only the new one is on the screen
@@ -474,6 +562,28 @@ class LookStepTest {
     }
 
     @Test
+    fun a_held_key_changes_the_strength_as_in_settings() {
+        fun full() = stored.value.copy(colorBlindnessType = ColorBlindnessType.Tritanopia, colorVisionStrength = 1f)
+        stored.value = full()
+        show()
+        compose.press(Key.DirectionUp)
+        goTo(VISION)
+        ok()
+        waitForFocus("Tritanopia")
+        goTo("Strength")
+        compose.hold(Key.DirectionLeft)
+        val inPanel = stored.value.colorVisionStrength
+        compose.pressBack()
+
+        stored.value = full()
+        showSettings()
+        goTo("Strength")
+        compose.hold(Key.DirectionLeft)
+        assertEquals(stored.value.colorVisionStrength, inPanel)
+        assertTrue("$inPanel", checkNotNull(inPanel) < .9f)
+    }
+
+    @Test
     @Config(sdk = [30])
     fun no_color_vision_before_android_12() {
         stored.value = stored.value.copy(colorBlindnessType = ColorBlindnessType.Tritanopia)
@@ -508,6 +618,18 @@ class LookStepTest {
         goTo("Color details from cover")
         ok()
         compose.runUntil { stored.value.amoledMode && !stored.value.usePalette }
+        goTo(VISION)
+        ok()
+        waitForFocus("Off")
+        goTo("Deuteranopia")
+        ok()
+        compose.runUntil { exists("Strength") }
+        goTo("Simulate")
+        ok()
+        goTo("Strength")
+        compose.press(Key.DirectionRight)
+        compose.runUntil { stored.value.colorVisionStrength == .8f }
+        compose.pressBack()
 
         showSettings()
         row("Theme").assert(hasText("Custom"))
@@ -515,20 +637,52 @@ class LookStepTest {
         row("AMOLED black").assertIsOn()
         row("Color details from cover").assertIsOff()
         row(CARD_SIZE).assert(hasText("Large"))
-        choose("Theme", "Yellow")
-        compose.runUntil { storedTheme() == TvThemeColor.Yellow }
+        goTo("Strength")
+        row(VISION).assert(hasText("Deuteranopia"))
+        row("Color vision mode").assert(hasText("Simulate"))
+        row("Strength").assert(hasText("80%"))
+        compose.press(Key.DirectionLeft, times = 3)
+        compose.runUntil { stored.value.colorVisionStrength == .5f }
+        compose.press(Key.DirectionUp, times = 12)
+        waitForFocus("Theme")
+        choose("Custom color", "Sky")
+        compose.runUntil { runBlocking { tvCustomColor.get() } == TvCustomColor.Sky }
+        goTo("AMOLED black")
+        ok()
+        goTo("Color details from cover")
+        ok()
+        compose.runUntil { !stored.value.amoledMode && stored.value.usePalette }
         choose(CARD_SIZE, "Small")
         compose.runUntil { runBlocking { tvCardSize.get() } == TvCardSize.Small }
         choose(VISION, "Tritanopia")
+        choose("Color vision mode", "Correct")
 
+        inSettings = false
+        waitForFocus("Next")
+        compose.press(Key.DirectionUp)
+        color(TvThemeColor.Custom).assertIsFocused().assertIsSelected()
+        row("Custom color").assert(hasText("Sky"))
+        row(CARD_SIZE).assert(hasText("Small"))
+        row("AMOLED black").assertIsOff()
+        row("Color details from cover").assertIsOn()
+        goTo(VISION)
+        row(VISION).assert(hasText("Tritanopia"))
+        ok()
+        waitForFocus("Tritanopia")
+        row("Correct").assertIsSelected()
+        goTo("Strength")
+        compose.onNode(isFocused()).assert(hasText("50%", substring = true))
+        compose.pressBack()
+
+        // The theme itself, which would have hidden the row above
+        showSettings()
+        choose("Theme", "Yellow")
+        compose.runUntil { storedTheme() == TvThemeColor.Yellow }
         inSettings = false
         waitForFocus("Next")
         compose.press(Key.DirectionUp)
         color(TvThemeColor.Yellow).assertIsFocused().assertIsSelected()
         assertFalse(exists("Custom color"))
-        row(CARD_SIZE).assert(hasText("Small"))
-        goTo(VISION)
-        row(VISION).assert(hasText("Tritanopia"))
     }
 
     private fun isCutOff(text: String): Boolean {
@@ -547,6 +701,8 @@ class LookStepTest {
 
     @Test
     fun large_text_and_large_cards() {
+        // A TV scrolls a list in another way than a phone
+        shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         runBlocking {
             tvThemeColor.set(TvThemeColor.Custom)
             tvCardSize.set(TvCardSize.Large)
@@ -561,7 +717,7 @@ class LookStepTest {
         listOf("Custom color", CARD_SIZE, "AMOLED black", "Color details from cover", VISION).forEach {
             compose.press(Key.DirectionDown)
             val bounds = row(it).assertIsFocused().getBoundsInRoot()
-            assertTrue("$it $bounds", bounds.top >= TvSizes.SafeY - 2.dp && bounds.bottom <= 540.dp && bounds.height >= 46.dp)
+            assertTrue("$it $bounds", bounds.top >= TvSizes.SafeY - 2.dp && bounds.bottom <= 542.dp - TvSizes.SafeY && bounds.height >= 46.dp)
             assertFalse(it, isCutOff(it))
         }
         compose.press(Key.DirectionUp, times = 5)

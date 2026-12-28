@@ -56,6 +56,7 @@ internal object PlayerStep : StepContent {
                             save { videoPlayerStyle.set(it) }
                         },
                         spacing = 12.dp,
+                        marksPicture = true,
                         cardModifier = { items.place(it.name) },
                     )
                 },

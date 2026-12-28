@@ -89,6 +89,7 @@ internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key
  * @param closes whether choosing this row closes the panel. It closes before [onClick] runs, so [onClick] may open
  * the next one.
  * @param onLeftRight gets -1 for Left and 1 for Right, for a row with a value to change
+ * @param onStep the same for a value that changes at a rate one can follow while the key is held
  */
 data class TvPanelItem(
     val key: String,
@@ -101,6 +102,7 @@ data class TvPanelItem(
     val closes: Boolean = true,
     val trailing: ImageVector? = null,
     val onLeftRight: ((direction: Int) -> Unit)? = null,
+    val onStep: ((up: Boolean) -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -153,7 +155,7 @@ fun TvPanel(
                             if (item.closes) onDismiss()
                             item.onClick()
                         },
-                        modifier = Modifier.leftRight(item.onLeftRight).checked(item.checked).focusMemory(memory, item.key),
+                        modifier = Modifier.leftRight(item.onLeftRight).steps(item.onStep).checked(item.checked).focusMemory(memory, item.key),
                     )
                 }
             }
