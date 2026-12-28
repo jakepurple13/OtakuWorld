@@ -53,8 +53,10 @@ open the same novel from Favorites.
 
 - Chapter downloads. `GenericSharedNovel.downloadChapter` is empty today and stays so. The API service
   reports `canDownload = false`.
-- `fetchViaWebview` (3 of 393 official plugins), solving Cloudflare or captcha checks, and reading a
-  site's web storage. The `require` names exist and fail with a clear message.
+- `fetchViaWebview` (3 of 393 official plugins) and solving Cloudflare or captcha checks. The
+  `require` name exists and fails with a clear message.
+- Reading a site's web storage. `localStorage` and `sessionStorage` are always empty, as they are in
+  LNReader before a web login.
 - `fetchProto` (1 plugin) and `BigInt` (1 plugin).
 - Search filter UI and `getFilterSuggestions`. Plugins get their default filter values.
 - A plugin's `customCSS` and `customJS` (2 plugins use `customCSS`, none `customJS`).
