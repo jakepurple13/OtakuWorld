@@ -22,6 +22,7 @@ import com.programmersbox.supabaseintegration.sync.BackupPreferenceRepository
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
 import com.programmersbox.supabaseintegration.sync.FullSyncHandler
 import com.programmersbox.supabaseintegration.sync.SupabaseAppId
+import com.programmersbox.supabaseintegration.sync.SyncConfig
 import com.programmersbox.supabaseintegration.sync.SyncConfigDataStore
 import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
 import com.programmersbox.supabaseintegration.sync.SyncEngine
@@ -29,6 +30,7 @@ import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.supabaseintegration.sync.syncprocessor.ChaptersWatchedSyncProcessor
 import com.programmersbox.supabaseintegration.sync.syncprocessor.FavoritesSyncer
 import com.programmersbox.supabaseintegration.sync.syncprocessor.NotesSyncProcessor
+import com.programmersbox.supabaseintegration.sync.syncprocessor.SyncProcessor
 import com.programmersbox.supabaseintegration.ui.viewmodel.BackupPreferencesViewModel
 import dev.jordond.connectivity.Connectivity
 import io.github.jan.supabase.annotations.SupabaseInternal
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 
 internal inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any? = { method, _ -> error(method) }) =
     Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
@@ -63,10 +66,29 @@ internal fun startSupabase() {
     }
 }
 
-/** The sync of a TV without tables. Its project signs in everybody whose password is "right". */
-internal class TestSync(credentials: CredentialManager = NoKeyStore) {
+/**
+ * The sync of a TV. Its project signs in everybody whose password is "right", and has no rows.
+ *
+ * @param isOnline on a metered network, where nothing syncs by itself but what a page starts
+ */
+internal class TestSync(
+    credentials: CredentialManager = NoKeyStore,
+    tables: List<SyncProcessor<*, *>> = emptyList(),
+    isOnline: Boolean = false,
+) {
+    /** For rows: "GET favorite_items". */
+    val requests = CopyOnWriteArrayList<String>()
+
+    /** Before a request for rows is answered. */
+    var beforeRows: suspend () -> Unit = {}
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val project = SupabaseClientEngine(MockEngine { request ->
+        if ("/rest/v1/" in request.url.encodedPath) {
+            requests += "${request.method.value} ${request.url.encodedPath.substringAfterLast('/')}"
+            beforeRows()
+            return@MockEngine respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
         val body = request.body.toByteArray().decodeToString()
         val answer = if ("\"right\"" in body) {
             """{"access_token":"a","refresh_token":"b","expires_in":3600,"token_type":"bearer",
@@ -79,10 +101,10 @@ internal class TestSync(credentials: CredentialManager = NoKeyStore) {
     private val stored = MutableStateFlow(60_000L)
     val config = SyncConfigRepository(SyncConfigDataStore(stored, flowOf(5), stored, stored, {}, {}, {}, {}))
     private val online = object : ConnectivityMonitor {
-        override val isOnline = MutableStateFlow(Connectivity.Status.Disconnected)
+        override val isOnline = MutableStateFlow(if (isOnline) Connectivity.Status.Connected(metered = true) else Connectivity.Status.Disconnected)
     }
     val engine = PullFirstEngine(
-        proxy<SyncEngine>(), clients, SupabaseAppId("animeworld"), emptyList(),
+        proxy<SyncEngine>(), clients, SupabaseAppId("animeworld"), tables,
         object : MigrationPrefs {
             override fun isMigrationComplete() = true
             override fun markMigrationComplete() = Unit
@@ -93,7 +115,7 @@ internal class TestSync(credentials: CredentialManager = NoKeyStore) {
     val manager = SyncManager(
         engine,
         proxy<AuthManager> { method, _ -> if (method == "getAuthState") MutableStateFlow(AuthState.Unauthenticated) else error(method) },
-        online, FullSyncHandler(context),
+        online, FullSyncHandler(context), flowOf(SyncConfig(60_000, 1, 1, 1)),
     )
     val notifier = DefaultInAppNotifier()
     val work = AccountWork(signIn, manager, online, notifier, emptyFlow())

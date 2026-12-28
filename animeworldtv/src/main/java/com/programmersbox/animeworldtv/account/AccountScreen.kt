@@ -94,6 +94,10 @@ data object SyncAdvancedKey : NavKey
 /** On the help site, because a phone can't run the script from a file on GitHub. */
 internal const val UPGRADE_PAGE = "https://jakepurple13.github.io/OtakuWorld/sync/#upgrading-from-an-older-version"
 
+internal const val CHECKING = "Looking for your account…"
+internal const val RAN_OUT = "The sync stopped, because the TV couldn't renew its sign in. It tries again when it has a connection."
+internal const val OFFLINE = "The TV has no network. It syncs by itself once it has one."
+
 /**
  * What [AccountContent] shows.
  *
@@ -135,20 +139,9 @@ fun AccountScreen(
     showCode: () -> Unit = koinInject<SetupPages>()::showCode,
 ) {
     val navActions = LocalNavActions.current
-    val account = signIn.rememberAccount()
-    val status by manager.syncConnectedStatus.collectAsStateWithLifecycle()
-    val outcome by engine.outcome.collectAsStateWithLifecycle()
-    val isSyncing by remember(work) { work.isSyncing }.collectAsStateWithLifecycle(false)
-    val state by work.state.collectAsStateWithLifecycle()
     val connectedPhones by connected.collectAsStateWithLifecycle()
     AccountContent(
-        ui = AccountUi(
-            account = account,
-            status = status,
-            outcome = outcome,
-            isSyncing = isSyncing,
-            running = state.running,
-            failure = state.problem.takeIf { state.last == AccountTask.SignIn || state.last == AccountTask.CreateAccount },
+        ui = rememberAccountUi(signIn, work, engine, manager).copy(
             pollMillis = config.stored { listenForChanges() }?.pollIntervalMs,
             phone = linkedPhones.collectPhones()?.find { it.id in connectedPhones }?.name,
         ),
@@ -162,6 +155,39 @@ fun AccountScreen(
         ),
     )
 }
+
+/** Without what only [AccountScreen] shows. */
+@Composable
+internal fun rememberAccountUi(
+    signIn: SyncSignIn = koinInject(),
+    work: AccountWork = koinInject(),
+    engine: PullFirstEngine = koinInject(),
+    manager: SyncManager = koinInject(),
+): AccountUi {
+    val account = signIn.rememberAccount()
+    val status by manager.syncConnectedStatus.collectAsStateWithLifecycle()
+    val outcome by engine.outcome.collectAsStateWithLifecycle()
+    val isSyncing by remember(work) { work.isSyncing }.collectAsStateWithLifecycle(false)
+    val state by work.state.collectAsStateWithLifecycle()
+    return AccountUi(
+        account = account,
+        status = status,
+        outcome = outcome,
+        isSyncing = isSyncing,
+        running = state.running,
+        failure = state.problem.takeIf { state.last == AccountTask.SignIn || state.last == AccountTask.CreateAccount },
+    )
+}
+
+/** How far signing in is, or that it failed. */
+internal val AccountUi.signInText
+    get() = when {
+        running == AccountTask.SignIn || running == AccountTask.CreateAccount -> "Signing in…"
+        else -> "It didn't work".takeIf { failure != null && failure != SyncProblem.ConfirmFirst }
+    }
+
+internal fun AccountUi.syncText(context: Context) =
+    if (isSyncing) "Syncing…" else outcome.lastSync?.let(context::lastSyncText) ?: "Not synced since the app started"
 
 /** Null until it is known. When the app comes back to the front the session is read again, and what was shown stays meanwhile. */
 @Composable
@@ -206,7 +232,7 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
 
     val rows: List<SettingsRow> = when (val account = ui.account) {
         null -> emptyList()
-        SyncAccount.Checking -> listOf(InfoRow("checking", "Looking for your account…", icon = Icons.Default.CloudQueue))
+        SyncAccount.Checking -> listOf(InfoRow("checking", CHECKING, icon = Icons.Default.CloudQueue))
         SyncAccount.SignedOut -> listOf(
             OpenRow(
                 key = "phone",
@@ -219,10 +245,7 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
                 title = "Type it with the remote",
                 detail = ui.failure?.text ?: "Project address, key, email and password. A linked phone can type them too.",
                 icon = Icons.Default.Keyboard,
-                value = when {
-                    ui.running == AccountTask.SignIn || ui.running == AccountTask.CreateAccount -> "Signing in…"
-                    else -> "It didn't work".takeIf { ui.failure != null && ui.failure != SyncProblem.ConfirmFirst }
-                },
+                value = ui.signInText,
                 announces = true,
                 onClick = actions.type,
             ),
@@ -232,8 +255,7 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
             OpenRow(
                 key = "again",
                 title = "Sign in again",
-                detail = ui.failure?.text
-                    ?: "The sync stopped, because the TV couldn't renew its sign in. It tries again when it has a connection.",
+                detail = ui.failure?.text ?: RAN_OUT,
                 icon = Icons.AutoMirrored.Filled.Login,
                 value = account.email,
                 onClick = actions.type,
@@ -251,7 +273,7 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
                     else -> "Not everything was synced".takeIf { ui.outcome.problem != null && !ui.isSyncing }
                 },
                 icon = Icons.Default.Sync,
-                value = if (ui.isSyncing) "Syncing…" else ui.outcome.lastSync?.let(context::lastSyncText) ?: "Not synced since the app started",
+                value = ui.syncText(context),
                 enabled = ui.status != SyncConnectedStatus.Offline,
                 busy = ui.isSyncing,
                 announces = true,
@@ -358,7 +380,7 @@ private fun statusRow(ui: AccountUi): SettingsRow = when (ui.status) {
     )
 
     SyncConnectedStatus.Offline -> InfoRow(
-        "status", "Offline", "The TV has no network. It syncs by itself once it has one.", Icons.Default.CloudOff,
+        "status", "Offline", OFFLINE, Icons.Default.CloudOff,
     )
 
     SyncConnectedStatus.Idle -> InfoRow("status", "Connecting…", icon = Icons.Default.CloudQueue)

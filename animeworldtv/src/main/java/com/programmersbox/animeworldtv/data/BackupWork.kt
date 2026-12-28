@@ -29,6 +29,15 @@ data class BackupWorkState(val running: BackupTask? = null, val last: BackupTask
 }
 
 /**
+ * How something ended.
+ *
+ * @param message for the user
+ * @param restored the names of the parts that came in
+ * @param isComplete whether nothing of what the user chose is missing
+ */
+data class BackupResult(val message: String, val restored: List<String> = emptyList(), val isComplete: Boolean = false)
+
+/**
  * Saves and restores backups, one thing at a time. It goes on when the page is closed: a restore that stops halfway would leave
  * the TV with half of it.
  *
@@ -46,8 +55,13 @@ class BackupWork(
     private val _state = MutableStateFlow(BackupWorkState())
     val state: StateFlow<BackupWorkState> = _state.asStateFlow()
 
+    private val _lastRestore = MutableStateFlow<BackupResult?>(null)
+
+    /** Since the app started. Unlike [state] it stays when the user goes on. */
+    val lastRestore: StateFlow<BackupResult?> = _lastRestore.asStateFlow()
+
     fun save(place: BackupPlace, keys: Set<String>) = start(BackupTask.Save(place.key)) {
-        "Saved as ${places.save(place, keys).getOrThrow().name}"
+        BackupResult("Saved as ${places.save(place, keys).getOrThrow().name}", isComplete = true)
     }
 
     fun restore(path: String, keys: Set<String>) = start(BackupTask.Restore(path)) {
@@ -63,31 +77,33 @@ class BackupWork(
             // Part of it may be here
             onRestored()
         }
+        val restored = BackupParts.filterKeys { it in keys }.values - failed.toSet()
         // The sync doesn't have to wait for them
         val repos = if (TV_SETTINGS_KEY in keys) restore.repos(restore.repoLinks(file)).size else 0
         if (repos > 0) failed = failed + if (repos == 1) "1 repo link" else "$repos repo links"
-        if (failed.isEmpty()) "Restored" else "Couldn't restore: ${failed.joinToString()}"
+        BackupResult(if (failed.isEmpty()) "Restored" else "Couldn't restore: ${failed.joinToString()}", restored, isComplete = failed.isEmpty())
     }
 
     /** The user has changed something, so the last answer is out of date. */
     fun forgetLast() = _state.update { BackupWorkState(running = it.running) }
 
-    private fun start(task: BackupTask, block: suspend () -> String) {
+    private fun start(task: BackupTask, block: suspend () -> BackupResult) {
         val before = _state.value
         if (before.running != null || !_state.compareAndSet(before, BackupWorkState(running = task))) return
         scope.launch {
-            val message = try {
+            val result = try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackupException) {
-                e.message
+                BackupResult(e.message)
             } catch (e: Exception) {
                 // The message of the exception could show what is in the file
                 Log.w("BackupWork", "Failed: ${e::class.simpleName}")
-                "Something went wrong. Try again."
+                BackupResult("Something went wrong. Try again.")
             }
-            _state.value = BackupWorkState(last = task, message = message)
+            if (task is BackupTask.Restore) _lastRestore.value = result
+            _state.value = BackupWorkState(last = task, message = result.message)
         }
     }
 }

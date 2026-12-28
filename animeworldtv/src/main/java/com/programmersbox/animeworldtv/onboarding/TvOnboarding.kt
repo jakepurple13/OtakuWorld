@@ -26,11 +26,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -76,6 +78,7 @@ internal fun List<KmpSourceInformation>.ofUser() = filter {
  * @param setup the last setup from a phone, or null before the first
  * @param steps those that there are. The others are left out.
  * @param patience how long Home may wait until the end is stored
+ * @param arrived whether the user has brought a backup or an account without a phone's setup
  */
 class TvOnboarding(
     private val navigation: Navigation3Actions,
@@ -86,6 +89,7 @@ class TvOnboarding(
     private val sources: SourceRepository,
     private val steps: Set<OnboardingStep> = OnboardingSteps.keys,
     private val patience: Duration = 3.seconds,
+    arrived: Flow<Boolean> = emptyFlow(),
 ) {
     private val quietly = CoroutineExceptionHandler { _, e -> Log.e(TAG, "Failed: ${e::class.simpleName}") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + quietly)
@@ -99,7 +103,7 @@ class TvOnboarding(
     /** Whether a phone sends what it has, so that some steps may have nothing left to do. */
     private val withPhone = MutableStateFlow(false)
 
-    /** Whether a phone has brought a backup or an account. A later setup without them takes nothing away. */
+    /** Whether a backup or an account has arrived. A later setup without them takes nothing away. */
     private val hasData = MutableStateFlow(false)
 
     private var isRestored = false
@@ -120,11 +124,12 @@ class TvOnboarding(
     init {
         scope.launch { isOver.filterNotNull().collect(::store) }
         scope.launch { setup.collect { if (it.bringsData) hasData.value = true } }
+        scope.launch { arrived.collect { if (it) hasData.value = true } }
     }
 
     /** The steps of the way the user is on, without [OnboardingStep.Done]. For the progress bar. */
     val way: StateFlow<List<OnboardingStep>> = combine(
-        step, reached, withPhone, setup, extensions.rows, extensions.isSkipped, extensions.needsPermission, installs.states, sources.sources,
+        step, reached, withPhone, hasData, setup, extensions.rows, extensions.isSkipped, extensions.needsPermission, installs.states, sources.sources,
     ) { currentWay() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private fun currentWay() = OnboardingStep.entries.filter {

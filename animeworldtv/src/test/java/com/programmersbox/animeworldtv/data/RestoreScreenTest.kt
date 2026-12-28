@@ -2,13 +2,22 @@ package com.programmersbox.animeworldtv.data
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.player.TestPreferences
+import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -122,11 +131,15 @@ class RestoreScreenTest {
     }
 
     /** Both pages, as in the app. */
-    private fun showBoth() = page.show {
+    private fun showBoth(isSetup: Boolean = false) = page.show { Both(isSetup) }
+
+    @Composable
+    private fun Both(isSetup: Boolean) {
         val pages = rememberSaveableStateHolder()
         val top = page.navigation.backStack.last()
         pages.SaveableStateProvider(top.toString()) {
-            if (top is RestoreContentsKey) RestoreContentsScreen(top.path, test.places, test.restore, test.work) else RestoreScreen(test.places)
+            if (top is RestoreContentsKey) RestoreContentsScreen(top.path, test.places, test.restore, test.work, top.isSetup)
+            else RestoreScreen(test.places, isSetup)
         }
     }
 
@@ -213,5 +226,80 @@ class RestoreScreenTest {
         // One whose drive was pulled out, or that never was one of them
         val path = File(test.cache, "b.zip").path
         assertEquals(null, runBlocking { test.places.find(path) })
+    }
+
+    private fun writeWithSettings() =
+        test.write("a.zip", "favorites.json" to favorite, TV_SETTINGS_KEY to """{"switches":{"autoplayNextEpisode":false}}""")
+
+    @Test
+    fun settings_are_off_in_a_setup() {
+        writeWithSettings()
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalNavActions provides page.navigation, LocalNav3Actions provides page.navigation) {
+                WithNotifier { TvTheme { Both(isSetup = true) } }
+            }
+        }
+        page.waitForFocus("a.zip")
+        page.ok()
+        page.waitForFocus("Restore")
+        page.row("Settings").assertIsOff()
+        page.row("Favorites").assertIsOn()
+        page.goTo("Favorites")
+        page.ok()
+        page.goTo("Settings")
+        page.ok()
+
+        // The user's own choice, also after Android has ended the activity
+        restoration.emulateSavedInstanceStateRestore()
+        page.waitFor("Settings")
+        page.row("Settings").assertIsOn()
+        page.row("Favorites").assertIsOff()
+    }
+
+    @Test
+    fun a_backup_is_deleted_in_a_setup() {
+        writeWithSettings()
+        showBoth(isSetup = true)
+        page.waitForFocus("a.zip")
+        delete("a.zip")
+        page.waitForFocus("No backups found")
+    }
+
+    @Test
+    fun settings_are_on_elsewhere() {
+        writeWithSettings()
+        showBoth()
+        page.waitForFocus("a.zip")
+        page.ok()
+        page.waitForFocus("Restore")
+        page.row("Settings").assertIsOn()
+        page.row("Favorites").assertIsOn()
+    }
+
+    @Test
+    fun how_the_last_restore_went_is_kept() {
+        val path = test.write("a.zip", "favorites.json" to favorite, "lists.json" to "[]", "notes.json" to "not a list").path
+        fun restore(path: String, vararg keys: String): BackupResult? {
+            test.work.restore(path, keys.toSet())
+            compose.runUntil { test.work.state.value.last != null }
+            // The page does this when the user changes a switch
+            test.work.forgetLast()
+            return test.work.lastRestore.value
+        }
+        assertEquals(null, test.work.lastRestore.value)
+        assertEquals(
+            BackupResult("Restored", listOf("Favorites", "Lists"), isComplete = true),
+            restore(path, "favorites.json", "lists.json"),
+        )
+        assertEquals(
+            BackupResult("Couldn't restore: Notes", listOf("Favorites"), isComplete = false),
+            restore(path, "favorites.json", "notes.json"),
+        )
+        assertEquals(BackupResult("This backup isn't there any more"), restore("$path.gone", "favorites.json"))
+        // It is about restoring
+        test.work.save(test.places.drives().first(), setOf("favorites.json"))
+        compose.runUntil { test.work.state.value.last is BackupTask.Save }
+        assertEquals(BackupResult("This backup isn't there any more"), test.work.lastRestore.value)
     }
 }

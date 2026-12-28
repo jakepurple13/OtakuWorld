@@ -72,6 +72,7 @@ import com.programmersbox.animeworldtv.link.PlayFromPhone
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.onboarding.TvOnboarding
+import com.programmersbox.animeworldtv.onboarding.dataArrived
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.WatchLog
@@ -180,7 +181,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -267,7 +270,11 @@ val tvAppModule = module {
         )
     }
     single { TvAppearance(get()) }
-    single { TvOnboarding(get(), get(), get<SetupReceiver>().state, get(), get(), get()) }
+    single {
+        // Not made on the main thread, which is starting the app
+        val arrived = flow { emitAll(dataArrived(get<BackupWork>().lastRestore, get<PullFirstEngine>().outcome)) }.flowOn(Dispatchers.Default)
+        TvOnboarding(get(), get(), get<SetupReceiver>().state, get(), get(), get(), arrived = arrived)
+    }
     single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get(), get()) }
     singleOf(::Backup)
     backupProcessor("tvSettings", ::TvSettingsBackup)

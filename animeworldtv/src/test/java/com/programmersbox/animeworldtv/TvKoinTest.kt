@@ -63,7 +63,11 @@ import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.data.BackupWork
 import com.programmersbox.animeworldtv.data.BackupWorkState
 import com.programmersbox.animeworldtv.data.TvStorage
+import com.programmersbox.animeworldtv.downloads.EpisodeFiles
+import com.programmersbox.animeworldtv.downloads.TestDrives
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.onboarding.OnboardingStep
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
@@ -210,6 +214,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.lang.reflect.Proxy
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.reflect.KClass
 
 @RunWith(RobolectricTestRunner::class)
@@ -564,6 +570,32 @@ class TvKoinTest {
         // Each part has something that writes and reads it
         val parts = koin.getAll<BackupProcessor>().map { it.fileName }
         assertEquals(emptySet<String>(), BackupParts.keys - parts.toSet())
+    }
+
+    @Test
+    fun a_restored_backup_leaves_out_its_step_of_the_setup() {
+        val drives = TestDrives()
+        val koin = realKoin(module { single { EpisodeFiles(drives.context) { flowOf(emptyList()) } } })
+        val onboarding = koin.get<TvOnboarding>()
+        fun waitUntil(condition: () -> Boolean) = runBlocking {
+            withTimeout(10_000) {
+                while (!condition()) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    yield()
+                }
+            }
+        }
+        onboarding.start(withPhone = true)
+        waitUntil { OnboardingStep.Data in onboarding.way.value }
+        val folder = koin.get<BackupPlaces>().drives().first().folder.apply { mkdirs() }
+        val file = File(folder, "a.zip")
+        ZipOutputStream(file.outputStream()).use {
+            it.putNextEntry(ZipEntry("favorites.json"))
+            it.write("[]".toByteArray())
+        }
+        koin.get<BackupWork>().restore(file.path, setOf("favorites.json"))
+        waitUntil { OnboardingStep.Data !in onboarding.way.value }
+        drives.delete()
     }
 
     /** Everything that shows what was watched, as the app makes it. */

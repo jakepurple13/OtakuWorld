@@ -129,8 +129,8 @@ fun tvNavGraph(): Module = module {
     navigation<SyncAdvancedKey> { SyncAdvancedScreen() }
     navigation<StatisticsKey> { StatisticsScreen() }
     navigation<BackupKey> { BackupScreen() }
-    navigation<RestoreKey> { RestoreScreen() }
-    navigation<RestoreContentsKey> { RestoreContentsScreen(it.path) }
+    navigation<RestoreKey> { RestoreScreen(isSetup = it.isSetup) }
+    navigation<RestoreContentsKey> { RestoreContentsScreen(it.path, isSetup = it.isSetup) }
     navigation<StorageKey> { StorageScreen() }
     navigation<Screen.AppUpdate> { AppUpdateScreen() }
     navigation<Screen.ReleaseNotesScreen> { ReleaseNotesScreen() }

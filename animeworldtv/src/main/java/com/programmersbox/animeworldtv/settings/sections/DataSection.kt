@@ -45,7 +45,7 @@ internal object DataSection : SectionContent {
                     title = "Restore",
                     detail = "From a backup on this TV or a USB drive",
                     icon = Icons.Default.Restore,
-                ) { navActions.navigate(RestoreKey) },
+                ) { navActions.navigate(RestoreKey()) },
                 OpenRow(
                     key = "folder",
                     title = "Download folder",

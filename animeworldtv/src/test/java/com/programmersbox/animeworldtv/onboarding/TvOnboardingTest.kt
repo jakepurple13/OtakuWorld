@@ -10,6 +10,7 @@ import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.SetupStep
+import com.programmersbox.animeworldtv.data.BackupResult
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.FakeSource
 import com.programmersbox.animeworldtv.extensions.UntrustedSource
@@ -28,6 +29,9 @@ import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.InstallStatus
 import com.programmersbox.animeworldtv.setup.SetupState
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
+import com.programmersbox.animeworldtv.setup.SyncFailure
+import com.programmersbox.animeworldtv.setup.SyncOutcome
+import com.programmersbox.animeworldtv.setup.SyncProblem
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
@@ -64,6 +68,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.time.Duration
+import kotlinx.coroutines.flow.first
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -93,6 +98,9 @@ class TvOnboardingTest {
     private val installs = ExtensionInstalls(installer)
     private lateinit var onboarding: TvOnboarding
 
+    /** Without a phone's setup. */
+    private val arrived = MutableStateFlow(false)
+
     @Before
     fun newTv() {
         otakuDataStore = TestPreferences()
@@ -105,7 +113,7 @@ class TvOnboardingTest {
     fun stop() = scope.cancel()
 
     private fun onboarding(steps: Set<OnboardingStep> = AllSteps.toSet()) =
-        TvOnboarding(navigation, DataStoreHandling(), setups, extensions, installs, sources, steps)
+        TvOnboarding(navigation, DataStoreHandling(), setups, extensions, installs, sources, steps, arrived = arrived)
 
     /** The same TV in a new process, which knows nothing of the phone's setup. */
     private fun newProcess(state: Bundle?) {
@@ -357,6 +365,65 @@ class TvOnboardingTest {
             setup(SetupKind.Extensions to SetupStatus.Failed, names = listOf("a"))
             assertEquals(listOf(Look, Sources, Player, Updates, Tips), walk())
         }
+    }
+
+    @Test
+    fun data_that_the_user_brings_counts_too() {
+        setup(SetupKind.Backup to SetupStatus.Failed, SetupKind.Sync to SetupStatus.Waiting)
+        onboarding.start(withPhone = true)
+        repeat(3) { onboarding.next() }
+        assertEquals(Data, onboarding.step.value)
+        val before = Bundle().also(onboarding::saveTo)
+        arrived.value = true
+        shadowOf(Looper.getMainLooper()).idle()
+        // The user is on it, and Back leads to it
+        assertWay(Look, Sources, Player, Data, Updates, Tips)
+        onboarding.next()
+        assertEquals(Updates, onboarding.step.value)
+        onboarding.back()
+        assertEquals(Data, onboarding.step.value)
+        repeat(4) { onboarding.back() }
+        assertEquals(listOf<NavKey>(WelcomeKey), navigation.backStack.toList())
+
+        // Another sync or restore that fails takes nothing away
+        arrived.value = false
+        shadowOf(Looper.getMainLooper()).idle()
+        onboarding.start(withPhone = true)
+        assertWay(Look, Sources, Player, Updates, Tips)
+        val after = Bundle().also(onboarding::saveTo)
+
+        // Android ends the app, before and after it is there
+        for ((state, isThere) in listOf(before to false, after to true)) {
+            newProcess(state)
+            assertTrue(onboarding.goOn())
+            navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+            onboarding.start(withPhone = true)
+            assertWay(*listOfNotNull(Look, Sources, Player, Data.takeUnless { isThere }, Updates, Tips).toTypedArray())
+        }
+    }
+
+    @Test
+    fun data_that_arrives_before_its_step_leaves_it_out() {
+        onboarding.start(withPhone = true)
+        assertWay(Look, Sources, Player, Data, Updates, Tips)
+        arrived.value = true
+        assertWay(Look, Sources, Player, Updates, Tips)
+    }
+
+    @Test
+    fun what_counts_as_arrived() = runBlocking {
+        val restores = MutableStateFlow<BackupResult?>(null)
+        val sync = MutableStateFlow(SyncOutcome())
+        suspend fun isThere() = dataArrived(restores, sync).first()
+        assertFalse(isThere())
+        restores.value = BackupResult("Couldn't restore: Notes", listOf("Favorites"))
+        sync.value = SyncOutcome(reading = SyncFailure(SyncProblem.NoAnswer))
+        assertFalse(isThere())
+        sync.value = SyncOutcome(lastSync = 1)
+        assertTrue(isThere())
+        sync.value = SyncOutcome()
+        restores.value = BackupResult("Restored", listOf("Favorites"), isComplete = true)
+        assertTrue(isThere())
     }
 
     @Test

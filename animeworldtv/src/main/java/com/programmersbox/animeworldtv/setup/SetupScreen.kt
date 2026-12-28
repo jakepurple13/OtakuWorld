@@ -299,7 +299,7 @@ private val SetupKind.title
         SetupKind.Sync -> "Your sync account"
     }
 
-private val SetupStep.text
+internal val SetupStep.text
     get() = detail ?: when (status) {
         SetupStatus.Waiting -> "Waiting"
         SetupStatus.Running -> "Working on it"

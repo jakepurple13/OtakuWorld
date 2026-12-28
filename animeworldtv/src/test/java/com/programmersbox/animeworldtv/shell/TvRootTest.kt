@@ -24,6 +24,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -74,7 +76,6 @@ import com.programmersbox.animeworldtv.about.release
 import com.programmersbox.animeworldtv.about.testNotes
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.about.testUpdates
-import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.ai.NoAiText
 import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.ai.TvAi
@@ -272,6 +273,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import com.programmersbox.animeworldtv.account.proxy as testProxy
+import com.programmersbox.animeworldtv.data.TV_SETTINGS_KEY
+import com.programmersbox.animeworldtv.data.TestBackups
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -521,6 +524,14 @@ class TvRootTest {
     }
 
     private val subtitles = InMemorySubtitleSettingsRepository()
+    private val sync by lazy { TestSync() }
+    private val lazyBackups = lazy { TestBackups() }
+    private val backups by lazyBackups
+
+    @After
+    fun closeBackups() {
+        if (lazyBackups.isInitialized()) backups.close()
+    }
 
     /** The steps of the setup. One is enough for most of these tests. */
     private var steps = setOf(OnboardingStep.Sources)
@@ -531,7 +542,13 @@ class TvRootTest {
         single { server }
         single { LinkTyping(server) }
         single { linkedPhones }
-        single { testSignIn() }
+        single { sync.signIn }
+        single { sync.work }
+        single { sync.engine }
+        single { sync.manager }
+        single { backups.places }
+        single { backups.restore }
+        single { backups.work }
         single<ActivityDao> { activity }
         single { ActivityRepository(activity, get(), TestSync().manager) }
         single { ExtensionSetup(installer) }
@@ -2301,7 +2318,7 @@ class TvRootTest {
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        goThrough("Make it yours", "Plug in sources", "Set up the player")
+        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data")
         waitForHome()
     }
 
@@ -2332,6 +2349,31 @@ class TvRootTest {
     }
 
     @Test
+    fun a_backup_from_the_data_step() {
+        steps = setOf(OnboardingStep.Data)
+        backups.write("a.zip", "favorites.json" to "[]", TV_SETTINGS_KEY to "{}")
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Bring your data")
+        compose.press(Key.DirectionUp)
+        waitForFocus("Sign in to sync")
+        compose.press(Key.DirectionDown)
+        waitForFocus("Restore a backup")
+        ok()
+        waitForFocus("a.zip")
+        ok()
+        waitForFocus("Restore")
+        compose.onNode(hasText("Settings") and hasClickAction()).assertIsOff()
+        compose.onNode(hasText("Favorites") and hasClickAction()).assertIsOn()
+        compose.pressBack()
+        waitForFocus("a.zip")
+        compose.pressBack()
+        waitForFocus("Restore a backup")
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun with_the_phone() {
         steps = OnboardingSteps.keys
@@ -2358,12 +2400,12 @@ class TvRootTest {
         compose.passTime(500)
         ok()
         // The test's installer adds no source
-        goThrough("Make it yours", "Plug in sources", "Set up the player")
+        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data")
         waitForHome()
     }
 
     @Test
-    fun a_phone_that_brought_all_leaves_only_what_is_of_the_tv() {
+    fun a_phone_that_brought_the_extensions_leaves_out_their_step() {
         steps = OnboardingSteps.keys
         newTv()
         server.start("127.0.0.1")
@@ -2376,7 +2418,7 @@ class TvRootTest {
         waitForFocus("Done")
         compose.passTime(500)
         ok()
-        goThrough("Make it yours", "Set up the player")
+        goThrough("Make it yours", "Set up the player", "Bring your data")
         waitForHome()
     }
 

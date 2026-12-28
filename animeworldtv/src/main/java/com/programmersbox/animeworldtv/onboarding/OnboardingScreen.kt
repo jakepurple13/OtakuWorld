@@ -34,6 +34,7 @@ internal val OnboardingSteps: Map<OnboardingStep, StepContent> = mapOf(
     OnboardingStep.Look to LookStep,
     OnboardingStep.Sources to SourcesStep,
     OnboardingStep.Player to PlayerStep,
+    OnboardingStep.Data to DataStep,
 )
 
 /** The page behind [OnboardingKey]. */
