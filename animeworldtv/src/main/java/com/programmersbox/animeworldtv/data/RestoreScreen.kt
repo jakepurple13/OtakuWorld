@@ -108,6 +108,7 @@ fun RestoreContentsScreen(
 
             else -> contents.rows(
                 off = off,
+                isSetup = isSetup,
                 restoreRow = { keys ->
                     val task = BackupTask.Restore(path)
                     OpenRow(
@@ -167,6 +168,7 @@ fun RestoreContentsScreen(
 
 private fun BackupContents.rows(
     off: List<String>,
+    isSetup: Boolean,
     restoreRow: (keys: Set<String>) -> OpenRow,
     onChange: (key: String, isOn: Boolean) -> Unit,
 ): List<SettingsRow> = buildList {
@@ -182,7 +184,9 @@ private fun BackupContents.rows(
                     key = key,
                     title = name,
                     detail = when {
-                        key == TV_SETTINGS_KEY -> "Replaces those on this TV, but not its look, its drive and its accounts"
+                        key == TV_SETTINGS_KEY -> "Replaces those on this TV, but not its look, its drive and its accounts" +
+                            // They are off there, and the user may miss the repos
+                            if (isSetup) ". Also adds the repo links of the backup" else ""
                         count == 1 -> "1 entry"
                         else -> "$count entries"
                     },
@@ -191,6 +195,7 @@ private fun BackupContents.rows(
             }
         )
     }
+    if (isCutShort) add(InfoRow("rest", "The rest of this backup can't be read", icon = Icons.Default.ErrorOutline))
     if (counts.isEmpty()) {
         add(InfoRow("none", if (hasOthers) "Nothing in it is for a TV" else "This file isn't a backup", icon = Icons.Default.ErrorOutline))
     } else if (hasOthers) {

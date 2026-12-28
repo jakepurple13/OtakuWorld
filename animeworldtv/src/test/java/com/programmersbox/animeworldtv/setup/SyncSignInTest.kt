@@ -548,6 +548,33 @@ class SyncSignInTest {
     }
 
     @Test
+    fun a_restore_knows_whether_the_account_was_read() = test {
+        suspend fun App.isRead(): Boolean {
+            var isRead: Boolean? = null
+            signIn.withoutSending { isRead = it }
+            return isRead!!
+        }
+        val app = App()
+        assertFalse(app.isRead())
+        project.unreadable = setOf("notes")
+        app.signIn.signIn(sync())
+        assertFalse(app.isRead())
+        project.unreadable = emptySet()
+        // It tries again before the restore
+        assertTrue(app.isRead())
+        project.isOnline = false
+        assertFalse(app.isRead())
+        project.isOnline = true
+        project.missing = setOf("notes")
+        assertTrue(app.isRead())
+        // The user doesn't wait for a project that says nothing
+        val answer = CompletableDeferred<Unit>()
+        project.before = { answer.await() }
+        assertFalse(app.isRead())
+        answer.complete(Unit)
+    }
+
+    @Test
     fun nothing_is_sent_during_a_restore() = test {
         val app = App()
         app.syncedThenChangedElsewhere()

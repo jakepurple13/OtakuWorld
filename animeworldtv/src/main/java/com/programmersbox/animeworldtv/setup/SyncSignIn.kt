@@ -79,6 +79,7 @@ private const val MAX_TEXT = 2_000
 private val SIGN_IN_TIME = 30.seconds
 private val SIGN_OUT_TIME = 10.seconds
 private val SYNC_TIME = 5.minutes
+private val READ_TIME = 3.seconds
 
 /** What [SyncConfig] may have: from a minute to a day between two looks for changes. */
 internal val PollMillis = 60_000L..24 * 60 * 60_000L
@@ -200,8 +201,11 @@ class SyncSignIn(
         return sync { engine.firstSync() }
     }
 
-    /** See [PullFirstEngine.withoutSending]. */
-    suspend fun withoutSending(restore: suspend () -> Unit) = engine.withoutSending(restore)
+    /** See [PullFirstEngine.withoutSending]. Reads the account first if that doesn't take long. */
+    suspend fun withoutSending(restore: suspend (isAccountRead: Boolean) -> Unit) {
+        withTimeoutOrNull(READ_TIME) { catchUp() }
+        engine.withoutSending(restore)
+    }
 
     /** After a restore without a sign in. Does nothing if nobody is signed in. */
     suspend fun catchUp() {
@@ -325,7 +329,7 @@ class SyncSignIn(
         }
         val client = if (old != null && before == project) old else replaceProject(project, old)
         if (config != null) this.config.save(config)
-        // What came from the phone isn't marked, because the phone's account has it. This may be another one.
+        // What was sent before isn't marked. This may be another account.
         engine.markEverything()
         withTimeout(SIGN_IN_TIME) { client.enter() }
     }

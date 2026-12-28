@@ -130,16 +130,24 @@ class DataStepTest {
         TestSync(TestCredentials(), listOf(FavoritesSyncer(backups.tv.items, preferences)), isOnline = true)
     }
 
-    /** While set, a restore gets no further than its start before this is complete. */
+    /** While set, a restore waits for it, and no sync can send anything. */
     private var restoreGate: CompletableDeferred<Unit>? = null
+    private val restoreBegan = CompletableDeferred<Unit>()
+    private var beforeSync: () -> Unit = {}
     private val restores by lazy {
         BackupWork(
             backups.places, backups.restore, File(backups.cache, "step"),
             withoutSending = { restore ->
-                restoreGate?.await()
-                sync.signIn.withoutSending(restore)
+                sync.signIn.withoutSending {
+                    restoreBegan.complete(Unit)
+                    restoreGate?.await()
+                    restore(it)
+                }
             },
-            onRestored = sync.work::syncChanges,
+            onRestored = {
+                beforeSync()
+                sync.work.syncChanges()
+            },
         )
     }
     private val installer = object : ExtensionInstaller {
@@ -330,7 +338,8 @@ class DataStepTest {
         compose.runUntil { shows("Restored") }
         backToTheStep(RESTORE)
         waitForRow(RESTORE, "Restored")
-        row(RESTORE).assert(hasText("Favorites, Lists"))
+        // The backup has no lists
+        row(RESTORE).assert(hasText("Favorites"))
         assertNextGoesOn()
     }
 
@@ -391,11 +400,13 @@ class DataStepTest {
         write("favorites.json" to "[${favorite("u")}]")
         signInBefore()
         compose.runUntil { sync.engine.outcome.value.lastSync != null }
-        backups.isSignedIn = true
+        restoreGate = CompletableDeferred()
         show()
         waitForRow(SYNC, EMAIL)
-        sync.requests.clear()
         restore()
+        compose.runUntil { restoreBegan.isCompleted }
+        sync.requests.clear()
+        restoreGate!!.complete(Unit)
         compose.runUntil { "POST favorite_items" in sync.requests }
         assertEquals(listOf("GET favorite_items", "POST favorite_items"), sync.requests.take(2))
     }
@@ -409,7 +420,9 @@ class DataStepTest {
         restore()
         backToTheStep(RESTORE)
         waitForRow(RESTORE, "Restoring…")
-        signInBefore()
+        compose.runUntil { restoreBegan.isCompleted }
+        sync.work.signIn(PROJECT, "key", EMAIL, "right")
+        assertEquals(emptyList<String>(), sync.requests)
         restoreGate!!.complete(Unit)
         waitForRow(RESTORE, "Restored")
         compose.runUntil { "POST favorite_items" in sync.requests }
@@ -436,7 +449,8 @@ class DataStepTest {
         waitForRow(RESTORE, "Restored: Favorites")
         restores.restore("gone.zip", setOf("favorites.json"))
         waitForRow(RESTORE, "This backup isn't there any more")
-        assertFalse(shows("Restored"))
+        // They are still here
+        waitForRow(RESTORE, "Restored: Favorites")
 
         // The way to try again
         goTo(RESTORE)
@@ -509,7 +523,7 @@ class DataStepTest {
         waitForRow(SYNC, "From your phone: Skipped")
         // One that ended before its turn
         setup(SetupStep(SetupKind.Backup, SetupStatus.Done), SetupStep(SetupKind.Sync, SetupStatus.Waiting))
-        waitForRow(RESTORE, "From your phone: Done")
+        waitForRow(RESTORE, "From this TV or a USB drive")
         waitForRow(SYNC, "From your phone: Skipped")
         // What the user did here since is what counts
         signInBefore("wrong")
@@ -519,6 +533,102 @@ class DataStepTest {
         restores.restore(File(backups.folder(), "a.zip").path, setOf("favorites.json"))
         waitForRow(RESTORE, "Restored")
         assertFalse(shows("From your phone"))
+    }
+
+    /** Any account after the phone's try is another one, also when it is gone again. */
+    @Test
+    fun the_phones_answer_is_about_its_own_try() {
+        setups.value = SetupState(
+            "pixel", 1, listOf(SetupStep(SetupKind.Sync, SetupStatus.Failed, "The phone's problem")), emptyList(), isOver = true,
+        )
+        show()
+        waitForRow(SYNC, "From your phone: The phone's problem")
+        val answer = CompletableDeferred<Unit>()
+        sync.beforeSignIn = { answer.await() }
+        sync.work.signIn(PROJECT, "key", EMAIL, "right")
+        waitForRow(SYNC, "Signing in…")
+        assertFalse(shows("From your phone"))
+        answer.complete(Unit)
+        waitForRow(SYNC, "Last sync at")
+        sync.work.signOut()
+        waitForRow(SYNC, "Not signed in")
+        assertFalse(shows("From your phone"))
+    }
+
+    private fun favorite(url: String, chapters: Int, updatedAt: Long, isDirty: Boolean = true) =
+        """{"title":"T","description":"","url":"$url","imageUrl":"","source":"s","numChapters":$chapters,"updatedAt":$updatedAt,"isDirty":$isDirty}"""
+
+    @Test
+    fun a_newer_row_of_an_account_that_was_not_read_survives() {
+        sync.rows = """[{"user_id":"me","app":"animeworld","url":"both","title":"T","description":"","image_url":"","source":"s",
+            "num_chapters":12,"should_check_for_update":true,"updated_at":100,"is_deleted":false}]"""
+        write("favorites.json" to "[${favorite("both", 1, updatedAt = 50)},${favorite("new", 1, updatedAt = 50)}]")
+        sync.beforeRows = { throw IOException() }
+        signInBefore()
+        compose.runUntil { sync.engine.outcome.value.problem != null }
+        show()
+        beforeSync = { sync.beforeRows = {} }
+        restore()
+        compose.runUntil { sync.engine.outcome.value.lastSync != null }
+        val here = runBlocking { backups.tv.items.getAllFavoritesSync() }.associate { it.url to it.numChapters }
+        assertEquals(mapOf("both" to 12, "new" to 1), here)
+        assertTrue(sync.sent.any { "\"new\"" in it })
+        assertFalse(sync.sent.any { "\"both\"" in it })
+    }
+
+    /** All that was here is marked before the sign in, so the restore has to mark what comes after that. */
+    @Test
+    fun a_restore_while_the_sign_in_waits_for_its_answer() {
+        write("favorites.json" to "[${favorite("u", 1, updatedAt = 50, isDirty = false)}]")
+        val asked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        sync.beforeSignIn = {
+            asked.complete(Unit)
+            answer.await()
+        }
+        show()
+        sync.work.signIn(PROJECT, "key", EMAIL, "right")
+        compose.runUntil { asked.isCompleted }
+        restore()
+        compose.runUntil { restores.lastRestore.value != null }
+        answer.complete(Unit)
+        compose.runUntil { sync.engine.outcome.value.lastSync != null }
+        assertTrue("${sync.sent}", sync.sent.any { "\"u\"" in it })
+    }
+
+    @Test
+    fun a_part_that_cannot_be_read() {
+        write("favorites.json" to "[${favorite("u")}]", "notes.json" to "not a list")
+        show()
+        restore()
+        compose.runUntil { shows("Couldn't restore: Notes") }
+        backToTheStep(RESTORE)
+        waitForRow(RESTORE, "Couldn't restore: Notes")
+        waitForRow(RESTORE, "Restored: Favorites")
+        assertEquals(false, restores.lastRestore.value?.isComplete)
+    }
+
+    @Test
+    fun a_backup_without_entries() {
+        write("favorites.json" to "[]", "lists.json" to "[]")
+        show()
+        restore()
+        backToTheStep(RESTORE)
+        waitForRow(RESTORE, "There was nothing in it")
+        assertFalse(shows("Favorites"))
+    }
+
+    @Test
+    fun a_restore_that_android_ended() {
+        // It is only there while one runs
+        File(backups.cache, "step").mkdirs()
+        show()
+        waitForRow(RESTORE, "The restore was interrupted. Start it again.")
+        write("favorites.json" to "[${favorite("u")}]")
+        restore()
+        backToTheStep(RESTORE)
+        waitForRow(RESTORE, "Restored")
+        assertFalse(shows("interrupted"))
     }
 
     @Test

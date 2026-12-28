@@ -77,7 +77,6 @@ class TestBackups {
     }
     val restore = SetupRestore(
         tv.items, tv.lists, tv.notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
-        isSignedIn = { isSignedIn },
     ) { listOf(catalog) }
 
     val phones = MutableStateFlow(emptyList<BackupPlace.Phone>())
@@ -101,8 +100,8 @@ class TestBackups {
 
     /** How many rows there were when the sync was allowed to send again. */
     var rowsWhenSending = 0
-    private suspend fun withoutSending(restore: suspend () -> Unit) {
-        restore()
+    private suspend fun withoutSending(restore: suspend (Boolean) -> Unit) {
+        restore(isSignedIn)
         rowsWhenSending = tv.items.getAllFavoritesSync().size
     }
     val work = BackupWork(places, restore, File(cache, "work"), withoutSending = ::withoutSending, onRestored = { synced++ }, scope = scope)

@@ -12,7 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.programmersbox.anime.shared.link.SetupKind
+import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.animeworldtv.account.AccountKey
+import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.CHECKING
 import com.programmersbox.animeworldtv.account.OFFLINE
 import com.programmersbox.animeworldtv.account.RAN_OUT
@@ -62,11 +64,14 @@ internal object DataStep : StepContent {
 private fun syncRow(setup: SetupState?, onClick: () -> Unit): OpenRow {
     val context = LocalContext.current
     val ui = rememberAccountUi()
+    val work by koinInject<AccountWork>().state.collectAsState()
+    // Once the user has tried it here, the phone's try isn't the last one anymore
+    val fromPhone = setup.textOf(SetupKind.Sync).takeIf { work.running == null && work.last == null }
     val (value, detail) = when (val account = ui.account) {
         null -> null to null
         SyncAccount.Checking -> CHECKING to null
         SyncAccount.SignedOut -> (ui.signInText ?: "Not signed in") to
-            (ui.failure?.text ?: setup.textOf(SetupKind.Sync) ?: "The same on this TV and all of your devices")
+            (ui.failure?.text ?: fromPhone ?: "The same on this TV and all of your devices")
 
         is SyncAccount.Expired -> (ui.signInText ?: account.email ?: "Sign in again") to (ui.failure?.text ?: RAN_OUT)
         is SyncAccount.SignedIn -> (account.email ?: "Signed in") to when {
@@ -113,10 +118,10 @@ private fun restoreRow(setup: SetupState?, onClick: () -> Unit): OpenRow {
     )
 }
 
-/** How that part of the phone's setup went. Null if the phone didn't send it. */
+/** How that part of the phone's setup is going, or why it is missing. Null if it is here, or if the phone didn't send it. */
 private fun SetupState?.textOf(kind: SetupKind): String? =
     // Of a setup that has ended, nothing waits anymore
-    this?.asOf(rows = emptyList(), isSkipped = false)?.steps?.find { it.kind == kind }?.let { "From your phone: ${it.text}" }
+    this?.asOf(rows = emptyList(), isSkipped = false)?.steps?.find { it.kind == kind && it.status != SetupStatus.Done }?.let { "From your phone: ${it.text}" }
 
 /** Whether a restore has brought all that the user chose, or everything of an account is here. */
 internal fun dataArrived(restores: Flow<BackupResult?>, sync: Flow<SyncOutcome>): Flow<Boolean> =

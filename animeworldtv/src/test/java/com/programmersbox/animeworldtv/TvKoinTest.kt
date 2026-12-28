@@ -591,7 +591,7 @@ class TvKoinTest {
         val file = File(folder, "a.zip")
         ZipOutputStream(file.outputStream()).use {
             it.putNextEntry(ZipEntry("favorites.json"))
-            it.write("[]".toByteArray())
+            it.write("""[{"title":"T","description":"","url":"u","imageUrl":"","source":"s"}]""".toByteArray())
         }
         koin.get<BackupWork>().restore(file.path, setOf("favorites.json"))
         waitUntil { OnboardingStep.Data !in onboarding.way.value }

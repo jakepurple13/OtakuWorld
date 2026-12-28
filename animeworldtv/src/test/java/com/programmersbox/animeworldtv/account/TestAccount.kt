@@ -40,6 +40,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +68,7 @@ internal fun startSupabase() {
 }
 
 /**
- * The sync of a TV. Its project signs in everybody whose password is "right", and has no rows.
+ * The sync of a TV. Its project signs in everybody whose password is "right".
  *
  * @param isOnline on a metered network, where nothing syncs by itself but what a page starts
  */
@@ -82,13 +83,24 @@ internal class TestSync(
     /** Before a request for rows is answered. */
     var beforeRows: suspend () -> Unit = {}
 
+    /** Before a sign in is answered. */
+    var beforeSignIn: suspend () -> Unit = {}
+
+    /** What the project answers when it is asked for rows. */
+    var rows = "[]"
+
+    /** The rows that it was sent. */
+    val sent = CopyOnWriteArrayList<String>()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val project = SupabaseClientEngine(MockEngine { request ->
         if ("/rest/v1/" in request.url.encodedPath) {
             requests += "${request.method.value} ${request.url.encodedPath.substringAfterLast('/')}"
             beforeRows()
-            return@MockEngine respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            if (request.method != HttpMethod.Get) sent += request.body.toByteArray().decodeToString()
+            return@MockEngine respond(if (request.method == HttpMethod.Get) rows else "[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
+        beforeSignIn()
         val body = request.body.toByteArray().decodeToString()
         val answer = if ("\"right\"" in body) {
             """{"access_token":"a","refresh_token":"b","expires_in":3600,"token_type":"bearer",

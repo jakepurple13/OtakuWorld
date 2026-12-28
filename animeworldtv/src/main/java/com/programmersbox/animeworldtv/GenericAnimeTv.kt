@@ -163,7 +163,6 @@ import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.sharedtools.backupProcessor
-import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.credentials.AndroidCredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
@@ -238,7 +237,7 @@ val tvAppModule = module {
     single { PlayFromPhone(get(), get(), get()) }
     single { PhonePlayback(get(), get(), get(), get()) }
     single {
-        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get(), get<AuthManager>()::isLoggedIn) { customCatalogs() }
+        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) { customCatalogs() }
     }
     single<ExtensionInstaller> {
         val packages = get<Context>().packageManager
@@ -258,7 +257,10 @@ val tvAppModule = module {
     viewModel { ReposViewModel(get()) { customCatalogs() } }
     single {
         val sync = get<SyncSignIn>()
-        SetupReceiver(get(), get(), get(), sync::signIn, sync::withoutSending, sync::catchUp, File(get<Context>().cacheDir, "setup"))
+        SetupReceiver(
+            get(), get(), get(), sync::signIn, { restore -> sync.withoutSending { restore() } }, sync::catchUp,
+            File(get<Context>().cacheDir, "setup"),
+        )
     }
     single { TvFront(get(), get<GenericAnimeTv>().episodeLoader) }
     single {

@@ -122,9 +122,10 @@ class RestoreScreenTest {
         page.waitForFocus("Cancel")
         compose.press(Key.DirectionDown)
         page.ok()
-        page.waitFor("Restored")
+        page.waitFor("Couldn't restore: Notes")
         assertEquals(1, runBlocking { test.tv.items.getAllFavoritesSync().size })
         assertTrue(page.isShown("Notes", "Can't be read"))
+        test.work.forgetLast()
         // One that only turns out to be bad while it is restored
         test.work.restore(File(test.folder(), "a.zip").path, setOf("favorites.json", "notes.json"))
         page.waitFor("Couldn't restore: Notes")
@@ -244,6 +245,7 @@ class RestoreScreenTest {
         page.ok()
         page.waitForFocus("Restore")
         page.row("Settings").assertIsOff()
+        assertTrue(page.isShown("Settings", "Also adds the repo links of the backup"))
         page.row("Favorites").assertIsOn()
         page.goTo("Favorites")
         page.ok()
@@ -275,11 +277,35 @@ class RestoreScreenTest {
         page.waitForFocus("Restore")
         page.row("Settings").assertIsOn()
         page.row("Favorites").assertIsOn()
+        assertFalse(page.isShown("repo links"))
+    }
+
+    /** At the end of a part nothing is wrong yet, but the rest is missing. */
+    @Test
+    fun a_file_that_breaks_off() {
+        val whole = test.write("a.zip", "favorites.json" to favorite, "notes.json" to "[]")
+        val bytes = whole.readBytes()
+        val second = String(bytes, Charsets.ISO_8859_1).indexOf("notes.json") - 30
+        for (length in listOf(second, second + 35)) {
+            whole.writeBytes(bytes.copyOf(length))
+            test.work.restore(whole.path, setOf("favorites.json"))
+            compose.runUntil { test.work.state.value.last != null }
+            assertEquals(
+                BackupResult("Couldn't restore: the rest of the file", listOf("Favorites"), isComplete = false),
+                test.work.lastRestore.value,
+            )
+            test.work.forgetLast()
+        }
+        showContents("a.zip")
+        page.waitForFocus("Restore")
+        assertTrue(page.isShown("The rest of this backup can't be read"))
+        assertTrue(page.isShown("Favorites", "1 entry"))
     }
 
     @Test
     fun how_the_last_restore_went_is_kept() {
-        val path = test.write("a.zip", "favorites.json" to favorite, "lists.json" to "[]", "notes.json" to "not a list").path
+        val good = test.write("good.zip", "favorites.json" to favorite, "lists.json" to "[]").path
+        val path = test.write("a.zip", "favorites.json" to favorite, "notes.json" to "not a list").path
         fun restore(path: String, vararg keys: String): BackupResult? {
             test.work.restore(path, keys.toSet())
             compose.runUntil { test.work.state.value.last != null }
@@ -289,17 +315,19 @@ class RestoreScreenTest {
         }
         assertEquals(null, test.work.lastRestore.value)
         assertEquals(
-            BackupResult("Restored", listOf("Favorites", "Lists"), isComplete = true),
-            restore(path, "favorites.json", "lists.json"),
+            // There are no lists in it
+            BackupResult("Restored", listOf("Favorites"), isComplete = true),
+            restore(good, "favorites.json", "lists.json"),
         )
         assertEquals(
             BackupResult("Couldn't restore: Notes", listOf("Favorites"), isComplete = false),
             restore(path, "favorites.json", "notes.json"),
         )
-        assertEquals(BackupResult("This backup isn't there any more"), restore("$path.gone", "favorites.json"))
+        // What came in before is still here
+        assertEquals(BackupResult("This backup isn't there any more", listOf("Favorites")), restore("$path.gone", "favorites.json"))
         // It is about restoring
         test.work.save(test.places.drives().first(), setOf("favorites.json"))
         compose.runUntil { test.work.state.value.last is BackupTask.Save }
-        assertEquals(BackupResult("This backup isn't there any more"), test.work.lastRestore.value)
+        assertEquals("This backup isn't there any more", test.work.lastRestore.value?.message)
     }
 }

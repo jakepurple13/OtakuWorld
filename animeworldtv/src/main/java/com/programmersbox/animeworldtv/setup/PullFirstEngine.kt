@@ -101,10 +101,15 @@ class PullFirstEngine(
         migration.markMigrationComplete()
     }
 
-    /** For all that writes older rows. Nothing is sent meanwhile, and everything is read again before the next time. */
-    suspend fun <T> withoutSending(block: suspend () -> T): T = oneAtATime.withLock {
+    /**
+     * For all that writes older rows. Nothing is sent meanwhile, and everything is read again before the next time. The block
+     * hears whether every table that is on was read. One that the project doesn't have has nothing to read.
+     */
+    suspend fun <T> withoutSending(block: suspend (isAccountRead: Boolean) -> T): T = oneAtATime.withLock {
+        val last = account?.takeIf { it.client == clients.clientState.value && it.user == user }
+        val isAccountRead = last != null && enabled().all { it.tableName in last.readAt || it.tableName in last.missing }
         account = null
-        block()
+        block(isAccountRead)
     }
 
     /** Throws if anything goes wrong. */
