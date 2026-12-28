@@ -81,10 +81,16 @@ class JsExtension(
         return jsExtensionJson.decodeFromString<T>(resultJson)
     }
 
-    private suspend fun evaluate(script: String, fileName: String): String = withContext(dispatcher) {
-        check(!closed) { "${manifest.id} was unloaded" }
-        deadline.guard { quickJs.evaluate(script, fileName) } as String
+    private suspend fun evaluate(script: String, fileName: String): String {
+        // Checked before dispatching too: a stopped dispatcher fails with its own message.
+        check(!closeRequested) { unloadedMessage() }
+        return withContext(dispatcher) {
+            check(!closed) { unloadedMessage() }
+            deadline.guard { quickJs.evaluate(script, fileName) } as String
+        }
     }
+
+    private fun unloadedMessage() = "${manifest.id} was unloaded"
 
     /**
      * Frees the QuickJs context on its own thread, after any evaluation already running there, then stops

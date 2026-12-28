@@ -82,4 +82,16 @@ class JSExtensionLoaderTest {
             exception.missing,
         )
     }
+
+    @Test
+    fun callingAnUnloadedExtensionSaysSo() = runTest {
+        val extension = JSExtensionLoader(NoOpHostBridge())
+            .load(SampleExtensionFixture.SCRIPT_TEXT, "sample-extension.js", null)
+        extension.close()
+        extension.awaitClosed()
+
+        val failure = assertFailsWith<IllegalStateException> { extension.getPopular(1) }
+
+        assertEquals("sample-extension was unloaded", failure.message)
+    }
 }

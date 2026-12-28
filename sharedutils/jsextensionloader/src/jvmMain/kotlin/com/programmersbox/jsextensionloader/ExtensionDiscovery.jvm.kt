@@ -3,7 +3,9 @@ package com.programmersbox.jsextensionloader
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import java.io.File
+import java.io.IOException
 import java.net.JarURLConnection
 import java.net.URL
 import java.util.jar.JarFile
@@ -19,17 +21,29 @@ actual class ExtensionDiscovery(
         val files = dir.listFiles { file -> file.extension == "js" || file.extension == "ts" }.orEmpty()
         return files.map { file ->
             val manifestFile = File(dir, "${file.nameWithoutExtension}.manifest.json")
+            var readError: String? = null
+            var scriptText = ""
+            var manifestText: String? = null
+            try {
+                scriptText = file.readText()
+                manifestText = manifestFile.takeIf { it.exists() }?.readText()
+            } catch (e: IOException) {
+                readError = e.message ?: "The file couldn't be read"
+            }
             DiscoveredExtensionSource(
                 sourceId = file.nameWithoutExtension,
                 fileName = file.name,
-                scriptText = file.readText(),
-                companionManifestJson = manifestFile.takeIf { it.exists() }?.readText(),
+                scriptText = scriptText,
+                companionManifestJson = manifestText,
+                readError = readError,
             )
         }
     }
 
     actual suspend fun fetchRemote(url: String): DiscoveredExtensionSource {
-        val scriptText = client.get(url).bodyAsText()
+        val response = client.get(url)
+        if (!response.status.isSuccess()) throw ExtensionDownloadException(response.status.value)
+        val scriptText = response.bodyAsText()
         val fileName = url.substringAfterLast("/")
         return DiscoveredExtensionSource(
             sourceId = fileName.substringBeforeLast("."),
@@ -84,5 +98,27 @@ actual class ExtensionDiscovery(
                 .filter { it.endsWith(".js") || it.endsWith(".ts") }
                 .toList()
         }
+    }
+
+    actual suspend fun saveLocal(source: DiscoveredExtensionSource) {
+        val dir = extensionsDir()
+        dir.mkdirs()
+        File(dir, source.fileName).writeText(source.scriptText)
+        val manifestFile = File(dir, "${source.fileName.substringBeforeLast(".")}.manifest.json")
+        val manifestJson = source.companionManifestJson
+        if (manifestJson != null) manifestFile.writeText(manifestJson) else delete(manifestFile)
+    }
+
+    actual suspend fun deleteLocal(fileName: String) {
+        val dir = extensionsDir()
+        delete(File(dir, fileName))
+        val baseName = fileName.substringBeforeLast(".")
+        if (listOf("js", "ts").none { File(dir, "$baseName.$it").exists() }) {
+            delete(File(dir, "$baseName.manifest.json"))
+        }
+    }
+
+    private fun delete(file: File) {
+        if (!file.delete() && file.exists()) throw IOException("Couldn't delete ${file.name}")
     }
 }
