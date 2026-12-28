@@ -155,7 +155,8 @@ The limits are checked, and the only place for a computer is taken, inside `open
 `TvAnswer.Match` starts the exchange. `mayAsk()` false gives `InUse`. A place that is taken, an address that has to wait (after "Don't
 link" or no answer), and three failures in a row give `Busy`. A failure is every exchange that was started and didn't end in a
 link, whatever ended it and however early. Otherwise somebody in the middle could repeat exchanges, unseen, until the TV's number
-is the one the computer shows. A link sets the count back, and so does starting the server anew.
+is the one the computer shows. A link sets the count back, and so does opening the app again, but not a server that starts
+anew because the network changed.
 
 - [ ] Write the failing tests: `linksWhenBothConfirm` in both orders, then a login with the new secret and token works;
       `notWithoutTheComputersConfirmation`; `notWithoutTheTvs`; `decliningClosesAndSavesNothing`;
