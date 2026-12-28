@@ -2,6 +2,8 @@ package com.programmersbox.animeworldtv.link
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.programmersbox.anime.shared.link.BackupData
+import com.programmersbox.anime.shared.link.BackupEnd
 import com.programmersbox.anime.shared.link.BackupReply
 import com.programmersbox.anime.shared.link.BackupStart
 import com.programmersbox.anime.shared.link.BackupStatus
@@ -27,8 +29,11 @@ import com.programmersbox.anime.shared.link.SetupData
 import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.SetupOffer
 import com.programmersbox.anime.shared.link.SetupPassword
+import com.programmersbox.anime.shared.link.SetupProgress
+import com.programmersbox.anime.shared.link.SetupRefused
 import com.programmersbox.anime.shared.link.SetupStart
 import com.programmersbox.anime.shared.link.TypeText
+import com.programmersbox.anime.shared.link.Typing
 import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.link.loginKey
 import com.programmersbox.anime.shared.link.openAsPhone
@@ -54,6 +59,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -515,6 +521,11 @@ class LinkServerTest {
         server.takeBackups.first { it.isEmpty() }
         assertTrue(phones.phones.first().single().isComputer)
         assertEquals(forComputers, taken(asking.channel))
+        // Nor does it get what is still on its way to the phone
+        val forPhones = listOf(SetupProgress(emptyList()), SetupRefused(LinkRefusal.Busy), BackupStart(1, "backup.zip", 3), BackupData(ByteArray(3)), BackupEnd(1))
+        val forAll = listOf(PlayerState(null), PlayFailed("no"), Typing(null))
+        (forPhones + forAll).forEach { server.send(it, "pixel") }
+        assertEquals(forAll, asking.channel.incoming.take(forAll.size).toList())
         // Its older connection has ended, and its key opens nothing anymore
         assertEquals(emptyList<LinkMessage>(), before.channel.incoming.toList())
         val token = before.welcome.token!!

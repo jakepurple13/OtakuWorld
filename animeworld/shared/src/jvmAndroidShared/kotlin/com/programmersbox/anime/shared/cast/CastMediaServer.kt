@@ -240,7 +240,8 @@ class CastMediaServer(
 
     /** A thread for each connection, as by default, but not for any number of them: anybody in the network can connect. */
     private class LimitedRunner : NanoHTTPD.DefaultAsyncRunner() {
-        // Only the thread that accepts them calls it. NanoHTTPD calls closed for each one, however it ends.
+        // Only the thread that accepts them calls it. NanoHTTPD calls closed once one has ended. A client that vanishes in the
+        // middle of an answer keeps its place until TCP gives up.
         override fun exec(clientHandler: NanoHTTPD.ClientHandler) {
             if (running.size < MAX_CONNECTIONS) super.exec(clientHandler) else clientHandler.close()
         }

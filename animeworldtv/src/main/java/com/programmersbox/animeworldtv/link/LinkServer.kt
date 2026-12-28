@@ -13,8 +13,11 @@ import com.programmersbox.anime.shared.link.MatchRequest
 import com.programmersbox.anime.shared.link.OpenResult
 import com.programmersbox.anime.shared.link.PairRequest
 import com.programmersbox.anime.shared.link.Play
+import com.programmersbox.anime.shared.link.PlayFailed
+import com.programmersbox.anime.shared.link.PlayerState
 import com.programmersbox.anime.shared.link.TvAnswer
 import com.programmersbox.anime.shared.link.TypeText
+import com.programmersbox.anime.shared.link.Typing
 import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.link.loginKey
 import com.programmersbox.anime.shared.link.newLinkSecret
@@ -311,9 +314,12 @@ class LinkServer(
         return LinkInvite(now.address, now.port, now.tvId, tvName, new.code, new.secret, forSetup)
     }
 
-    /** Doesn't wait for the phones. Without [phoneId], it goes to all of them. */
+    /**
+     * Doesn't wait for the phones. Without [phoneId], it goes to all of them. A computer only gets what is for one: it can
+     * have come under the ID of the phone that this was meant for.
+     */
     suspend fun send(message: LinkMessage, phoneId: String? = null) {
-        val to = synchronized(lock) { connections.values.filter { phoneId == null || it.phone.id == phoneId } }
+        val to = synchronized(lock) { connections.values.filter { (phoneId == null || it.phone.id == phoneId) && message.isAllowedTo(it.phone) } }
         to.forEach { if (it.waiting.trySend(message).isFailure) drop(it) }
     }
 
@@ -529,6 +535,10 @@ class LinkServer(
     private fun LinkMessage.isAllowedFrom(phone: LinkedPhone) =
         if (phone.isComputer) this is Play || this is Control || this is TypeText
         else this !is PairRequest && this !is Login && this !is MatchRequest && this !is MatchConfirmed
+
+    /** As [isAllowedFrom], in the other direction. */
+    private fun LinkMessage.isAllowedTo(phone: LinkedPhone) =
+        !phone.isComputer || this is PlayerState || this is PlayFailed || this is Typing
 
     private suspend fun keepPinging(link: LinkSocket) {
         while (true) {

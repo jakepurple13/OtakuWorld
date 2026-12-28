@@ -325,7 +325,9 @@ class TvLink(
             val token = welcome.usableToken() ?: throw LinkException(LINKING_FAILED)
             // Anybody can announce this TV's address under another ID. An older TV doesn't say its own
             val tvId = welcome.tvId ?: tv.deviceId
-            if (!linkIds.matches(tvId)) throw LinkException(LINKING_FAILED)
+            // Nor may a TV take the place of another one by saying that one's ID
+            val isAnothers = tvId != tv.deviceId && tvs.tvs.first().any { it.deviceId == tvId }
+            if (!linkIds.matches(tvId) || isAnothers) throw LinkException(LINKING_FAILED)
             LinkedTv(tvId, cleanTvName(welcome.tvName), token, open.match.secret).also { remember(it, address, tv.port) }
         }
     }

@@ -266,13 +266,27 @@ class TvLinkTest {
     fun theTvItselfSaysItsId() = test {
         val tv = TestTv().start()
         tv.says(tv.id)
-        tvs.add(tv.linked.copy(token = "an-old-token"))
         link.setForeground(true)
         val linked = link.match(tv.open.copy(deviceId = "announced")) { true }.getOrThrow()
         assertEquals(tv.linked, linked)
         assertEquals(listOf(linked), tvs.tvs.first())
         // At the address of this connection, because nothing is found under the ID
         assertEquals(tv.id, until<LinkStatus.Connected>().tv.deviceId)
+    }
+
+    // Or a TV that says the ID of another one would take its place
+    @Test
+    fun aTvUnderAnotherIdReplacesNoLinkedOne() = test {
+        val linked = TestTv("linked").start().linked
+        tvs.add(linked)
+        val tv = TestTv().start()
+        tv.says("linked")
+        assertEquals(linkingFailed, assertIs<LinkException>(link.match(tv.open) { true }.exceptionOrNull()).message)
+        assertEquals(listOf(linked), tvs.tvs.first())
+
+        // One that announced it can: its user compared the number for that TV
+        link.match(tv.open.copy(deviceId = "linked")) { true }.getOrThrow()
+        assertEquals(listOf(tv.token), tvs.tvs.first().map { it.token })
     }
 
     @Test
