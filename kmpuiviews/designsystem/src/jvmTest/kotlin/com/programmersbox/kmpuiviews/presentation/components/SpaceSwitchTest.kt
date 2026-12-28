@@ -55,4 +55,16 @@ class SpaceSwitchTest {
 
         onNodeWithText("Enter Full Space").assertIsNotEnabled()
     }
+
+    @Test
+    fun compact_switch_has_short_labels() = runComposeUiTest {
+        setContent { SpaceSwitch(controller, compact = true) }
+
+        onNodeWithText("Full Space").assertIsDisplayed().performClick()
+
+        controller.space = Space.Full
+        onNodeWithText("Home Space").assertIsDisplayed().performClick()
+
+        assertEquals(listOf(Space.Full, Space.Home), controller.calls)
+    }
 }
