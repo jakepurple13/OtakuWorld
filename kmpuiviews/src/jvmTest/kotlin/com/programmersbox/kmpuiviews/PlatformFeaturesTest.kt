@@ -20,6 +20,8 @@ class PlatformFeaturesTest {
                 translation = true,
                 cloudSync = true,
                 qrScanning = true,
+                libraryCredits = true,
+                debugMenu = false,
             ),
             platformFeatures,
         )

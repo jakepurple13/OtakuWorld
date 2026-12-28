@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.presentation.settings.exceptions
 
 import com.programmersbox.favoritesdatabase.ExceptionItem
 import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionKind
@@ -13,12 +14,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SourceActionsTest {
-    private class FakeApi(override val baseUrl: String) : KmpApiService
+    private class FakeApi(override val baseUrl: String) : KmpConfigurableApiService
 
-    private fun row(text: String, installed: Boolean) = ExceptionRow(
+    private class PlainApi(override val baseUrl: String) : KmpApiService
+
+    private fun row(text: String, installed: Boolean, api: KmpApiService = FakeApi("https://x.org")) = ExceptionRow(
         item = ExceptionItem(time = 1, message = text, id = 1),
         parsed = parseException(text),
-        source = if (installed) KmpSourceInformation(FakeApi("https://x.org"), "X", null, "pkg") else null,
+        source = if (installed) KmpSourceInformation(api, "X", null, "pkg") else null,
         sourceName = "X",
         extensionVersion = null,
         seenThisWeek = 1,
@@ -49,6 +52,12 @@ class SourceActionsTest {
         assertEquals(SourceAction.CheckUpdate, sourceError.first())
         assertEquals(4, sourceError.size)
         assertEquals(SourceAction.OpenWebsite, availableActions(row(ExceptionFixtures.asura403, installed = true)).first())
+    }
+
+    @Test
+    fun settingsOnlyForAConfigurableSource() {
+        val actions = availableActions(row(ExceptionFixtures.asura403, installed = true, api = PlainApi("https://x.org")))
+        assertEquals(SourceAction.entries - SourceAction.Settings, actions)
     }
 
     @Test

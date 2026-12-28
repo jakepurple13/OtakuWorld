@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class JsApiServiceAdapterTest {
 
@@ -107,6 +108,7 @@ class JsApiServiceAdapterTest {
     fun baseUrlIsSyntheticAndDerivedFromManifestId() = runTest {
         val adapter = buildAdapter()
         assertEquals("https://adapter-test.jsextension/", adapter.baseUrl)
+        assertFalse(adapter.hasWebsite)
     }
 
     @Test

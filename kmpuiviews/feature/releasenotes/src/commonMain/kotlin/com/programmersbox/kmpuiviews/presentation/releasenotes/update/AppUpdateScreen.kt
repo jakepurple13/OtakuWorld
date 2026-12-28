@@ -69,6 +69,7 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.app_update_check
 import otakuworld.kmpuiviews.generated.resources.app_update_title
 import otakuworld.kmpuiviews.generated.resources.app_update_whats_new
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 data class AppUpdateActions(
     val onBack: () -> Unit,
@@ -165,7 +166,7 @@ internal fun AppUpdateContent(
                 title = { Text(stringResource(Res.string.app_update_title)) },
                 navigationIcon = {
                     IconButton(onClick = actions.onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.goBack))
                     }
                 },
                 actions = {

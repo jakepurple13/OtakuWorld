@@ -28,6 +28,10 @@ data class PlatformFeatures(
     val cloudSync: Boolean,
     /** Reading a QR code with the camera or from a picture. Showing one doesn't need it. */
     val qrScanning: Boolean,
+    /** Listing the open-source libraries in the app. The list has to be generated for the platform. */
+    val libraryCredits: Boolean,
+    /** The debug menu, which only debug builds offer. */
+    val debugMenu: Boolean,
 )
 
 expect val platformFeatures: PlatformFeatures

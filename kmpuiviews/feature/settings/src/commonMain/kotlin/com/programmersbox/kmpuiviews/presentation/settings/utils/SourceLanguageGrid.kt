@@ -41,6 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.shortcuts_close
 
 /** Short label for a source's language, e.g. "EN" or "PT-BR", or its name when it has no language. */
 internal fun KmpSourceInformation.languageCode() = apiService.language?.uppercase() ?: apiService.displayName
@@ -100,7 +103,7 @@ internal fun SourceLanguageGridSheet(
                         )
                     }
                 },
-                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null) } },
+                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) } },
                 actions = actions,
             )
             OutlinedTextField(

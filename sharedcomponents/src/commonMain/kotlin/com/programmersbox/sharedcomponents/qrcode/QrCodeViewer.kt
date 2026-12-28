@@ -351,7 +351,7 @@ private fun QrShareAction(
                     modifier = Modifier.size(20.dp)
                 )
             } else {
-                Icon(icon, contentDescription = null)
+                Icon(icon, contentDescription = label)
             }
         }
         val buttonModifier = Modifier.size(56.dp)

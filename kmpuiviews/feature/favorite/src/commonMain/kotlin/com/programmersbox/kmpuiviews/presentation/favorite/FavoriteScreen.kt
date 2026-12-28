@@ -124,6 +124,7 @@ import otakuworld.kmpuiviews.generated.resources.fav_tab_overview
 import otakuworld.kmpuiviews.generated.resources.get_started
 import otakuworld.kmpuiviews.generated.resources.get_started_info
 import otakuworld.kmpuiviews.generated.resources.removeFromFavorites
+import otakuworld.kmpuiviews.generated.resources.shortcuts_close
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @ExperimentalMaterial3Api
@@ -225,7 +226,7 @@ fun FavoriteScreen(
         ) {
             ListBottomScreen(
                 navigationIcon = {
-                    IconButton(onClick = { chooser = null }) { Icon(Icons.Default.Close, null) }
+                    IconButton(onClick = { chooser = null }) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
                 },
                 includeInsetPadding = false,
                 title = stringResource(Res.string.chooseASource),

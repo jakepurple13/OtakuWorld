@@ -69,6 +69,7 @@ import otakuworld.kmpuiviews.generated.resources.exc_today
 import otakuworld.kmpuiviews.generated.resources.exc_yesterday
 import kotlin.time.Clock
 import kotlin.time.Instant
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 /**
  * The detail pane. Single-pane: back + delete on top, Copy · Share/Save · Source at the bottom.
@@ -102,7 +103,7 @@ fun ExceptionDetail(
                 title = {},
                 navigationIcon = {
                     if (!twoPane) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
                     }
                 },
                 actions = {

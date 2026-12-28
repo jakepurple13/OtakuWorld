@@ -71,6 +71,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ext_import_extension
 import kotlin.time.Duration.Companion.minutes
+import otakuworld.kmpuiviews.generated.resources.more_options
 
 @OptIn(
     ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3WindowSizeClassApi::class,
@@ -161,7 +162,7 @@ fun ExtensionList(
                         IconButton(onClick = open) { Icon(Icons.Default.Add, stringResource(Res.string.ext_import_extension)) }
                     }
 
-                    IconButton(onClick = { showDropDown = true }) { Icon(Icons.Default.MoreVert, null) }
+                    IconButton(onClick = { showDropDown = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_options)) }
 
                     DropdownMenu(
                         expanded = showDropDown,

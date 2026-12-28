@@ -94,7 +94,10 @@ import com.programmersbox.kmpuiviews.utils.rememberBiometricPrompting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.shortcuts_close
 
 interface OptionsSheetScope {
     fun dismiss()
@@ -619,7 +622,7 @@ private fun <T : OptionsSheetValues> OptionsSheetScope.NewOptionsItems(
                 navigationIcon = {
                     IconButton(
                         onClick = { showLists = false }
-                    ) { Icon(Icons.Default.Close, null) }
+                    ) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
                 },
             )
         }

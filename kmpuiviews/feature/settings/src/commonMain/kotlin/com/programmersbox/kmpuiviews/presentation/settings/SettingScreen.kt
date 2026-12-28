@@ -95,6 +95,8 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.currentVersion
+import otakuworld.kmpuiviews.generated.resources.goBack
+import otakuworld.kmpuiviews.generated.resources.search
 import otakuworld.kmpuiviews.generated.resources.settings
 import otakuworld.kmpuiviews.generated.resources.settings_update_card_detail
 import otakuworld.kmpuiviews.generated.resources.settings_update_card_title
@@ -128,7 +130,7 @@ fun SettingScreen(
             placeholder = { Text(stringResource(Res.string.settings)) },
             leadingIcon = {
                 IconButton(onClick = { scope.launch { searchBarState.animateToCollapsed() } }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack))
                 }
             },
         )
@@ -141,7 +143,7 @@ fun SettingScreen(
                     title = { Text(stringResource(Res.string.settings)) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { searchBarState.animateToExpanded() } }) {
-                            Icon(Icons.Default.Search, null)
+                            Icon(Icons.Default.Search, stringResource(Res.string.search))
                         }
                     },
                     actions = {

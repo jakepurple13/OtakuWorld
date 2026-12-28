@@ -14,6 +14,8 @@ val EveryPlatformFeature = PlatformFeatures(
     translation = true,
     cloudSync = true,
     qrScanning = true,
+    libraryCredits = true,
+    debugMenu = true,
 )
 
 /** A platform that has none of them, as iOS starts out. */
@@ -28,4 +30,6 @@ val NoPlatformFeature = PlatformFeatures(
     translation = false,
     cloudSync = false,
     qrScanning = false,
+    libraryCredits = false,
+    debugMenu = false,
 )

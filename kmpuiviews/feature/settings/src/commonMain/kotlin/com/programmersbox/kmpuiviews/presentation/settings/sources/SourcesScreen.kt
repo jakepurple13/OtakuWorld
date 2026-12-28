@@ -28,6 +28,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.updateSourcesCheckedCount
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.utils.showSourceChooser
+import com.programmersbox.kmpuiviews.repository.hasWebsite
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalCurrentSource
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -89,11 +90,13 @@ fun SourcesScreen(
                     onClick = { navActions.navigate(Screen.UpdateSourcesSettings) },
                 )
             }
-            segmentedListItem(
-                content = { Text(stringResource(Res.string.view_source_in_browser)) },
-                leadingContent = { Icon(Icons.Default.OpenInBrowser, null) },
-                onClick = { source?.baseUrl?.let { uriHandler.openUri(it) } },
-            )
+            source?.takeIf { it.hasWebsite }?.let { website ->
+                segmentedListItem(
+                    content = { Text(stringResource(Res.string.view_source_in_browser)) },
+                    leadingContent = { Icon(Icons.Default.OpenInBrowser, null) },
+                    onClick = { uriHandler.openUri(website.baseUrl) },
+                )
+            }
             apply(composeSettingsDsl.sourcesSettings)
         }
     }

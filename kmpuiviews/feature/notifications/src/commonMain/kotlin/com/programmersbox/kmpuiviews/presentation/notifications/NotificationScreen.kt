@@ -167,6 +167,7 @@ import otakuworld.kmpuiviews.generated.resources.delete
 import otakuworld.kmpuiviews.generated.resources.deleted_notification
 import otakuworld.kmpuiviews.generated.resources.deleted_notification_count
 import otakuworld.kmpuiviews.generated.resources.in_tray
+import otakuworld.kmpuiviews.generated.resources.more_options
 import otakuworld.kmpuiviews.generated.resources.no
 import otakuworld.kmpuiviews.generated.resources.no_updates_description
 import otakuworld.kmpuiviews.generated.resources.no_updates_here
@@ -775,7 +776,7 @@ private fun NotificationRow(
 
                 if (!selectionMode) {
                     IconButton(onClick = onMore) {
-                        Icon(Icons.Default.MoreVert, null)
+                        Icon(Icons.Default.MoreVert, stringResource(Res.string.more_options))
                     }
                 }
             }

@@ -48,8 +48,11 @@ import com.programmersbox.kmpuiviews.utils.ComposableUtils
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.tabs_open
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -98,7 +101,7 @@ fun UrlOpenerScreen(
                 trailingIcon = {
                     IconButton(
                         onClick = { viewModel.open(url) }
-                    ) { Icon(Icons.Default.FindInPage, null) }
+                    ) { Icon(Icons.Default.FindInPage, stringResource(Res.string.tabs_open)) }
                 },
                 modifier = Modifier
                     .fillMaxWidth()

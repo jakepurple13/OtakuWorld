@@ -138,6 +138,7 @@ import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.cancel
 import otakuworld.kmpuiviews.generated.resources.confirm
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 @Composable
 private fun sourceColors() = listOf(
@@ -199,7 +200,7 @@ internal fun ListHeroHeader(
                 .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit list") }
             }
@@ -385,7 +386,7 @@ internal fun CollapsedListBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
                 ImageLoaderChoice(
                     imageUrl = coverUrl,
                     name = customList.item.name,

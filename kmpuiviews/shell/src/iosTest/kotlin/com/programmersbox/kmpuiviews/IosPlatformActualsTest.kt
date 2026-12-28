@@ -32,6 +32,8 @@ class IosPlatformActualsTest {
                 translation = false,
                 cloudSync = false,
                 qrScanning = false,
+                libraryCredits = false,
+                debugMenu = false,
             ),
             platformFeatures,
         )

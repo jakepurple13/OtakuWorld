@@ -20,8 +20,11 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.DeveloperScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.DiagnosticsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.ai.AiSettingsViewModel
@@ -33,6 +36,8 @@ import com.programmersbox.kmpuiviews.presentation.settings.data.DataManagementSc
 import com.programmersbox.kmpuiviews.presentation.settings.integrations.IntegrationsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.search.SettingsSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.sources.SourcesScreen
+import com.programmersbox.kmpuiviews.releasenotes.InMemoryReleaseNotesStore
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo
@@ -82,11 +87,13 @@ class PlatformFeaturesSettingsTest {
         single<ItemDao> { database.itemDao() }
         viewModel { SettingsSearchViewModel(emptyList()) }
         single { JvmAppLogo(DrawableResource("drawable:test_logo", setOf(ResourceItem(emptySet(), "test_logo.xml", -1, -1)))) }
-        single { AppConfig("Test", BuildType.NoFirebase, isDebug = false) }
+        single { AppConfig("Test", BuildType.NoFirebase, isDebug = true) }
         single<NavGraphSource> { NavGraphSource { null } }
         single<Analytics> { NoOpAnalytics }
         single<CrashReporter> { NoOpCrashReporter }
         single { createTestDataStoreHandling() }
+        single { AppUpdateRepository(AppUpdateCheck(), get(), installedVersion = { "34.0.0" }, fetch = { null }) }
+        single { ReleaseNotesRepository(InMemoryReleaseNotesStore()) }
         single { createTestNewSettingsHandling() }
         single<KmpGenericInfo> { object : KmpGenericInfo by FakeKmpGenericInfo() { override val sourceType = "manga" } }
     }
@@ -156,7 +163,12 @@ class PlatformFeaturesSettingsTest {
     }
 
     @Test
-    fun `prerelease row`() = assertRows(listOf("Pre-release Builds"), stays = "Color Helper") {
+    fun `libraries row`() = assertRows(listOf("Libraries Used"), stays = "View Onboarding Again") {
+        AboutScreen(ComposeSettingsDsl(), usedLibraryClick = {}, onViewAccountInfoClick = {}, features = it)
+    }
+
+    @Test
+    fun `prerelease and debug menu rows`() = assertRows(listOf("Pre-release Builds", "Debug Menu"), stays = "Color Helper") {
         DeveloperScreen(features = it)
     }
 

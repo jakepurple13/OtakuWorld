@@ -107,6 +107,7 @@ import otakuworld.kmpuiviews.generated.resources.do_update_check_failed
 import otakuworld.kmpuiviews.generated.resources.do_updated_overnight
 import otakuworld.kmpuiviews.generated.resources.do_you_read
 import otakuworld.kmpuiviews.generated.resources.do_yesterday
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 private val OverviewDate = LocalDate.Format {
     dayOfWeek(DayOfWeekNames.ENGLISH_FULL)
@@ -180,7 +181,7 @@ fun DailyOverviewScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { navActions.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack))
                     }
                 },
                 actions = {

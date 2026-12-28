@@ -24,7 +24,7 @@ fun GenericBackButton() {
 
     IconButton(
         onClick = { navInput.backCompleted() }
-    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
 }
 
 @ShowcaseComponent(

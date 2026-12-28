@@ -34,7 +34,7 @@ fun DeveloperScreen(features: PlatformFeatures = platformFeatures) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
-            if (appConfig.isDebug) {
+            if (appConfig.isDebug && features.debugMenu) {
                 segmentedListItem(
                     content = { Text("Debug Menu") },
                     leadingContent = { Icon(Icons.Default.Android, null) },

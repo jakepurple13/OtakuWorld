@@ -11,4 +11,6 @@ actual val platformFeatures = PlatformFeatures(
     translation = false,
     cloudSync = false,
     qrScanning = false,
+    libraryCredits = false,
+    debugMenu = false,
 )

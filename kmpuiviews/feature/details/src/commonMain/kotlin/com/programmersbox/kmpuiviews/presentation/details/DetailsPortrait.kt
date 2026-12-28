@@ -84,11 +84,13 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
+import otakuworld.kmpuiviews.generated.resources.goBack
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
 import com.programmersbox.kmpuiviews.motion.navStaggerIn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -212,7 +214,7 @@ fun DetailsView(
                         },
                         navigationIcon = {
                             IconButton(onClick = { navController.popBackStack() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack))
                             }
                         },
                         actions = {

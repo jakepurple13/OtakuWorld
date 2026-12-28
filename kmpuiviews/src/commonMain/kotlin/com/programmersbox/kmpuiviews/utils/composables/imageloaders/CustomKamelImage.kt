@@ -1,7 +1,9 @@
 package com.programmersbox.kmpuiviews.utils.composables.imageloaders
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -19,6 +21,17 @@ fun CustomKamelImage(
     onError: @Composable () -> Painter,
     contentScale: ContentScale = ContentScale.FillBounds,
 ) {
+    // Ktor turns an empty URL into a request to http://localhost/.
+    if (imageUrl.isBlank()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Image(
+                painter = onError(),
+                contentDescription = name,
+            )
+        }
+        return
+    }
+
     KamelImage(
         resource = {
             asyncPainterResource(imageUrl) {

@@ -166,6 +166,7 @@ import otakuworld.kmpuiviews.generated.resources.no
 import otakuworld.kmpuiviews.generated.resources.remove
 import otakuworld.kmpuiviews.generated.resources.remove_items
 import otakuworld.kmpuiviews.generated.resources.search
+import otakuworld.kmpuiviews.generated.resources.shortcuts_close
 import otakuworld.kmpuiviews.generated.resources.yes
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuContainerElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
@@ -499,7 +500,7 @@ fun OtakuCustomListScreen(
                 subtitle = "$selectedCount ${if (selectedCount == 1) "title" else "titles"} from ${customItem.item.name}",
                 currentListUuid = customItem.item.uuid,
                 navigationIcon = {
-                    IconButton(onClick = { showAddToListSheet = false }) { Icon(Icons.Default.Close, null) }
+                    IconButton(onClick = { showAddToListSheet = false }) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
                 },
                 onConfirm = { targets ->
                     scope.launch {
@@ -813,7 +814,7 @@ private fun CustomItemVertical(
         ) {
             ListBottomScreen(
                 navigationIcon = {
-                    IconButton(onClick = { showBottomSheet = false }) { Icon(Icons.Default.Close, null) }
+                    IconButton(onClick = { showBottomSheet = false }) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
                 },
                 includeInsetPadding = false,
                 title = stringResource(Res.string.chooseASource),

@@ -84,7 +84,9 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.browse
 import otakuworld.kmpuiviews.generated.resources.browse_empty_title_read
 import otakuworld.kmpuiviews.generated.resources.browse_empty_title_watch
+import otakuworld.kmpuiviews.generated.resources.chooseASource
 import otakuworld.kmpuiviews.generated.resources.search
+import otakuworld.kmpuiviews.generated.resources.source_search_scroll_to_top
 import otakuworld.kmpuiviews.generated.resources.you_re_offline
 
 /** Stands for the tab name in the title, which otherwise follows the source pager. */
@@ -242,13 +244,13 @@ fun RecentView(
                                     IconButton(
                                         onClick = { showSourceChooser = true },
                                         modifier = Modifier.align(Alignment.Center)
-                                    ) { Icon(Icons.Default.Source, null) }
+                                    ) { Icon(Icons.Default.Source, stringResource(Res.string.chooseASource)) }
                                 }
                             }
                         }
                         AnimatedVisibility(visible = showButton && !isEmpty) {
                             IconButton(onClick = { scope.launch { state.animateScrollToItem(0) } }) {
-                                Icon(Icons.Default.ArrowUpward, null)
+                                Icon(Icons.Default.ArrowUpward, stringResource(Res.string.source_search_scroll_to_top))
                             }
                         }
                     },

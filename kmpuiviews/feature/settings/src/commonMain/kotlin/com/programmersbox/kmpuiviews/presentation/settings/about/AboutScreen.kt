@@ -149,11 +149,13 @@ fun AboutScreen(
                 leadingContent = { Icon(Icons.Default.CatchingPokemon, null) },
                 onClick = { navActions.toOnboarding() },
             )
-            segmentedListItem(
-                content = { Text(stringResource(Res.string.view_libraries_used)) },
-                leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
-                onClick = usedLibraryClick,
-            )
+            if (features.libraryCredits) {
+                segmentedListItem(
+                    content = { Text(stringResource(Res.string.view_libraries_used)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
+                    onClick = usedLibraryClick,
+                )
+            }
         }
 
         CategoryGroupListItem {

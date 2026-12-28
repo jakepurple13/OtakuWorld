@@ -51,7 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -151,7 +153,8 @@ internal fun DetailsHeader(
             imageUrl = imageUrl,
             name = "",
             headers = model.extras.mapValues { it.value.toString() },
-            placeHolder = { blurHash ?: rememberVectorPainter(Icons.Default.BrokenImage) },
+            // The cover shows the broken image icon. Blurred back here it would only be a smudge.
+            placeHolder = { blurHash ?: ColorPainter(Color.Transparent) },
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .matchParentSize()
@@ -352,7 +355,7 @@ internal fun PlaceHolderHeader(
             ImageLoaderChoice(
                 imageUrl = imageUrl,
                 name = "",
-                placeHolder = { bitmapPainter ?: rememberVectorPainter(Icons.Default.BrokenImage) },
+                placeHolder = { bitmapPainter ?: ColorPainter(Color.Transparent) },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()

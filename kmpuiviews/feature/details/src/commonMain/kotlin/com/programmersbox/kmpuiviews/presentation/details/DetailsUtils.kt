@@ -101,10 +101,14 @@ import otakuworld.kmpuiviews.generated.resources.add_to_for_later_list
 import otakuworld.kmpuiviews.generated.resources.add_to_list
 import otakuworld.kmpuiviews.generated.resources.global_search_by_name
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
+import otakuworld.kmpuiviews.generated.resources.more_options
 import otakuworld.kmpuiviews.generated.resources.removeFromFavorites
 import otakuworld.kmpuiviews.generated.resources.removeNotification
 import otakuworld.kmpuiviews.generated.resources.reverseOrder
 import otakuworld.kmpuiviews.generated.resources.save_for_later
+import otakuworld.kmpuiviews.generated.resources.search
+import otakuworld.kmpuiviews.generated.resources.shortcuts_close
+import otakuworld.kmpuiviews.generated.resources.uc_share
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -150,7 +154,7 @@ internal fun AddToList(
                             scope.launch { sheetState.hide() }
                                 .invokeOnCompletion { showListsChange(false) }
                         }
-                    ) { Icon(Icons.Default.Close, null) }
+                    ) { Icon(Icons.Default.Close, stringResource(Res.string.shortcuts_close)) }
                 },
             )
         }
@@ -311,7 +315,7 @@ internal fun DetailActions(
     genericInfo.DetailActions(infoModel = info, tint = LocalContentColor.current)
 
     IconButton(onClick = { showDropDown = true }) {
-        Icon(Icons.Default.MoreVert, null)
+        Icon(Icons.Default.MoreVert, stringResource(Res.string.more_options))
     }
 }
 
@@ -332,7 +336,7 @@ internal fun ShareButton(
 
     IconButton(
         onClick = { showQr = true }
-    ) { Icon(Icons.Default.Share, null) }
+    ) { Icon(Icons.Default.Share, stringResource(Res.string.uc_share)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -364,7 +368,7 @@ fun DetailBottomBar(
             ) {
                 IconButton(
                     onClick = onShowLists,
-                ) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) }
+                ) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(Res.string.add_to_list)) }
             }
 
             ToolTipWrapper(
@@ -372,7 +376,7 @@ fun DetailBottomBar(
             ) {
                 IconButton(
                     onClick = { navController.globalSearch(info.title) },
-                ) { Icon(Icons.Default.Search, null) }
+                ) { Icon(Icons.Default.Search, stringResource(Res.string.search)) }
             }
 
             ToolTipWrapper(
@@ -381,7 +385,7 @@ fun DetailBottomBar(
                 IconButton(onClick = { onFavoriteClick(isFavorite) }) {
                     Icon(
                         if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = null,
+                        contentDescription = stringResource(if (isFavorite) Res.string.removeFromFavorites else Res.string.addToFavorites),
                     )
                 }
             }
