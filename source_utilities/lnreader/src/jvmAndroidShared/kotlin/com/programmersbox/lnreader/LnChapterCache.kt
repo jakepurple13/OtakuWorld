@@ -34,6 +34,7 @@ class LnChapterCache internal constructor(
     private var size: Long? = null
     /** Folders with outdated pages that could not be deleted. */
     private val outdated = mutableSetOf<File>()
+    private var deleted = false
 
     /** The saved chapters by page. */
     suspend fun load(novelPath: String): Map<String, List<LnChapter>> = withContext(Dispatchers.IO) {
@@ -55,7 +56,7 @@ class LnChapterCache internal constructor(
             require(page.toIntOrNull() != null) { "Not a page number: $page" }
             lock.withLock {
                 val folder = folder(novelPath)
-                if (folder in outdated) return@withLock
+                if (deleted || folder in outdated) return@withLock
                 val file = File(folder, "$page.json")
                 val otherBytes = (size ?: dir.bytes()) - file.length()
                 try {
@@ -74,6 +75,14 @@ class LnChapterCache internal constructor(
 
     suspend fun clear(novelPath: String): Unit = withContext(Dispatchers.IO) {
         lock.withLock { delete(folder(novelPath)) }
+    }
+
+    /** Deletes [dir], and keeps a load that still runs from filling it again. */
+    suspend fun deleteAll(): Unit = withContext(Dispatchers.IO) {
+        lock.withLock {
+            deleted = true
+            if (!dir.deleteRecursively()) println("LnChapterCache: could not delete $dir")
+        }
     }
 
     private fun folder(novelPath: String) = File(dir, novelPath.sha256Hex())

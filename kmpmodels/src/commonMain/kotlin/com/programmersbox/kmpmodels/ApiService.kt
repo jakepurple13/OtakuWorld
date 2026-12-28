@@ -167,6 +167,8 @@ data class KmpSourceInformation(
     val icon: Int?,
     val packageName: String,
     val catalog: KmpApiServicesCatalog? = null,
+    /** The installed version, from a catalog whose sources are not packages. Null when the app has to look it up. */
+    val version: String? = null,
 )
 
 /** A source that exposes a settings screen (e.g. Mihon ConfigurableSource). */

@@ -48,6 +48,16 @@ class LnChapterCacheTest {
     }
 
     @Test
+    fun `a deleted cache stays deleted`() = runBlocking {
+        cache.save("novel/a", "1", chapters("one"))
+        cache.deleteAll()
+        cache.save("novel/a", "2", chapters("two"))
+
+        assertEquals(emptyMap(), cache.load("novel/a"))
+        assertTrue(!dir.exists())
+    }
+
+    @Test
     fun `any path is a safe file name`() = runBlocking {
         cache.save("../../a/b?c", "1", chapters("one"))
 

@@ -20,7 +20,9 @@ internal fun isSafePluginId(id: String): Boolean = SAFE_ID.matches(id) && !id.st
 
 private val SAFE_ID = Regex("[A-Za-z0-9._-]+")
 
-fun lnPackageName(repoKey: String, id: String): String = "lnreader.${repoKey.sha256Hex().take(8)}.$id"
+internal const val LN_PACKAGE_PREFIX = "lnreader."
+
+fun lnPackageName(repoKey: String, id: String): String = "$LN_PACKAGE_PREFIX${repoKey.sha256Hex().take(8)}.$id"
 
 internal fun String.sha256Hex(): String = encodeUtf8().sha256().hex()
 

@@ -224,6 +224,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry",
                 ":telemetry:android"
             ]
@@ -258,6 +259,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry"
             ]
         }
@@ -2421,6 +2423,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -2501,6 +2504,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -3008,6 +3012,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
                         ":source_utilities:lnreader"
                     ]
                 },
@@ -3019,6 +3024,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
                         ":source_utilities:lnreader"
                     ]
                 }

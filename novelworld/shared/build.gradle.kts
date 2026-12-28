@@ -33,6 +33,7 @@ kotlin {
             implementation(projects.favoritesdatabase)
             implementation(projects.datastore)
             implementation(projects.kmpmodels)
+            implementation(projects.sourceUtilities.lnreader)
             implementation(commonLibs.bundles.datastoreLibs)
 
             implementation(commonLibs.androidx.navigation3.runtime)

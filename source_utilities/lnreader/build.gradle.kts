@@ -40,6 +40,11 @@ kotlin {
             dependencies {
                 implementation(commonLibs.zipline)
                 implementation(androidLibs.okhttpLib)
+                implementation(commonLibs.ktorOkHttp)
+                implementation(projects.datastore)
+                implementation(projects.sharedutils.kmpextensionloader)
+                implementation(project.dependencies.platform(commonLibs.koin.bom))
+                implementation(commonLibs.koinCores)
             }
         }
 
@@ -49,6 +54,12 @@ kotlin {
             dependencies {
                 implementation(commonLibs.zipline)
                 implementation(androidLibs.okhttpLib)
+                implementation(commonLibs.ktorOkHttp)
+                implementation(projects.datastore)
+                implementation(projects.sharedutils.kmpextensionloader)
+                implementation(project.dependencies.platform(commonLibs.koin.bom))
+                implementation(commonLibs.koinCores)
+                implementation(desktopLibs.kotlin.multiplatform.appdirs)
             }
         }
 
@@ -56,6 +67,7 @@ kotlin {
             kotlin.srcDir("src/jvmAndroidSharedTest/kotlin")
             dependencies {
                 implementation(commonLibs.kotlin.test)
+                implementation(commonLibs.ktorMock)
                 implementation(androidLibs.okhttpMockWebServer)
             }
         }

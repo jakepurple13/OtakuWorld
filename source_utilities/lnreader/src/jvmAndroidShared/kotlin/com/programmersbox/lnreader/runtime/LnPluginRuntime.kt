@@ -35,7 +35,7 @@ class LnPluginRuntime(
     private val callTimeout: Duration = 60.seconds,
     private val evalTimeout: Duration = 30.seconds,
     private val gracePeriod: Duration = 2.seconds,
-) : LnPluginCalls {
+) : LnRuntime {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -54,7 +54,7 @@ class LnPluginRuntime(
     // Only touched on the dispatcher's thread.
     private var context: LnPluginContext? = null
 
-    suspend fun info(): LnPluginInfo = call("info", JsonPrimitive("showLatestNovels" in code))
+    override suspend fun info(): LnPluginInfo = call("info", JsonPrimitive("showLatestNovels" in code))
 
     override suspend fun popularNovels(page: Int, latest: Boolean): List<LnNovelItem> =
         call("popularNovels", JsonPrimitive(page), JsonPrimitive(latest))
@@ -73,7 +73,7 @@ class LnPluginRuntime(
      * Fails the running calls and frees the context. The runtime cannot be used again. If native work holds the thread,
      * this returns after [gracePeriod], and the context and thread are freed when the work ends.
      */
-    suspend fun close() {
+    override suspend fun close() {
         val failed: List<CompletableDeferred<JsonElement>>
         val cleanUp = synchronized(lock) {
             if (closed) return

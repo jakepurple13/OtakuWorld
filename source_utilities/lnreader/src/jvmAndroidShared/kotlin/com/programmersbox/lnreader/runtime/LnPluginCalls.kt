@@ -8,3 +8,9 @@ interface LnPluginCalls {
     suspend fun parsePage(path: String, page: String): List<LnChapter>
     suspend fun parseChapter(path: String): String
 }
+
+/** A plugin's code that can be called until [close]. */
+interface LnRuntime : LnPluginCalls {
+    suspend fun info(): LnPluginInfo
+    suspend fun close()
+}
