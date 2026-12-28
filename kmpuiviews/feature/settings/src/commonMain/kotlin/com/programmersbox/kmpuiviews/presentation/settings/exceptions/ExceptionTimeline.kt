@@ -172,7 +172,7 @@ fun ExceptionTimeline(
                 RowContextMenu(
                     onCopy = { onCopy(row) },
                     onSave = { onSave(row) },
-                    onOpenWebsite = onOpenWebsite?.takeIf { row.source != null }?.let { open -> { open(row) } },
+                    onOpenWebsite = onOpenWebsite?.takeIf { SourceAction.OpenWebsite in availableActions(row) }?.let { open -> { open(row) } },
                     onDelete = { onDelete(row.id) },
                 ) {
                 TimelineRow(

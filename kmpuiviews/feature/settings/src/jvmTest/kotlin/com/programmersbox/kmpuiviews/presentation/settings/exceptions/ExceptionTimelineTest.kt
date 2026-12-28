@@ -1,14 +1,19 @@
 package com.programmersbox.kmpuiviews.presentation.settings.exceptions
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.programmersbox.favoritesdatabase.ExceptionItem
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.parseException
@@ -118,5 +123,37 @@ class ExceptionTimelineTest {
         onNodeWithText("Comick sent something the app couldn't read").performClick()
         assertEquals(2L, selected)
         onAllNodesWithText("More info").assertCountEquals(0)
+    }
+
+    private class FakeApi(override val baseUrl: String) : KmpApiService
+
+    /** Right-clicks a row whose source is installed. */
+    private fun ComposeUiTest.openMenu(text: String, title: String) {
+        val installed = row(1, text, "X").copy(source = KmpSourceInformation(FakeApi("https://x.org"), "X", null, "pkg"))
+        setContent {
+            MaterialTheme {
+                ExceptionTimeline(
+                    days = listOf(ExceptionDay(LocalDate(2026, 11, 27), listOf(installed))),
+                    hourly = List(24) { 0 }, digest = AiTextState.Idle, digestAvailable = false,
+                    explainAvailable = false, twoPane = false, selected = null, onSelect = {}, onMoreInfo = {},
+                    onDelete = {}, onCopy = {}, onSummarize = {}, explanation = { MutableStateFlow(AiTextState.Idle) },
+                    onExplain = {}, onOpenWebsite = {},
+                )
+            }
+        }
+        onNodeWithText(title).performMouseInput { rightClick() }
+        onNodeWithText("Copy report").assertIsDisplayed()
+    }
+
+    @Test
+    fun rightClickOffersTheWebsite() = runComposeUiTest {
+        openMenu(ExceptionFixtures.mangaDexTimeout, "X took too long to answer")
+        onNodeWithText("Open website").assertIsDisplayed()
+    }
+
+    @Test
+    fun rightClickLeavesOutTheWebsiteWhenTheActionsDo() = runComposeUiTest {
+        openMenu(ExceptionFixtures.backupFailure, "Something went wrong in the app")
+        onAllNodesWithText("Open website").assertCountEquals(0)
     }
 }
