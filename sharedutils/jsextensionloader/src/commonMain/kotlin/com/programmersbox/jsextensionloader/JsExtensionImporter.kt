@@ -144,6 +144,14 @@ class JsExtensionImporter(
         true
     }
 
+    /** Deletes a saved script that failed to load. Does nothing for a file that isn't in [failures]. */
+    suspend fun removeFailed(fileName: String) = locked {
+        if (_failures.value.none { it.fileName == fileName }) return@locked
+        // A bundled script can fail under the same name as a saved one that works.
+        if (savedFiles.values.none { fileName in it }) discovery.deleteLocal(fileName)
+        clearFailures(listOf(fileName))
+    }
+
     private suspend fun <T> locked(block: suspend () -> T): T =
         withContext(Dispatchers.IO) { mutex.withLock { block() } }
 

@@ -267,6 +267,47 @@ class JsExtensionImporterTest {
     }
 
     @Test
+    fun removeFailedDeletesTheFileAndClearsTheFailure() = runTest {
+        File(dir, "broken.js").writeText("function (")
+        File(dir, "broken.manifest.json").writeText(manifest("broken"))
+        val app = app()
+        app.importer.loadInstalled()
+        assertEquals(listOf("broken.js"), app.importer.failures.value.map { it.fileName })
+
+        app.importer.removeFailed("broken.js")
+
+        assertEquals(emptyList(), files())
+        assertEquals(emptyList(), app.importer.failures.value)
+        val restarted = app()
+        restarted.importer.loadInstalled()
+        assertEquals(emptyList(), restarted.importer.failures.value)
+        assertEquals(emptyList(), restarted.registered())
+    }
+
+    @Test
+    fun removeFailedIgnoresAWorkingScript() = runTest {
+        val app = app()
+        app.importer.install(app.importer.ready("a.js"))
+
+        app.importer.removeFailed("a.js")
+
+        assertEquals(listOf("a.js"), files())
+        assertEquals(listOf("a"), app.registered())
+    }
+
+    @Test
+    fun removeFailedKeepsAWorkingScriptNamedLikeABrokenBundledOne() = runTest {
+        bundle("a.js", "function (")
+        val app = app()
+        app.importer.install(app.importer.ready("a.js"))
+        app.importer.loadBundled()
+
+        app.importer.removeFailed("a.js")
+
+        assertEquals(listOf("a.js"), files())
+    }
+
+    @Test
     fun bundledExtensionCannotBeRemoved() = runTest {
         bundle("example.js", script())
         val app = app()
