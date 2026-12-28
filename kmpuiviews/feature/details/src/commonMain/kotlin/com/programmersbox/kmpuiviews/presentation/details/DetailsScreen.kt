@@ -11,11 +11,6 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.VerticalDragHandle
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
-import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import com.programmersbox.kmpuiviews.presentation.components.NormalOtakuScaffold
@@ -148,6 +143,7 @@ import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
+import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
 import com.programmersbox.kmpuiviews.utils.LocalHistoryDao
 import com.programmersbox.kmpuiviews.utils.LocalItemDao
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -594,7 +590,6 @@ private fun DetailContent(
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalFoundationApi::class,
-    ExperimentalMaterial3AdaptiveApi::class,
     ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
@@ -675,13 +670,8 @@ private fun DetailLoading(
         // Same layout split as DetailContent
         when (windowSize.widthSizeClass) {
             WindowWidthSizeClass.Expanded -> {
-                val navigator = rememberListDetailPaneScaffoldNavigator<Int>()
-                ListDetailPaneScaffold(
-                    directive = navigator.scaffoldDirective,
-                    value = navigator.scaffoldValue,
-                    paneExpansionState = rememberPaneExpansionState(keyProvider = navigator.scaffoldValue),
-                    paneExpansionDragHandle = { VerticalDragHandle() },
-                    listPane = {
+                DetailsPanes(
+                    header = {
                         val b = MaterialTheme.colorScheme.surface
                         val c = MaterialTheme.colorScheme.primary
                         NormalOtakuScaffold(
@@ -725,7 +715,7 @@ private fun DetailLoading(
                             }
                         }
                     },
-                    detailPane = { PlaceholderChapterList(modifier = Modifier.fillMaxSize()) },
+                    chapters = { PlaceholderChapterList(modifier = Modifier.fillMaxSize()) },
                     modifier = Modifier.padding(padding)
                 )
             }
@@ -856,10 +846,11 @@ fun ChapterItem(
     val updatedAnimated = updateTransition(updatedIsRead)
 
     val revealTap = rememberRevealTapState()
+    val inSidePanel = LocalSpatialLayout.current != null
 
-    // The reader reveals itself from where the row was touched
+    // The reader reveals itself from where the row was touched, unless that is in a panel outside the window
     fun openChapter() {
-        revealTap.lastFraction?.let { ChapterRevealOrigins.record(c.url, it) }
+        revealTap.lastFraction?.takeIf { !inSidePanel }?.let { ChapterRevealOrigins.record(c.url, it) }
         detailsActions.onClick(c)
     }
 

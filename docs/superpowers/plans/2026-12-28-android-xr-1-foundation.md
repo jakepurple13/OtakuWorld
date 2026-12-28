@@ -271,7 +271,7 @@ class RequestingSpaceController(
 ```kotlin
 @Test fun both_panes_share_the_window_without_a_layout()
 @Test fun chapters_move_to_the_end_panel_in_full_space()   // end panel shows chapters, window shows only the header
-@Test fun the_window_is_620_by_700()                       // panels.main == DpSize(620.dp, 700.dp), sideWidth == 560.dp
+@Test fun the_window_is_420_by_700()                       // panels.main == DpSize(420.dp, 700.dp), sideWidth == 400.dp
 @Test fun chapter_scroll_survives_a_space_change()         // scroll to item 30, provide a layout -> item 30 still visible
 @Test fun selecting_in_the_panel_updates_the_window()      // click in chapters -> count shown in the header pane
 ```

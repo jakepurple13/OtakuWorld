@@ -12,7 +12,6 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,16 +33,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.VerticalDragHandle
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
-import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.ripple
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -259,7 +252,7 @@ fun DetailsViewLandscape(
 }
 
 @OptIn(
-    ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3AdaptiveApi::class,
+    ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class,
     ExperimentalMaterial3WindowSizeClassApi::class, ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
@@ -295,24 +288,11 @@ private fun DetailsLandscapeContent(
     val settingsHandling = koinInject<NewSettingsHandling>()
     val swipeBehavior by settingsHandling.detailsChapterSwipeBehavior.rememberPreference()
 
-    val state = rememberListDetailPaneScaffoldNavigator<Int>()
+    val headerScroll = rememberScrollState()
+    var descriptionVisibility by remember { mutableStateOf(false) }
 
-    ListDetailPaneScaffold(
-        directive = state.scaffoldDirective,
-        value = state.scaffoldValue,
-        paneExpansionState = rememberPaneExpansionState(keyProvider = state.scaffoldValue),
-        paneExpansionDragHandle = { state ->
-            val interactionSource = remember { MutableInteractionSource() }
-            VerticalDragHandle(
-                interactionSource = interactionSource,
-                modifier = Modifier.paneExpansionDraggable(
-                    state = state,
-                    minTouchTargetSize = LocalMinimumInteractiveComponentSize.current,
-                    interactionSource = interactionSource,
-                )
-            )
-        },
-        listPane = {
+    DetailsPanes(
+        header = {
             val b = MaterialTheme.colorScheme.surface
             val c = MaterialTheme.colorScheme.primary
             NormalOtakuScaffold(
@@ -359,7 +339,7 @@ private fun DetailsLandscapeContent(
                 Column(
                     modifier = Modifier
                         .padding(it)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(headerScroll)
                 ) {
                     DetailsHeader(
                         model = info,
@@ -372,7 +352,6 @@ private fun DetailsLandscapeContent(
                         possibleDescription = {
                             Column(Modifier.navStaggerIn(1)) {
                                 if (info.description.isNotEmpty()) {
-                                    var descriptionVisibility by remember { mutableStateOf(false) }
                                     Box {
                                         val progress = remember { mutableStateOf(false) }
 
@@ -413,7 +392,7 @@ private fun DetailsLandscapeContent(
                 }
             }
         },
-        detailPane = {
+        chapters = {
             val listOfChapters = remember(reverseChapters) {
                 info.chapters.let { if (reverseChapters) it.reversed() else it }
             }

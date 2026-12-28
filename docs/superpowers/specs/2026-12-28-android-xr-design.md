@@ -171,8 +171,9 @@ within the central 41° of view.
 
 ### Details
 
-- The header pane, with its bottom bar, stays in the window at 620 × 700 dp. The chapter or episode pane becomes the end
-  panel at 560 × 700 dp.
+- The header pane, with its bottom bar, stays in the window at 420 × 700 dp. The chapter or episode pane becomes the end
+  panel at 400 × 700 dp. At the mockup's 620 and 560 dp, more than half of the chapter panel was outside the emulator's
+  view from the second entry on, when the system scales the app up.
 - The two panes are pulled out of `ListDetailPaneScaffold` as separate composables. The scaffold stays for everything else.
 - Selecting several chapters and the bar that comes with it must work across the two panels.
 
