@@ -15,12 +15,17 @@ private val jsExtensionLoaderHttpJson = Json {
     coerceInputValues = true
 }
 
+/**
+ * The system waits a minute for a server that says nothing, which leaves Browse loading for as long.
+ * [silenceTimeoutSeconds] starts over whenever data arrives, so slow downloads still finish.
+ */
+internal fun extensionHttpClient(silenceTimeoutSeconds: Double = 15.0) = HttpClient(Darwin) {
+    engine { configureSession { timeoutIntervalForRequest = silenceTimeoutSeconds } }
+    install(ContentNegotiation) { json(jsExtensionLoaderHttpJson) }
+}
+
 val jsExtensionLoaderModule: Module = module {
-    single {
-        HttpClient(Darwin) {
-            install(ContentNegotiation) { json(jsExtensionLoaderHttpJson) }
-        }
-    }
+    single { extensionHttpClient() }
     single<HostBridge> { KtorHostBridge(get()) }
     single { JSExtensionLoader(get()) }
     single { JsExtensionRepository() }

@@ -22,7 +22,9 @@ enum class KnownError(val resource: StringResource) {
 
 internal val offlineRegex = Regex(
     "UnknownHostException|Unable to resolve host|ConnectException|NoRouteToHostException|" +
-            "UnresolvedAddressException|Network is unreachable"
+            "UnresolvedAddressException|Network is unreachable|" +
+            // iOS: host not found, can't connect, connection lost, not connected to the internet
+            "NSURLErrorDomain Code=-100[3459]"
 )
 
 /** The known error for a failure, or null when it needs an AI explanation. Only the first detail line is matched. */
