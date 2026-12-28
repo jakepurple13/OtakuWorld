@@ -553,7 +553,7 @@ private fun BottomNav(
 }
 
 /** The app window while the shell decides its size in Full Space. */
-private val ShellWindowSize = DpSize(920.dp, 700.dp)
+private val ShellWindowSize = DpSize(840.dp, 700.dp)
 
 /** The rail beside [content]. In Full Space the rail floats outside the window instead. */
 @Composable

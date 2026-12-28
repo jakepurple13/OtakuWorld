@@ -237,14 +237,14 @@ class RequestingSpaceController(
 
 **Interfaces:**
 - Consumes: `LocalSpatialLayout`, `LocalSpaceController`, `SpaceSwitch`.
-- Produces: `@Composable internal fun ShellSpatial(layout: SpatialLayout, showNavBar: Boolean, rail: @Composable () -> Unit)`; the shell's window size `DpSize(920.dp, 700.dp)`.
+- Produces: `@Composable internal fun ShellSpatial(layout: SpatialLayout, showNavBar: Boolean, rail: @Composable () -> Unit)`; the shell's window size `DpSize(840.dp, 700.dp)`.
 
 - [ ] **Step 1: Write the failing tests.**
 
 ```kotlin
 @Test fun the_rail_floats_in_full_space()             // Start edge shows the rail; the window has none
 @Test fun the_rail_leaves_when_the_nav_bar_is_hidden()   // showNavBar = false -> no Start bar
-@Test fun the_shell_sets_the_window_size()            // panels.main == DpSize(920.dp, 700.dp)
+@Test fun the_shell_sets_the_window_size()            // panels.main == DpSize(840.dp, 700.dp)
 @Test fun the_top_edge_is_always_registered()         // showNavBar = false -> Top is still there, so the switch is too
 @Test fun home_space_rail_ends_with_the_switch()      // controller present, layout null -> switch in the rail
 @Test fun no_switch_without_xr()                      // both null -> no switch
@@ -367,6 +367,7 @@ Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore
 - Side panels change about 0.3 s before the system finishes resizing the window, and overlap it meanwhile. Fade new panels in once the window has its new size.
 - `requestFullSpace()` can return `Success` at once while the app is still leaving Full Space. Run one request at a time and trust only `isSpatialUiEnabled`.
 - Compose the `Subspace` and the `Orbiter`s only while `isSpatialUiEnabled` is true, next to the content and not around it. The window's remembered state then survives the switch, and Home Space gets its old window size back.
+- The system scales the app 1.75 on the first Full Space entry after launch and 2.008 on later ones, so judge sizes at 2.008 (found in Task 5).
 - CI runs only `jvmTest` and `testAndroidHostTest`, so logic worth testing goes in shared modules, not in `:kmpuiviews:xr`.
 
 **Not tested or not explained**

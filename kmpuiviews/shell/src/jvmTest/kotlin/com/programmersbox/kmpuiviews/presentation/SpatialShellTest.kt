@@ -241,7 +241,7 @@ class SpatialShellTest {
         shell()
 
         val panels = assertNotNull(slots.panels)
-        assertEquals(DpSize(920.dp, 700.dp), panels.main)
+        assertEquals(DpSize(840.dp, 700.dp), panels.main)
         assertNull(panels.start)
         assertNull(panels.end)
     }
