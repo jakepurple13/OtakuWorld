@@ -108,6 +108,11 @@ class LnPluginStore internal constructor(
         (find(plugin) == plugin).also { if (it) record(plugin.copy(openChecks = plugin.openChecks + 1)) }
     }
 
+    /** Undoes [beginCheck] for a check that was stopped on purpose. [plugin] is what that got. */
+    suspend fun cancelCheck(plugin: InstalledLnPlugin): Unit = locked(dir(plugin)) {
+        if (find(plugin) == plugin.copy(openChecks = plugin.openChecks + 1)) record(plugin)
+    }
+
     /**
      * Records the [result] of checking the code of [plugin] and returns what is installed now. Nothing is recorded if
      * another version was installed in the meantime, or none is.

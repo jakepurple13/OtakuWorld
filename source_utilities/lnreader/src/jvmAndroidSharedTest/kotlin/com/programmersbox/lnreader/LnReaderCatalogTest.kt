@@ -46,6 +46,8 @@ import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -81,7 +83,7 @@ class LnReaderCatalogTest {
     private var reloads = 0
 
     @Volatile
-    private var reloadError: Exception? = null
+    private var reloadError: Throwable? = null
 
     private lateinit var store: LnPluginStore
     private lateinit var catalog: LnReaderCatalog
@@ -123,8 +125,10 @@ class LnReaderCatalogTest {
         override suspend fun parseNovel(path: String): LnNovel = LnNovel("Novel", path, totalPages = 2)
         override suspend fun parsePage(path: String, page: String): List<LnChapter> = listOf(LnChapter("c$page", "c/$page"))
         override suspend fun parseChapter(path: String): String = error("unused")
+        var onClose: suspend () -> Unit = {}
         override suspend fun close() {
             closed.complete(Unit)
+            onClose()
         }
     }
 
@@ -368,6 +372,44 @@ class LnReaderCatalogTest {
         waitFor { runtimes.size == 4 }
         withTimeout(5.seconds) { assertIs<KmpUntrustedApiService>(source("foo").apiService).trust() }
         assertEquals("lnreader:foo", source("foo").apiService.serviceName)
+    }
+
+    @Test
+    fun `a queued check goes first when the user trusts the plugin`() = runBlocking {
+        val ids = (1..5).map { "p$it" }
+        ids.forEach { install(it) }
+        restart()
+        ids.forEach { infos[it] = { awaitCancellation() } }
+        // What the app still shows until it reloads.
+        catalog.initialize()
+        val shown = ids.associateWith { source(it) }
+        trusted += REPO_A
+        catalog.initialize()
+        waitFor { runtimes.size == 4 }
+        val queued = (ids - runtimes.map { it.plugin.entry.id }.toSet()).single()
+        infos -= queued
+        withTimeout(5.seconds) { assertIs<KmpUntrustedApiService>(shown.getValue(queued).apiService).trust() }
+        assertEquals("lnreader:$queued", source(queued).apiService.serviceName)
+        assertEquals(5, runtimes.size)
+    }
+
+    @Test
+    fun `a failed uninstall does not count as an interrupted check`() = runBlocking {
+        install()
+        trusted += REPO_A
+        infos["foo"] = { awaitCancellation() }
+        catalog.initialize()
+        waitFor { runtimes.size == 1 }
+        assertEquals(1, recorded().openChecks)
+        beforeWrite = { _, text ->
+            if (text == "[]") {
+                // Keeps the sources from starting the check again.
+                trusted.clear()
+                throw IOException("No space left")
+            }
+        }
+        assertFailsWith<IOException> { catalog.uninstall(source()) }
+        assertEquals(0, recorded().openChecks)
     }
 
     @Test
@@ -631,7 +673,7 @@ class LnReaderCatalogTest {
     @Test
     fun `saving does not wait for the plugin or the sources`() = runBlocking {
         installWithSettings()
-        reloadError = IOException("no sources")
+        reloadError = LinkageError("no sources")
         infos["foo"] = { awaitCancellation() }
         withTimeout(5.seconds) { catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test")) }
         assertEquals("https://mine.test", values()?.first())
@@ -660,5 +702,38 @@ class LnReaderCatalogTest {
         delay(200)
         assertEquals(1, runtimes.sumOf { it.calls.size })
         assertEquals(before + 1, reloads)
+    }
+
+    @Test
+    fun `a screen that closes while a setting is saved does not stop the refresh`() = runBlocking {
+        installWithSettings().apiService.recent(1)
+        val closing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        runtimes.last().onClose = { closing.complete(Unit); release.await() }
+        infos["foo"] = { info("foo", settings, site = "https://mine.test") }
+        val screen = launch(Dispatchers.Default) { catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test")) }
+        closing.await()
+        screen.cancelAndJoin()
+        release.complete(Unit)
+        waitFor { source().apiService.baseUrl == "https://mine.test" }
+    }
+
+    @Test
+    fun `a save during the refresh of another does not lose its reload`() = runBlocking {
+        installWithSettings()
+        val writing = CompletableDeferred<Unit>()
+        val saved = CountDownLatch(1)
+        beforeWrite = { file, text ->
+            if (file.name == "installed.json" && "https://mine.test" in text) {
+                writing.complete(Unit)
+                saved.await(10, TimeUnit.SECONDS)
+            }
+        }
+        infos["foo"] = { info("foo", settings, site = "https://mine.test") }
+        catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test"))
+        writing.await()
+        catalog.save("lnreader:foo", "hide", JsonPrimitive(false))
+        saved.countDown()
+        waitFor { source().apiService.baseUrl == "https://mine.test" }
     }
 }

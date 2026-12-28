@@ -56,6 +56,7 @@ import java.io.File
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -122,7 +123,13 @@ class LnReaderCatalog internal constructor(
         @Volatile
         var storage: LnStorage? = null
         val infoJob = AtomicReference<Job>()
+
+        /** Held while a new info is saved. */
+        val infoLock = Mutex()
     }
+
+    /** [claimed] is set by whoever gets to run the plugin's code: this [job] when its turn comes, or one that goes first. */
+    private class Check(val job: Job, val claimed: AtomicBoolean)
 
     override val name: String = "LNReader"
     override val hasRemoteSources: Boolean = true
@@ -140,7 +147,7 @@ class LnReaderCatalog internal constructor(
     private val caches = ConcurrentHashMap<Key, LnChapterCache>()
 
     /** Running checks of plugins that were installed before their repo was trusted. */
-    private val checks: ConcurrentMap<Key, Job> = ConcurrentHashMap()
+    private val checks: ConcurrentMap<Key, Check> = ConcurrentHashMap()
     private val checkLimit = Semaphore(PARALLEL_CHECKS)
 
     /** Why the result of a check could not be saved. */
@@ -161,11 +168,12 @@ class LnReaderCatalog internal constructor(
     init {
         scope.launch {
             for (request in reloadRequests) {
-                withTimeoutOrNull(RELOAD_WAIT) { checks.values.toList().joinAll() }
+                withTimeoutOrNull(RELOAD_WAIT) { checks.values.map { it.job }.joinAll() }
                 reloadRequests.tryReceive()
                 try {
                     reloadSources()
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
+                    // The code of other extensions throws Errors too, and this has to keep running.
                     currentCoroutineContext().ensureActive()
                     e.printStackTrace()
                 }
@@ -217,7 +225,7 @@ class LnReaderCatalog internal constructor(
             withContext(NonCancellable) {
                 mutex.withLock { uninstalling += plugin.key }
                 try {
-                    checks[plugin.key]?.cancelAndJoin()
+                    checks[plugin.key]?.job?.cancelAndJoin()
                     unload(plugin.key)
                     store.uninstall(plugin)
                 } finally {
@@ -252,12 +260,12 @@ class LnReaderCatalog internal constructor(
             }
             storage.set(key, item.toString())
             loaded.runtime.restart()
+            val update = scope.launch {
+                delay(INFO_DELAY)
+                updateInfo(plugin, loaded)
+            }
+            loaded.infoJob.getAndSet(update)?.cancel()
         }.await()
-        val update = scope.launch {
-            delay(INFO_DELAY)
-            updateInfo(plugin, loaded)
-        }
-        loaded.infoJob.getAndSet(update)?.cancel()
     }
 
     /** Some plugins read their site or image headers from their settings. */
@@ -270,10 +278,15 @@ class LnReaderCatalog internal constructor(
             println("LnReaderCatalog: ${plugin.entry.name} does not load with its new settings: ${e.message}")
             return
         }
-        val current = installed().firstOrNull { it.key == plugin.key }
-        if (current == null || current.entry != plugin.entry || current.info == info) return
-        store.saveCheck(current, Result.success(info))
-        requestReload()
+        // Once this is saved, a later refresh sees no change, so the reload must follow even if that one cancels this.
+        withContext(NonCancellable) {
+            loaded.infoLock.withLock {
+                val current = installed().firstOrNull { it.key == plugin.key }
+                if (current == null || current.entry != plugin.entry || current.info == info) return@withLock
+                store.saveCheck(current, Result.success(info))
+                requestReload()
+            }
+        }
     }
 
     private fun requestReload() {
@@ -286,6 +299,8 @@ class LnReaderCatalog internal constructor(
      */
     private suspend fun refresh(urgent: Key? = null) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            // One that still waits for its turn is started again below.
+            urgent?.let(checks::get)?.takeIf { it.claimed.compareAndSet(false, true) }?.job?.cancelAndJoin()
             val trusted = trustedRepos()
             val installed = store.installed()
             val usable = installed.filter { it.repoKey in trusted && it.info != null }.associate { it.key to it.entry }
@@ -352,23 +367,29 @@ class LnReaderCatalog internal constructor(
         refresh(urgent = plugin.key)
         // The app still shows it as untrusted, and the check can take a while.
         requestReload()
-        checks[plugin.key]?.join()
+        checks[plugin.key]?.job?.join()
         refresh()
     }
 
     private fun startCheck(plugin: InstalledLnPlugin, queue: Boolean) {
+        val claimed = AtomicBoolean(!queue)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (queue) checkLimit.withPermit { check(plugin) } else check(plugin)
+                if (queue) {
+                    checkLimit.withPermit { if (claimed.compareAndSet(false, true)) check(plugin) }
+                } else {
+                    check(plugin)
+                }
             } catch (e: Throwable) {
                 currentCoroutineContext().ensureActive()
                 // Without this, the reload would start the same check again.
                 unsavedChecks[plugin.key] = e.message ?: e.toString()
             }
         }
-        checks[plugin.key] = job
+        val check = Check(job, claimed)
+        checks[plugin.key] = check
         job.invokeOnCompletion {
-            checks.remove(plugin.key, job)
+            checks.remove(plugin.key, check)
             requestReload()
         }
         job.start()
@@ -376,10 +397,16 @@ class LnReaderCatalog internal constructor(
 
     private suspend fun check(plugin: InstalledLnPlugin) {
         // The check may have waited for a long time.
-        if (plugin.repoKey !in trustedRepos() || !store.beginCheck(plugin)) return
-        val result = runCatching { inspect(plugin, store.code(plugin)) }
-        currentCoroutineContext().ensureActive()
-        store.saveCheck(plugin, result)
+        if (plugin.repoKey !in trustedRepos()) return
+        try {
+            if (!store.beginCheck(plugin)) return
+            val result = runCatching { inspect(plugin, store.code(plugin)) }
+            currentCoroutineContext().ensureActive()
+            store.saveCheck(plugin, result)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { store.cancelCheck(plugin) }
+            throw e
+        }
     }
 
     /** Runs [code] in a runtime of its own. Only for plugins of trusted repos. */
