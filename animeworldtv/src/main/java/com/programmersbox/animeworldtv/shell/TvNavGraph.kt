@@ -50,6 +50,8 @@ import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.link.LinkedPhonesScreen
 import com.programmersbox.animeworldtv.link.PairPhone
 import com.programmersbox.animeworldtv.link.PairScreen
+import com.programmersbox.animeworldtv.onboarding.OnboardingKey
+import com.programmersbox.animeworldtv.onboarding.OnboardingScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
@@ -63,13 +65,10 @@ import com.programmersbox.animeworldtv.settings.SourceOrderKey
 import com.programmersbox.animeworldtv.settings.SourceOrderPage
 import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.settings.SubtitleStylePage
-import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupPairKey
 import com.programmersbox.animeworldtv.setup.SetupScreen
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
-import com.programmersbox.animeworldtv.setup.SetupStyleKey
-import com.programmersbox.animeworldtv.setup.SetupStyleScreen
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.WelcomeScreen
 import com.programmersbox.animeworldtv.setup.isFinished
@@ -141,13 +140,12 @@ fun tvNavGraph(): Module = module {
     navigation<LicensesKey> { LicensesScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
         val pages = koinInject<SetupPages>()
-        val navActions = LocalNavActions.current
         val setup by pages.shown.collectAsState()
         val isUnderWay = setup?.isFinished == false
         WelcomeScreen(
             isUnderWay = isUnderWay,
             onPhone = { if (isUnderWay) pages.openSteps() else pages.showCode() },
-            onRemote = { navActions.navigate(SetupExtensionsKey) },
+            onRemote = pages::useRemote,
         )
     }
     navigation<SetupPairKey>(metadata = FullScreenMetadata) {
@@ -155,8 +153,7 @@ fun tvNavGraph(): Module = module {
         PairScreen(onUseRemote = pages::useRemote, onLinked = pages::onLinked, forSetup = true)
     }
     navigation<SetupStepsKey>(metadata = FullScreenMetadata) { SetupScreen() }
-    navigation<SetupExtensionsKey>(metadata = FullScreenMetadata) { ExtensionsScreen(onNext = koinInject<SetupPages>()::finish) }
-    navigation<SetupStyleKey>(metadata = FullScreenMetadata) { SetupStyleScreen() }
+    navigation<OnboardingKey>(metadata = FullScreenMetadata) { OnboardingScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }

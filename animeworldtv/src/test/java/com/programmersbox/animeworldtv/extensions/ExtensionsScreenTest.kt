@@ -282,18 +282,6 @@ class ExtensionsScreenTest {
     }
 
     @Test
-    fun the_first_run_goes_on_from_here() {
-        set(emptyList(), aniyomi(1))
-        compose.setContent { TvTheme { ExtensionsContent(rows, actions, onNext = { calls += "next" }) } }
-        compose.onNodeWithText("Add your first sources").assertExists()
-        compose.onNodeWithText("AnimeWorld plays from extensions that you install.").assertExists()
-        compose.press(Key.DirectionUp, times = 2)
-        assertFocused("Next")
-        ok()
-        assertEquals(listOf("next"), calls)
-    }
-
-    @Test
     fun an_open_setup_can_be_continued() {
         var isOpen by mutableStateOf(true)
         set(emptyList(), aniyomi(1))

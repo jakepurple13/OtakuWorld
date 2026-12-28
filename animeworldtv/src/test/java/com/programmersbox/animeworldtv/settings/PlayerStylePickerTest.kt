@@ -2,12 +2,10 @@ package com.programmersbox.animeworldtv.settings
 
 import android.app.Application
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -17,7 +15,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.animeworldtv.press
@@ -44,14 +41,9 @@ class PlayerStylePickerTest {
 
     private var selected by mutableStateOf(PlayerStyle.Floating)
     private val chosen = mutableListOf<PlayerStyle>()
-    private var starts = 0
 
-    private fun show(firstRun: Boolean = false, fontScale: Float = 1f) = compose.setContent {
-        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-            TvTheme {
-                PlayerStylePicker(selected, onSelect = { chosen += it }, onStart = if (firstRun) ({ starts++ }) else null)
-            }
-        }
+    private fun show() = compose.setContent {
+        TvTheme { PlayerStylePicker(selected, onSelect = { chosen += it }) }
     }
 
     private fun card(name: String) = compose.onNode(hasClickAction() and hasText(name, substring = true))
@@ -65,7 +57,6 @@ class PlayerStylePickerTest {
         card("Floating").assertIsFocused()
         assertMarked("Floating")
         compose.onNodeWithText("Player style").assertExists()
-        compose.onNodeWithText("Start watching").assertDoesNotExist()
         compose.press(Key.DirectionRight)
         card("Cinematic").assertIsFocused()
         assertMarked("Floating")
@@ -109,27 +100,5 @@ class PlayerStylePickerTest {
         assertEquals(usual.value * 1.08f, width(2).value, .5f)
         assertTrue(pictures[2].getBoundsInRoot().right < 940.dp)
         assertTrue(pictures[2].getBoundsInRoot().left > pictures[1].getBoundsInRoot().right)
-    }
-
-    @Test
-    fun the_first_run_goes_on_from_any_card() {
-        show(firstRun = true, fontScale = 1.3f)
-        compose.onNodeWithText("Pick a player style").assertExists()
-        compose.onNodeWithText("You can change it later in Settings.").assertExists()
-        listOf("Floating", "Cinematic", "Classic").forEach { name ->
-            repeat(2) { compose.press(Key.DirectionLeft) }
-            if (name != "Classic") compose.press(Key.DirectionRight, times = if (name == "Floating") 1 else 2)
-            card(name).assertIsFocused()
-            val bounds = card(name).getBoundsInRoot()
-            assertTrue("$bounds", bounds.left >= TvSizes.SafeX && bounds.right <= 960.dp - TvSizes.SafeX)
-            compose.press(Key.DirectionDown)
-            card("Start watching").assertIsFocused()
-            compose.press(Key.DirectionUp)
-        }
-        compose.press(Key.DirectionDown)
-        assertTrue(card("Start watching").getBoundsInRoot().bottom <= 540.dp - TvSizes.SafeY)
-        compose.press(Key.DirectionCenter)
-        assertEquals(1, starts)
-        assertEquals(emptyList<PlayerStyle>(), chosen)
     }
 }

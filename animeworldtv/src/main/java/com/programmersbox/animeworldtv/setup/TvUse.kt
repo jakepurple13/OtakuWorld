@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
 import java.util.UUID
 
 /** Debug builds come with these, on a new TV too. */
-private val KmpSourceInformation.isExample get() = apiService is ExampleService || packageName == "js.example_anime"
+internal val KmpSourceInformation.isExample get() = apiService is ExampleService || packageName == "js.example_anime"
 
 /** Of this app's own extensions, and of Aniyomi's. Without a repo link there are no others. */
 private val EXTENSION_FEATURES = setOf("programmersbox.otaku.extension.anime", "tachiyomi.animeextension")

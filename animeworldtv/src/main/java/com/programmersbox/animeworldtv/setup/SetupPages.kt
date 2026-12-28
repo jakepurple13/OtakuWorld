@@ -6,6 +6,8 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.PairPhone
+import com.programmersbox.animeworldtv.onboarding.OnboardingKey
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -44,25 +46,18 @@ data object SetupPairKey : NavKey
 @Serializable
 data object SetupStepsKey : NavKey
 
-/** The Extensions page, as a step of the way without a phone. */
-@Serializable
-data object SetupExtensionsKey : NavKey
-
-/** The styles of the player, after the last step of either way. */
-@Serializable
-data object SetupStyleKey : NavKey
-
 /** Nothing is left to do, and nothing went wrong. */
 val SetupState.isFinished get() = isOver && steps.all { it.status == SetupStatus.Done }
 
-private val SetupState.key get() = phoneId to id
+internal val SetupState.key get() = phoneId to id
 
 /**
- * Leads through the first run, and opens the steps of a setup when one comes in. Lives as long as the app, because Android's
- * install pages can end the activity.
+ * Welcomes a new user, whom [TvOnboarding] leads on from there, and opens the steps of a setup when one comes in. Lives as
+ * long as the app, because Android's install pages can end the activity.
  *
  * @param setups the last setup, or null before the first
  * @param extensions knows what became of the extensions, which can change after the end of a setup
+ * @param onboarding what comes after either way
  * @param patience how long the start may wait for the first page
  */
 class SetupPages(
@@ -72,6 +67,7 @@ class SetupPages(
     private val extensions: ExtensionSetup,
     private val front: TvFront,
     private val use: TvUse,
+    private val onboarding: TvOnboarding,
     private val patience: Duration = 3.seconds,
 ) {
     private val quietly = CoroutineExceptionHandler { _, e -> Log.e(TAG, "Failed: ${e::class.simpleName}") }
@@ -104,7 +100,7 @@ class SetupPages(
         }
         scope.launch {
             isReady.first { it }
-            shown.map { setup -> setup?.takeIf { it.isFinished }?.key }.distinctUntilChanged().filterNotNull().collectLatest { endFirstRun(it) }
+            shown.map { setup -> setup?.takeIf { it.isFinished }?.key }.distinctUntilChanged().filterNotNull().collectLatest { goOnAfter(it) }
         }
     }
 
@@ -116,25 +112,30 @@ class SetupPages(
             // Somebody with many extensions shouldn't be welcomed. A new TV asks again at its next start.
             isNew == null -> scope.launch { isNew() }
             // Not over something from a phone
-            isNew && navigation.backStack.toList() == listOf(TvHome) -> navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+            isNew && navigation.backStack.toList() == listOf(TvHome) -> {
+                navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+                // Not before Welcome is there: somebody who was let in without it has a TV in use. Nor does Welcome wait for it.
+                scope.launch { settings.tvSetupStarted.set(true) }
+            }
         }
     }
 
     private suspend fun isNew(): Boolean {
+        // Before the other one, which a restore can bring in the middle of the setup
+        if (settings.tvSetupStarted.get()) return true
         if (settings.hasGoneThroughOnboarding.get()) return false
         if (!use.isUsed()) return true
         // Somebody had this app before it knew a first run
-        saveAsSetUp()
+        settings.endTvSetup()
         return false
     }
-
-    private suspend fun saveAsSetUp() = settings.hasGoneThroughOnboarding.set(true)
 
     // endregion
 
     // region The steps
 
     private suspend fun openStepsOf(setup: SetupState) {
+        onboarding.followPhone()
         val hadToWait = front.isBusy
         front.awaitFree()
         val now = shown.value?.takeIf { it.key == setup.key } ?: return
@@ -143,18 +144,16 @@ class SetupPages(
         openSteps()
     }
 
-    /** The first run is over with a setup that went well, but nobody is pulled out of the page they are on. */
-    private suspend fun endFirstRun(setup: Pair<String, Long>) {
-        if (WelcomeKey !in navigation.backStack) return
-        saveAsSetUp()
-        snapshotFlow { WelcomeKey !in navigation.backStack || navigation.backStack.last() == WelcomeKey }.first { it }
+    /** A setup that went well leads on by itself, but nobody is pulled out of the page they are on. */
+    private suspend fun goOnAfter(setup: Pair<String, Long>) {
+        fun isOnStep() = navigation.backStack.last() == OnboardingKey
+        snapshotFlow { WelcomeKey !in navigation.backStack || navigation.backStack.last() == WelcomeKey || isOnStep() }.first { it }
         // Another one can have come in since
         val isFinished = shown.value?.let { it.key == setup && it.isFinished } == true
-        if (isFinished && WelcomeKey in navigation.backStack) {
-            // Whoever has left the steps isn't asked for a style
-            dismiss()
-            navigation.homeScreenNavigate(TvHome)
-        }
+        if (!isFinished || WelcomeKey !in navigation.backStack) return
+        // The page with the steps of the setup doesn't show an old one
+        dismiss()
+        if (!isOnStep()) onboarding.start(withPhone = true)
     }
 
     /** On top of whatever is open. */
@@ -194,39 +193,27 @@ class SetupPages(
         if (SetupPairKey in navigation.backStack) openSteps()
     }
 
+    /** Leads through the steps, or back to the one that the code was opened over. */
     fun useRemote() {
         navigation.remove(SetupPairKey)
-        if (WelcomeKey in navigation.backStack) navigation.navigate(SetupExtensionsKey)
+        // What a phone has sent before still counts
+        if (isWelcoming) onboarding.start(withPhone = setups.value != null)
     }
 
-    /** One of the ways ends here. The first run doesn't come again, and goes on with the player's style. */
-    fun finish() = end {}
-
-    /** As [finish], for a user who has seen how the setup ended. */
-    fun done() = end(::dismiss)
-
-    /** [onEnd] runs together with the change of the page, or the steps would show something else before it. */
-    private fun end(onEnd: () -> Unit) {
-        if (WelcomeKey !in navigation.backStack) {
-            scope.launch { saveAsSetUp() }
-            onEnd()
+    /** For a user who has seen how the setup ended, or goes on without it. */
+    fun done() {
+        if (isWelcoming) {
+            onboarding.start(withPhone = true)
+        } else {
+            if (WelcomeKey !in navigation.backStack) scope.launch { settings.endTvSetup() }
             navigation.remove(SetupStepsKey)
-            return
         }
-        val page = navigation.backStack.last()
-        val setup = setups.value?.key
-        // On its own, so that a slow one goes on when nobody waits for it anymore
-        val saving = scope.launch { saveAsSetUp() }
-        scope.launch {
-            // First, so that nothing that happens on the next page can bring the first run back
-            withTimeoutOrNull(patience) { saving.join() }
-            // The user has gone on, a phone plays something, or the steps show another setup. The way ends there again.
-            if (navigation.backStack.last() != page || setups.value?.key != setup) return@launch
-            onEnd()
-            navigation.homeScreenNavigate(TvHome)
-            navigation.navigate(SetupStyleKey)
-        }
+        // Together with the change of the page, or the steps would show something else before it
+        dismiss()
     }
+
+    /** Whether the user hasn't come to a step yet. */
+    private val isWelcoming get() = WelcomeKey in navigation.backStack && OnboardingKey !in navigation.backStack
 
     private fun dismiss() {
         setups.value?.takeIf { it.isOver }?.let { dismissed.value = it.key }

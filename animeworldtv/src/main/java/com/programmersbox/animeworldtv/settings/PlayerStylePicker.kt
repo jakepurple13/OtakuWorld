@@ -36,7 +36,6 @@ import com.programmersbox.animeworldtv.player.BarEasing
 import com.programmersbox.animeworldtv.player.styles.ClassicColor
 import com.programmersbox.animeworldtv.player.styles.floatingBar
 import com.programmersbox.animeworldtv.ui.RestoreFocus
-import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.WideCardShape
@@ -54,8 +53,7 @@ data object PlayerStyleKey : NavKey
 
 internal const val PREVIEW_TAG = "preview"
 
-// Focus keys. A card's is the name of its style.
-private const val START = "start"
+// Focus keys
 private val Keys = PlayerStyle.entries.map { it.name }
 
 @Composable
@@ -76,37 +74,25 @@ fun PlayerStyleScreen() {
  * A page with a card for each style. It begins on the one that is [selected].
  *
  * @param onSelect only for OK. A card that gets focus shows how its bars come in.
- * @param onStart for the first run, which ends with this
  */
 @Composable
-internal fun PlayerStylePicker(selected: PlayerStyle, onSelect: (PlayerStyle) -> Unit, onStart: (() -> Unit)? = null) {
+internal fun PlayerStylePicker(selected: PlayerStyle, onSelect: (PlayerStyle) -> Unit) {
     val memory = rememberTvFocusMemory()
     Column(Modifier.padding(start = TvSizes.ContentStart, end = TvSizes.SafeX, top = TvSizes.SafeY)) {
         Text(
-            if (onStart == null) "Player style" else "Pick a player style",
+            "Player style",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
-        if (onStart != null) {
-            Text(
-                "You can change it later in Settings.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(top = 22.dp)) {
             PlayerStyle.entries.forEach { style ->
                 StyleCard(style, isSelected = style == selected, onClick = { onSelect(style) }, Modifier.weight(1f).focusMemory(memory, style.name))
             }
         }
-        if (onStart != null) {
-            TvButton("Start watching", onStart, Modifier.padding(top = 26.dp).focusMemory(memory, START), primary = true)
-        }
     }
     // Another one from sync doesn't move the focus
     val first = remember { selected.name }
-    RestoreFocus(memory, if (onStart == null) Keys else Keys + START, first)
+    RestoreFocus(memory, Keys, first)
 }
 
 /** The shared descriptions are about blur, which the TV doesn't have. */

@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.settings
 
 import android.os.SystemClock
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -174,6 +176,30 @@ internal class RowsPane(val canFocus: () -> Boolean, val enter: () -> Unit)
 /** Only for the rows. Their panels are above the whole page, and take focus wherever it is. */
 internal val LocalRowsPane = staticCompositionLocalOf { RowsPane(canFocus = { true }, enter = {}) }
 
+/** How long the rows are coming in already, in milliseconds, on a page where they come in one after the other. */
+internal val LocalRowsEntrance = staticCompositionLocalOf<(() -> Float)?> { null }
+
+private const val ROW_ENTER_MILLIS = 200
+private const val ROW_DELAY_MILLIS = 50
+
+/** The rows below it come in together with it. Without scrolling, a page has about as many. */
+private const val LAST_DELAYED_ROW = 4
+
+/** Until the last one is there. */
+internal const val ROWS_ENTER_MILLIS = LAST_DELAYED_ROW * ROW_DELAY_MILLIS + ROW_ENTER_MILLIS
+
+/** Lets something that isn't one of [SettingsRows] come in as the row at [index] does, where [LocalRowsEntrance] is given. */
+@Composable
+internal fun Modifier.comesIn(index: Int): Modifier {
+    val millis = LocalRowsEntrance.current ?: return this
+    return graphicsLayer {
+        val time = millis() - index.coerceAtMost(LAST_DELAYED_ROW) * ROW_DELAY_MILLIS
+        val shown = LinearOutSlowInEasing.transform((time / ROW_ENTER_MILLIS).coerceIn(0f, 1f))
+        alpha = shown
+        translationY = (1 - shown) * 16.dp.toPx()
+    }
+}
+
 /**
  * A list of settings, with its own focus. Put it in a box that fills the screen, because its panels cover that.
  *
@@ -197,7 +223,7 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = modifier.fillMaxSize(),
         ) {
-            items(rows, key = { it.key }) { row ->
+            itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                 SettingsLine(
                     row = row,
                     // An air mouse can press one that has no focus. Before its panel opens, which gives focus back to it.
@@ -210,7 +236,7 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
                         memory.moveTo(row.key)
                     },
                     onChoose = { choosing = row.key },
-                    modifier = Modifier.animateItem().focusMemory(memory, row.key),
+                    modifier = Modifier.animateItem().comesIn(index).focusMemory(memory, row.key),
                 )
             }
         }

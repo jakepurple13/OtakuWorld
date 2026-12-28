@@ -71,6 +71,7 @@ import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.link.PlayFromPhone
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.tvName
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.WatchLog
@@ -266,7 +267,8 @@ val tvAppModule = module {
         )
     }
     single { TvAppearance(get()) }
-    single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
+    single { TvOnboarding(get(), get(), get<SetupReceiver>().state, get(), get(), get()) }
+    single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get(), get()) }
     singleOf(::Backup)
     backupProcessor("tvSettings", ::TvSettingsBackup)
     single { PhoneBackups(get(), get()) }

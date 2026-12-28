@@ -40,13 +40,9 @@ import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.SetupStep
-import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.details.RowGrowth
 import com.programmersbox.animeworldtv.extensions.InstallPagePanel
 import com.programmersbox.animeworldtv.extensions.openInstallPage
-import com.programmersbox.animeworldtv.settings.PlayerStylePicker
-import com.programmersbox.animeworldtv.settings.rememberSave
-import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.KeepFocusInView
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -56,7 +52,6 @@ import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.ignoreHeldOk
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.koin.compose.koinInject
 
 // Focus keys. A row's begins with a prefix, so it can't be one of these.
@@ -121,19 +116,6 @@ fun SetupScreen(
         actions = remember(pages, receiver, extensions, context) {
             SetupActions(context::openInstallPage, receiver::skip, extensions::tryAgain, pages::showCode, pages::done)
         },
-    )
-}
-
-/** The last page of a new TV, right before Home. The first run is saved as done by then. */
-@Composable
-fun SetupStyleScreen() {
-    val navActions = LocalNavActions.current
-    val save = rememberSave()
-    val style = videoPlayerStyle.stored { asFlow() } ?: return
-    PlayerStylePicker(
-        selected = style,
-        onSelect = { save { videoPlayerStyle.set(it) } },
-        onStart = { navActions.remove(SetupStyleKey) },
     )
 }
 
