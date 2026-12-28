@@ -289,7 +289,6 @@ private fun DetailsLandscapeContent(
     val swipeBehavior by settingsHandling.detailsChapterSwipeBehavior.rememberPreference()
 
     val headerScroll = rememberScrollState()
-    var descriptionVisibility by remember { mutableStateOf(false) }
 
     DetailsPanes(
         header = {
@@ -352,6 +351,7 @@ private fun DetailsLandscapeContent(
                         possibleDescription = {
                             Column(Modifier.navStaggerIn(1)) {
                                 if (info.description.isNotEmpty()) {
+                                    var descriptionVisibility by remember { mutableStateOf(false) }
                                     Box {
                                         val progress = remember { mutableStateOf(false) }
 
