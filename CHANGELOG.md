@@ -135,6 +135,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
 - Notifications no longer keeps checking for an AI model while the app is in the background
   ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
+- An extension no longer stays at "Downloading 0%" after its install was cancelled, was missing the
+  permission to install apps, or waited behind one that failed. One that fails no longer stops the
+  ones after it
 
 #### Improvements
 

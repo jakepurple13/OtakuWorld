@@ -189,12 +189,13 @@ class ExtensionStatesTest {
 
     @Test
     fun pendingDropsTerminalLinks() {
-        val requested = setOf("a", "b", "c", "d")
+        val requested = setOf("a", "b", "c", "d", "e")
         val downloads = listOf(
             DownloadAndInstallState("a", "", "1", DownloadAndInstallStatus.Installed),
             DownloadAndInstallState("b", "", "2", DownloadAndInstallStatus.Cancelled),
             DownloadAndInstallState("c", "", "3", DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "x")),
             DownloadAndInstallState("d", "", "4", DownloadAndInstallStatus.Downloading(0.5f)),
+            DownloadAndInstallState("e", "", "5", DownloadAndInstallStatus.PermissionRequired),
         )
         assertEquals(setOf("d"), pendingAfter(requested, downloads))
     }

@@ -86,7 +86,8 @@ fun List<DownloadAndInstallState>.statusFor(url: String): DownloadAndInstallStat
 private val Queued = DownloadAndInstallStatus.Downloading(0f)
 
 private fun DownloadAndInstallStatus.isTerminal() =
-    this == DownloadAndInstallStatus.Installed || this == DownloadAndInstallStatus.Cancelled || this is DownloadAndInstallStatus.Error
+    this == DownloadAndInstallStatus.Installed || this == DownloadAndInstallStatus.Cancelled ||
+        this == DownloadAndInstallStatus.PermissionRequired || this is DownloadAndInstallStatus.Error
 
 /** Requested download links that have not yet reached a terminal status in [downloads]. */
 fun pendingAfter(requested: Set<String>, downloads: List<DownloadAndInstallState>): Set<String> =
