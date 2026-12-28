@@ -58,8 +58,6 @@ import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -68,7 +66,6 @@ import org.koin.compose.koinInject
 private const val TAG = "LinkTvScreen"
 private const val INSTALL_PAGE = "https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/#install-it"
 private const val HELP_PAGE = "https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/#link-your-phone"
-private const val NOT_REACHABLE = "Not on this Wi-Fi, or the app isn't open"
 
 /** The page with the linked TVs. A code that was scanned is in [TvPairing], because it holds a secret and works once. */
 @Serializable
@@ -325,7 +322,7 @@ private fun MainTv(
                 drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth(),
             )
-        } else if (state == NOT_REACHABLE) {
+        } else if (state == notReachable()) {
             Text("Open AnimeWorld on the TV and this phone connects by itself.", style = MaterialTheme.typography.bodyMedium)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,26 +361,3 @@ internal fun isConnectedTo(tv: LinkedTv, status: LinkStatus): Boolean =
 internal fun isOpen(tv: LinkedTv, status: LinkStatus, openTvs: List<LinkedTv>): Boolean =
     isConnectedTo(tv, status) ||
         openTvs.any { it.deviceId == tv.deviceId } && !(status is LinkStatus.Lost && status.tv.deviceId == tv.deviceId)
-
-/** Whether [tv] refused this phone because it doesn't know it anymore. */
-internal fun isUnknownTo(tv: LinkedTv, status: LinkStatus): Boolean =
-    status is LinkStatus.Refused && status.tv?.deviceId == tv.deviceId && status.why == LinkRefusal.NotPaired
-
-internal fun stateText(tv: LinkedTv, status: LinkStatus, openTvs: List<LinkedTv>): String {
-    val isAbout = status.tv?.deviceId == tv.deviceId
-    return when {
-        isAbout && status is LinkStatus.Connected -> "Open and connected"
-        isAbout && status is LinkStatus.Connecting -> "Connecting…"
-        isAbout && status is LinkStatus.Lost -> NOT_REACHABLE
-        isUnknownTo(tv, status) -> UNKNOWN_PHONE
-        isAbout && status is LinkStatus.Refused -> status.why.explain()
-        openTvs.any { it.deviceId == tv.deviceId } -> "Open on this Wi-Fi"
-        else -> NOT_REACHABLE
-    }
-}
-
-/** Without the tries that follow each other while a TV can't be reached. */
-internal fun Flow<LinkStatus>.calm(): Flow<LinkStatus> = runningReduce { shown, new ->
-    val isTryingAgain = shown is LinkStatus.Lost && new is LinkStatus.Connecting && shown.tv.deviceId == new.tv.deviceId
-    if (isTryingAgain) shown else new
-}

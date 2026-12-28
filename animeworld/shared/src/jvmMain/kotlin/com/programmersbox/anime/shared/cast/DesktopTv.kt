@@ -72,6 +72,7 @@ open class DesktopTv(
 
     private val isStarting = AtomicBoolean(false)
     private val focusedWindows = mutableSetOf<Any>()
+    private var lastFocused: Any? = null
     private var leaving: Job? = null
 
     init {
@@ -169,7 +170,10 @@ open class DesktopTv(
 
     /** Each window tells whether it has the focus, on the main thread. Without any the link ends, but not between two windows. */
     fun windowFocus(window: Any, focused: Boolean) {
-        if (focused) focusedWindows += window else focusedWindows -= window
+        if (focused) {
+            focusedWindows += window
+            lastFocused = window
+        } else focusedWindows -= window
         leaving?.cancel()
         if (focusedWindows.isNotEmpty()) {
             link.setForeground(true)
@@ -180,6 +184,9 @@ open class DesktopTv(
             }
         }
     }
+
+    /** Whether the user is in this window of the app, or was in it last. That is the one that shows the banners. */
+    fun isLastFocused(window: Any) = window === lastFocused
 
     /** For the shutdown hook: Stop to the TV, 1 s at most. Nothing if the TV has no episode from here. */
     fun stopOnQuit() {

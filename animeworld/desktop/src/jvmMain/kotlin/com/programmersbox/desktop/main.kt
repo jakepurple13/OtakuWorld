@@ -12,9 +12,13 @@ import com.programmersbox.kmpuiviews.tabs.TabKey
 import com.programmersbox.kmpuiviews.tabs.MiniPlayerSupported
 import com.programmersbox.kmpuiviews.tabs.TabKeyProvider
 import com.programmersbox.kmpuiviews.tabs.TabLabel
+import com.programmersbox.kmpuiviews.tabs.TabsController
 import com.programmersbox.kmpuiviews.utils.composables.transitions.rememberChapterRevealOrigin
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.programmersbox.kmpuiviews.utils.composables.transitions.ChapterOpenMotion
 import com.programmersbox.kmpuiviews.utils.composables.transitions.chapterOpenTransition
@@ -44,10 +48,15 @@ import com.programmersbox.anime.shared.cast.DesktopTv
 import com.programmersbox.anime.shared.cast.TvChip
 import com.programmersbox.anime.shared.cast.TvLinkPlayer
 import com.programmersbox.anime.shared.cast.TvWindowFocus
+import com.programmersbox.anime.shared.episodeload.isWatching
+import com.programmersbox.anime.shared.link.DesktopTvRoute
+import com.programmersbox.anime.shared.link.DesktopTvScreen
 import com.programmersbox.anime.shared.link.JmdnsTvFinder
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.TypeOnTv
+import com.programmersbox.anime.shared.link.TypeOnTvPanel
 import com.programmersbox.anime.shared.link.computerName
 import com.programmersbox.anime.shared.link.desktopLinkedTvs
 import com.programmersbox.anime.shared.link.explainToComputer
@@ -75,6 +84,7 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.ToolbarExtra
+import com.programmersbox.sharedtools.SearchRegistryItem
 import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,14 +109,39 @@ internal object AnimeTabKeyProvider : TabKeyProvider {
     override fun keyOf(key: NavKey): TabKey? = when (key) {
         is VideoScreen -> TabKey.Chapter(key.episodeUrl ?: key.showPath)
         VideoViewerRoute -> TabKey.Downloads
-        PlatformSettings -> TabKey.Settings
+        PlatformSettings, DesktopTvRoute -> TabKey.Settings
         else -> null
     }
 
     override fun labelOf(key: NavKey): TabLabel? = when (key) {
         is VideoScreen -> TabLabel(key.showName, null, null)
+        DesktopTvRoute -> TabLabel("TV", null, Icons.Default.Tv)
         else -> null
     }
+}
+
+/** Every page this app adds, so saved tabs showing them restore on the next launch. */
+internal val AnimeNavKeySerializers = NavKeySerializers(
+    SerializersModule {
+        polymorphic(NavKey::class) {
+            subclass(VideoScreen::class)
+            subclass(VideoViewerRoute::class)
+            subclass(FreeUpSpaceRoute::class)
+            subclass(LibraryFoldersRoute::class)
+            subclass(VideoExportRoute::class)
+            subclass(SubtitleSettingsRoute::class)
+            subclass(PlatformSettings::class)
+            subclass(DesktopTvRoute::class)
+        }
+    },
+    // A stream needs the resolved link and headers its click handed over; a download plays its file.
+    restorable = { it !is VideoScreen || it.downloadOrStream },
+)
+
+/** The page that the user has in front of them, in the window that has the focus or had it last. Reads snapshot state. */
+internal fun TabsController.focusedPage(): NavKey? {
+    val window = windows.firstOrNull { it.id == focusedWindow } ?: return null
+    return window.tabs.firstOrNull { it.id == window.activeId.value }?.current
 }
 
 fun main(args: Array<String>) {
@@ -135,24 +170,7 @@ fun main(args: Array<String>) {
                 DownloadSidecarRoots { listOf(runBlocking { settings.downloadsDirectory.get() }) }
             }
             single { DownloadsDestination(VideoViewerRoute) }
-            // Every page this app adds, so saved tabs showing them restore on the next launch.
-            single(named("animeNavKeys")) {
-                NavKeySerializers(
-                    SerializersModule {
-                        polymorphic(NavKey::class) {
-                            subclass(VideoScreen::class)
-                            subclass(VideoViewerRoute::class)
-                            subclass(FreeUpSpaceRoute::class)
-                            subclass(LibraryFoldersRoute::class)
-                            subclass(VideoExportRoute::class)
-                            subclass(SubtitleSettingsRoute::class)
-                            subclass(PlatformSettings::class)
-                        }
-                    },
-                    // A stream needs the resolved link and headers its click handed over; a download plays its file.
-                    restorable = { it !is VideoScreen || it.downloadOrStream },
-                )
-            }
+            single(named("animeNavKeys")) { AnimeNavKeySerializers }
             single { MiniPlayerSupported(true) }
             single { AnimeTabKeyProvider } bind TabKeyProvider::class
             single { animeMotionCatalog() }
@@ -280,12 +298,23 @@ fun main(args: Array<String>) {
                 )
                 DesktopTv(link, player, get(), scope).also(::stopTvOnExit)
             }
+            single {
+                val tabs = get<TabsController>()
+                val loader = (get<KmpGenericInfo>() as GenericAnimeDesktop).episodeLoader
+                TypeOnTv(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), onComputer = true) {
+                    loader.isWatching(tabs.focusedPage())
+                }
+            }
+            singleOf(::AnimeDesktopSearchItems) bind SearchRegistryItem::class
             // The toolbar is the part of the app that is in every window, so it also tells which one has the focus
             single<ToolbarExtra>(named("tv")) {
                 val tv = get<DesktopTv>()
+                val typeOnTv = get<TypeOnTv>()
                 ToolbarExtra {
-                    TvWindowFocus(tv)
+                    val window = remember { Any() }
+                    TvWindowFocus(tv, window)
                     TvChip(tv, it)
+                    TypeOnTvPanel(typeOnTv) { tv.isLastFocused(window) }
                 }
             }
 
@@ -300,6 +329,7 @@ fun main(args: Array<String>) {
             navigation<LibraryFoldersRoute> { LibraryFoldersScreen() }
             navigation<VideoExportRoute> { VideoExportScreen(it) }
             navigation<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
+            navigation<DesktopTvRoute> { DesktopTvScreen() }
 
             includes(aniyomiModule, cloudstreamModule)
         }

@@ -60,10 +60,11 @@ private val DOUBLE_CLICK = 500.milliseconds
  *
  * @param onPick with a linked TV that was clicked, or with one that was just linked
  * @param onDismiss the user has cancelled
+ * @param title of the list
  * @param isOpen false while it fades out: it still shows what it did, but does nothing anymore. It can't be opened again
  */
 @Composable
-fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit, isOpen: Boolean = true) {
+fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit, title: String = "Play on", isOpen: Boolean = true) {
     LaunchedEffect(Unit) { tv.link.readAgain() }
     val linkedTvs by tv.link.openTvs.collectWhile(isOpen, tv.link.openTvs.value)
     // Until the link has noticed it, a TV that was just linked is in both
@@ -107,9 +108,9 @@ fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit, i
             )
 
             hasNetwork == false -> Heading("No local network", "Connect this computer to the same network as your TV.")
-            isUnreadable -> Heading("Play on", "The linked TVs on this computer can't be read.")
+            isUnreadable -> Heading(title, "The linked TVs on this computer can't be read.")
             linkedTvs.isNotEmpty() || newTvs.isNotEmpty() -> {
-                Heading("Play on", "TVs with AnimeWorld open")
+                Heading(title, "TVs with AnimeWorld open")
                 TvList(linkedTvs, newTvs, onPick, onLink = { linking = Linking(it) })
             }
 
@@ -122,7 +123,7 @@ fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit, i
             }
 
             else -> {
-                Heading("Play on", "TVs with AnimeWorld open")
+                Heading(title, "TVs with AnimeWorld open")
                 Progress("Searching…")
             }
         }

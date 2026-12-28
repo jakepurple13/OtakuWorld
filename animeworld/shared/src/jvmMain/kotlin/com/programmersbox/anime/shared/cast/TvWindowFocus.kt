@@ -5,10 +5,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 
-/** Tells [tv] about the focus of the window that this is in. Shows nothing. */
+/** Tells [tv] about the focus of the window that this is in, which it knows as [window]. Shows nothing. */
 @Composable
-fun TvWindowFocus(tv: DesktopTv) {
-    val window = remember { Any() }
+fun TvWindowFocus(tv: DesktopTv, window: Any = remember { Any() }) {
     val isFocused = LocalWindowInfo.current.isWindowFocused
     DisposableEffect(tv, window, isFocused) {
         tv.windowFocus(window, isFocused)

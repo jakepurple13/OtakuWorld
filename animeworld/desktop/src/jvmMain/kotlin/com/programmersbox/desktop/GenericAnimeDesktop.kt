@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.utils.GenreCard
 import com.programmersbox.kmpuiviews.utils.OnboardingAppConfig
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DesktopMac
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
+import com.programmersbox.anime.shared.link.DesktopTvRoute
+import com.programmersbox.anime.shared.link.DesktopTvScreen
 import com.programmersbox.anime.shared.videoexport.VideoExportRoute
 import com.programmersbox.anime.shared.videoexport.VideoExportScreen
 import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
@@ -48,11 +51,14 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.tabs.navigationItem
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.sharedtools.SearchRegistryItem
+import com.programmersbox.sharedtools.SettingSearchItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +67,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+
+class AnimeDesktopSearchItems : SearchRegistryItem {
+    override fun addSearchItems() = listOf(
+        SettingSearchItem(
+            displayName = "TV",
+            keywords = listOf("link a tv", "android tv", "google tv", "television"),
+            breadcrumb = listOf(Screen.Settings),
+            targetScreen = DesktopTvRoute,
+            highlightKey = "tv",
+        ),
+    )
+}
 
 open class GenericAnimeDesktop(
     appConfig: AppConfig,
@@ -205,12 +223,14 @@ open class GenericAnimeDesktop(
         navGraph.entry<LibraryFoldersRoute> { LibraryFoldersScreen() }
         navGraph.entry<VideoExportRoute> { VideoExportScreen(it) }
         navGraph.entry<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
+        navGraph.entry<DesktopTvRoute> { DesktopTvScreen() }
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun composeCustomPreferences(): ComposeSettingsDsl.() -> Unit = {
         viewSettings {
             navigationItem(VideoViewerRoute, Icons.Default.VideoLibrary, "Videos")
+            navigationItem(DesktopTvRoute, Icons.Default.Tv, "TV")
             navigationItem(PlatformSettings, Icons.Default.DesktopMac, "Platform Settings")
         }
 

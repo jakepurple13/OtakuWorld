@@ -114,11 +114,14 @@ class TvTextField internal constructor(internal val connection: LinkStatus.Conne
  *
  * @param scope on the main thread
  * @param isWatching whether a video is in front, which no banner may cover. Reads snapshot state.
+ * @param onComputer then nothing opens by itself when the connection is back, because the user can be typing somewhere else by then.
+ * There is a banner again, with all of its text: a window gives it less room than it needs
  */
 class TypeOnTv(
     private val link: TvLink,
     private val notifier: InAppNotifier,
     private val scope: CoroutineScope,
+    private val onComputer: Boolean = false,
     private val isWatching: () -> Boolean,
 ) {
     private val _sheet = MutableStateFlow<TvTextField?>(null)
@@ -159,8 +162,10 @@ class TypeOnTv(
         if (now === connection) return
         connection = now
         val lost = field ?: return
-        // The user leaves the app to copy a link, for example, and wants to go on here
-        if (_sheet.value != null) interrupted = lost.key
+        if (_sheet.value != null) {
+            // The user leaves the app to copy a link, for example, and wants to go on here
+            if (onComputer) offered = null else interrupted = lost.key
+        }
         // Nobody has answered it yet
         if (notifier.banners.value.any { it.id == banner }) offered = null
         show(null)
@@ -212,6 +217,7 @@ class TypeOnTv(
                 action = "Type",
                 key = BANNER_KEY,
                 durationMillis = BANNER_TIME.inWholeMilliseconds,
+                fullText = onComputer,
             ) { if (this.field === field) _sheet.value = field }
         }
     }
@@ -242,7 +248,7 @@ fun TypeOnTvSheet(typeOnTv: TypeOnTv) {
                     .padding(horizontal = 24.dp, vertical = 8.dp),
             ) {
                 Text("Type on ${field.tvName}", style = MaterialTheme.typography.titleLarge)
-                TvInput(field, Modifier.fillMaxWidth().focusRequester(focus))
+                TvInput(field, Modifier.fillMaxWidth().focusRequester(focus)) { Text(field.label) }
                 Button(onClick = field::done, modifier = Modifier.align(Alignment.End)) { Text("Done") }
             }
         }
@@ -250,13 +256,14 @@ fun TypeOnTvSheet(typeOnTv: TypeOnTv) {
 }
 
 @Composable
-private fun TvInput(field: TvTextField, modifier: Modifier) {
+internal fun TvInput(field: TvTextField, modifier: Modifier, readOnly: Boolean = false, label: @Composable () -> Unit) {
     if (field.isPassword) {
         // Not the one with a TextFieldState: it hands the real text to the screen reader
         OutlinedTextField(
             value = field.text.text.toString(),
             onValueChange = { field.text.replaceText(cleanTyped(it, isSingleLine = true)) },
-            label = { Text(field.label) },
+            readOnly = readOnly,
+            label = label,
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = field.keyboardOptions,
@@ -266,7 +273,8 @@ private fun TvInput(field: TvTextField, modifier: Modifier) {
     } else {
         OutlinedTextField(
             state = field.text,
-            label = { Text(field.label) },
+            readOnly = readOnly,
+            label = { label() },
             inputTransformation = remember(field) { InputTransformation { keepWhatFits(field.isSingleLine) } },
             lineLimits = if (field.isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
             keyboardOptions = field.keyboardOptions,
