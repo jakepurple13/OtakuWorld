@@ -110,7 +110,7 @@ Android only. Depends on `:kmpuiviews` and `:kmpuiviews:designsystem`. It holds:
   `SpatialMainPanel`, side panel.
 - `ProvideSpatialLayout`: fills the two locals. The layout is provided only while
   `LocalSpatialCapabilities.current.isSpatialUiEnabled` is true.
-- `XrSpaceController`: wraps `requestFullSpace()` and `requestHomeSpace()`, which are suspend functions and can fail. On
+- `RequestingSpaceController`: wraps `requestFullSpace()` and `requestHomeSpace()`, which are suspend functions and can fail. On
   failure the app stays where it is and shows an in-app banner.
 - `Surroundings`: passthrough ("My room") or the virtual scene.
 - `XrVideoSurface`: `SpatialExternalSurface` connected to an ExoPlayer.

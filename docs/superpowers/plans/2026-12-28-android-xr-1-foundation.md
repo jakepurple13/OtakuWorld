@@ -52,8 +52,10 @@ Until then the readers and the player show in the window at its Browse size, wit
 | `kmpuiviews/designsystem/src/commonMain/.../presentation/components/SpaceSwitch.kt` | The Home / Full button |
 | `kmpuiviews/xr/src/main/java/com/programmersbox/kmpuiviews/xr/XrSpatialRoot.kt` | Draws the registry |
 | `.../xr/ProvideSpatialLayout.kt` | Fills the locals, applies "Open in" |
-| `.../xr/XrSpaceController.kt` | Space requests and surroundings |
-| `.../xr/XrModule.kt` | Koin module: settings search entries |
+| `kmpuiviews/src/commonMain/.../spatial/RequestingSpaceController.kt` | One space request at a time; no XR types, so it is tested on the JVM |
+| `.../xr/XrSurroundings.kt` | Applies the surroundings to the scene |
+| `kmpuiviews/feature/settings/src/commonMain/.../settings/appearance/XrSearchItems.kt` | Settings search entries |
+| `.../xr/XrModule.kt` | Koin module that registers them |
 | `kmpuiviews/feature/settings/src/commonMain/.../settings/appearance/XrSettingsGroup.kt` | The settings group |
 
 `...` in `kmpuiviews` paths is `kotlin/com/programmersbox/kmpuiviews`.
@@ -71,7 +73,7 @@ Until then the readers and the player show in the window at its Browse size, wit
 - Produces: module `:kmpuiviews:xr`, namespace `com.programmersbox.kmpuiviews.xr`, plugin `otaku-library`, with `api(projects.kmpuiviews)`, `implementation(projects.kmpuiviews.designsystem)`, the Koin BOM (`:telemetry` exposes Koin without a version), the two XR libraries, and `testImplementation` of `TestDeps.junit` and coroutines test.
 
 - [ ] **Step 1: Set the versions and add the module.** `composeXr = "1.1.0-alpha01"`, `scenecore = "1.1.0-alpha03"`. Remove the unused `xr` bundle, the ARCore and XR Material 3 entries only it used, and the commented line at `UIViews/build.gradle.kts:134`.
-- [ ] **Step 2: Build it.** `./gradlew :kmpuiviews:xr:assembleDebug`. Expected: BUILD SUCCESSFUL. The module has no flavors, so its test task is `:kmpuiviews:xr:testDebugUnitTest`.
+- [ ] **Step 2: Build it.** `./gradlew :kmpuiviews:xr:assembleDebug`. Expected: BUILD SUCCESSFUL. The module has no flavors.
 - [ ] **Step 3: Regenerate the CI graph.** `CI=true ./gradlew ciModuleGraph`. Expected: `:kmpuiviews:xr` appears in `ci/module-graph.json`.
 - [ ] **Step 4: Ask the user for an emulator session.** Then install `system-images;android-34;android-xr-preview-playstore;arm64-v8a` and create an AVD named `otaku_xr`. Fall back to `android-xr-v3-playstore` if it doesn't boot.
 - [ ] **Step 5: Write the spike.** One `Subspace` with a `SpatialCurvedRow` around the content; two Navigation3 screens that register different side panels and window sizes, using the simplest registry that works.
@@ -183,11 +185,10 @@ val xrSurroundings: DataStoreHandlerObject<String, Surroundings>    // key "xr_s
 ### Task 4: Draw the registry in Full Space
 
 **Files:**
-- Create: `XrSpatialRoot.kt`, `ProvideSpatialLayout.kt`, `XrSpaceController.kt`
+- Create: `XrSpatialRoot.kt`, `ProvideSpatialLayout.kt`, `RequestingSpaceController.kt` (see the file map)
 - Create: `kmpuiviews/designsystem/src/commonMain/.../presentation/components/SpaceSwitch.kt`
 - Modify: `{mangaworld,animeworld,novelworld}/build.gradle.kts` and each `MainActivity.kt` (override `SpatialHost`)
-- Modify: `.github/workflows/unit_tests.yaml`, `scripts/ci/affected_targets.py`, `buildSrc/src/main/kotlin/CiModuleGraph.kt`, `ci/module-graph.json`, `docs/CI.md`
-- Test: `kmpuiviews/designsystem/src/jvmTest/.../presentation/components/SpaceSwitchTest.kt`, `kmpuiviews/xr/src/test/java/com/programmersbox/kmpuiviews/xr/XrSpaceControllerTest.kt`
+- Test: `kmpuiviews/designsystem/src/jvmTest/.../presentation/components/SpaceSwitchTest.kt`, `kmpuiviews/src/jvmTest/kotlin/com/programmersbox/kmpuiviews/spatial/RequestingSpaceControllerTest.kt`
 
 **Interfaces:**
 - Consumes: Task 2's types, Task 3's `SpatialHost`.
@@ -196,12 +197,14 @@ val xrSurroundings: DataStoreHandlerObject<String, Surroundings>    // key "xr_s
 ```kotlin
 @Composable fun ProvideSpatialLayout(content: @Composable () -> Unit)   // the only function apps call
 @Composable internal fun XrSpatialRoot(slots: SpatialSlots)
-internal enum class SpaceResult { Success, Unsupported, Error }
-internal class XrSpaceController(
+enum class SpaceResult { Success, Unsupported, Error }
+class RequestingSpaceController(
     scope: CoroutineScope,
     request: suspend (Space) -> SpaceResult,
     onFailed: () -> Unit,
-) : SpaceController
+) : SpaceController {
+    fun onSystemSpace(space: Space)   // called from the composition when spatial UI turns on or off
+}
 @Composable fun SpaceSwitch(controller: SpaceController, modifier: Modifier = Modifier)
 ```
 
@@ -216,14 +219,14 @@ internal class XrSpaceController(
 @Test fun switch_is_disabled_while_switching()
 ```
 
-- [ ] **Step 2: Run them.** `./gradlew :kmpuiviews:designsystem:jvmTest --tests "*SpaceSwitchTest" :kmpuiviews:xr:testDebugUnitTest`. Expected: FAIL.
+- [ ] **Step 2: Run them.** `./gradlew :kmpuiviews:designsystem:jvmTest --tests "*SpaceSwitchTest"` and `./gradlew :kmpuiviews:jvmTest --tests "*RequestingSpaceControllerTest"`. Expected: FAIL.
 - [ ] **Step 3: Implement the controller and switch.** `space` comes from `LocalSpatialCapabilities.current.isSpatialUiEnabled`, never from the last request. `onFailed` shows `InAppNotifier.error("Couldn't switch spaces", …)`.
 - [ ] **Step 4: Implement `ProvideSpatialLayout`.** Not an XR device: call `content()` and nothing else. XR device: provide the controller always, and the layout only while spatial UI is enabled. The content stays at one place in the composition, so switching never rebuilds the app's screens.
 - [ ] **Step 5: Implement `XrSpatialRoot`.** Panels: `Subspace { SpatialCurvedRow { … } }` around a `SpatialMainPanel` of size `main`. Side panels are `sideWidth` wide and as tall as `main`. Bars: `Orbiter` with `OrbiterPosition.CenterStart`, `TopCenter` or `BottomCenter`, 20 dp outside the edge, pill shape. Append `SpaceSwitch` to whatever holds the top edge. Provide each slot's `locals`, then the panel's own values for the locals Task 1 named.
 - [ ] **Step 6: Animate.** Side panels fade and turn in from the window's edge, over the theme's default spatial spec, and fade when their screen closes. On entering Full Space the rail and side panels move out from the window; leaving reverses it. With system animations off, they appear at once.
 - [ ] **Step 7: Wire the apps.** Each `MainActivity` overrides `SpatialHost` with `ProvideSpatialLayout`.
 - [ ] **Step 8: Run the tests, then confirm the TV app is clean.** `./gradlew :animeworldtv:dependencies --configuration noFirebaseDebugRuntimeClasspath | grep androidx.xr`. Expected: tests PASS, no output from grep.
-- [ ] **Step 9: Run the module's tests on CI.** Add `:kmpuiviews:xr:testDebugUnitTest` to the default tasks in `.github/workflows/unit_tests.yaml` (the input's default and the run step) and to `FULL_TEST_TASKS` in `scripts/ci/affected_targets.py`. PRs pick tasks from the graph, so also record it for this module in `buildSrc/src/main/kotlin/CiModuleGraph.kt`, then run `CI=true ./gradlew ciModuleGraph`. Update `docs/CI.md`. Check: `python3 scripts/ci/test_affected_targets.py` passes, and `affected_targets.py --explain` lists the task for a change in `kmpuiviews/xr`.
+- [ ] **Step 9: Ask the user for an emulator session, then check.** Click, scroll and type inside a side panel, re-enter Full Space five times looking for white frames, and restore after `am kill`. Look at the untested list in the findings.
 - [ ] **Step 10: Commit.** `feat: draw floating bars and side panels in Full Space`
 
 ### Task 5: The shell floats
@@ -282,13 +285,13 @@ internal class XrSpaceController(
 ### Task 7: Settings
 
 **Files:**
-- Create: `XrSettingsGroup.kt`, `XrModule.kt` (see the file map)
+- Create: `XrSettingsGroup.kt`, `XrSearchItems.kt`, `XrModule.kt` (see the file map)
 - Modify: `.../settings/appearance/AppearanceScreen.kt`, `kmpuiviews/src/commonMain/composeResources/values/strings.xml`, `ProvideSpatialLayout.kt`, each app's Koin setup
-- Test: `kmpuiviews/feature/settings/src/jvmTest/.../settings/appearance/XrSettingsGroupTest.kt`, `kmpuiviews/xr/src/test/java/com/programmersbox/kmpuiviews/xr/XrSearchItemsTest.kt`
+- Test: `kmpuiviews/feature/settings/src/jvmTest/.../settings/appearance/XrSettingsGroupTest.kt`, `XrSearchItemsTest.kt` beside it
 
 **Interfaces:**
 - Consumes: `LocalSpaceController`, `xrOpenIn`, `xrSurroundings`.
-- Produces: `@Composable fun XrSettingsGroup()`, which draws nothing when the controller is null; `val xrModule: Module`; `internal class XrSearchItems(isXrDevice: Boolean) : SearchRegistryItem`.
+- Produces: `@Composable fun XrSettingsGroup()`, which draws nothing when the controller is null; `val xrModule: Module`; `class XrSearchItems(isXrDevice: Boolean) : SearchRegistryItem`.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -301,7 +304,7 @@ internal class XrSpaceController(
 @Test fun search_finds_xr_settings_on_a_headset()            // "headset", "full space" and "passthrough" each match
 ```
 
-- [ ] **Step 2: Run them.** `./gradlew :kmpuiviews:feature:settings:jvmTest --tests "*XrSettingsGroupTest" :kmpuiviews:xr:testDebugUnitTest`. Expected: FAIL.
+- [ ] **Step 2: Run them.** `./gradlew :kmpuiviews:feature:settings:jvmTest --tests "*XrSettingsGroupTest" --tests "*XrSearchItemsTest"`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Follow the segmented group style used on the same screen. Entries lead to `Screen.Settings.Appearance`.
 - [ ] **Step 4: Apply "Open in".** `ProvideSpatialLayout` calls `enterFullSpace()` once per cold start when it is `Full`. A restored activity doesn't ask again (`rememberSaveable`).
 - [ ] **Step 5: Run the tests again.** Expected: PASS.
@@ -310,7 +313,7 @@ internal class XrSpaceController(
 ### Task 8: Surroundings
 
 **Files:**
-- Modify: `XrSpaceController.kt`
+- Create: `kmpuiviews/xr/src/main/java/com/programmersbox/kmpuiviews/xr/XrSurroundings.kt`; modify `ProvideSpatialLayout.kt`
 - Create: `scripts/xr/make_scenes.py`, and one `.glb` in each app: `{mangaworld,animeworld,novelworld}/src/main/assets/xr/surroundings.glb`
 
 **Interfaces:**
@@ -364,7 +367,7 @@ Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore
 - Side panels change about 0.3 s before the system finishes resizing the window, and overlap it meanwhile. Fade new panels in once the window has its new size.
 - `requestFullSpace()` can return `Success` at once while the app is still leaving Full Space. Run one request at a time and trust only `isSpatialUiEnabled`.
 - Compose the `Subspace` and the `Orbiter`s only while `isSpatialUiEnabled` is true, next to the content and not around it. The window's remembered state then survives the switch, and Home Space gets its old window size back.
-- CI doesn't run `:kmpuiviews:xr:testDebugUnitTest` today, only `jvmTest` and `testAndroidHostTest`. Task 4 adds it.
+- CI runs only `jvmTest` and `testAndroidHostTest`, so logic worth testing goes in shared modules, not in `:kmpuiviews:xr`.
 
 **Not tested or not explained**
 
