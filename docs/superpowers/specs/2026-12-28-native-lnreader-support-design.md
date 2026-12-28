@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 Branch: `worktree-novel-extensions`
-Status: draft, waiting for approval
+Status: approved 2026-12-28
 
 "(Designer's call)" marks choices the user has not made themselves.
 
