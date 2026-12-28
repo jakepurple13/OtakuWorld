@@ -18,6 +18,8 @@ internal fun cleanTvName(name: String) = cleanDeviceName(name).ifEmpty { "TV" }
 
 internal fun cleanDeviceName(name: String) =
     name.filterNot { it.isISOControl() || it.category in NotInNames }.trim().take(MAX_TV_NAME)
+        // The cut can go through the middle of an emoji
+        .dropLastWhile(Char::isHighSurrogate)
 
 /** Whether its ID and port can be those of a TV. Says nothing about the address. */
 internal fun OpenTv.isWellFormed() = linkIds.matches(deviceId) && port in 1..65535

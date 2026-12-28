@@ -29,7 +29,7 @@ class LanAddressTest {
     fun skipsVpnsAndVirtualOnes() {
         val skipped = listOf(
             "utun4", "tun0", "tap0", "ppp0", "wg0", "ipsec0", "vEthernet (WSL)", "docker0", "vboxnet0", "vmnet8", "bridge100",
-            "br-3f2a", "veth12", "virbr0",
+            "br-3f2a", "veth12", "virbr0", "ztabc123", "feth1234", "podman0", "lxcbr0", "lxdbr0", "cni0",
         ).map { network(it, "10.8.0.2") } + listOf(
             network("lo0", "192.168.7.1", isLoopback = true),
             network("en7", "192.168.7.2", isPointToPoint = true),
@@ -37,6 +37,9 @@ class LanAddressTest {
             // Windows calls them ethernet_32775 or eth5
             network("eth5", "172.20.0.1", displayName = "Hyper-V Virtual Ethernet Adapter"),
             network("eth6", "192.168.56.1", displayName = "VirtualBox Host-Only Ethernet Adapter"),
+            network("eth8", "172.20.1.1", displayName = "Virtueller Hyper-V-Ethernetadapter"),
+            network("eth9", "172.20.2.1", displayName = "Carte Ethernet virtuelle"),
+            network("eth10", "172.20.3.1", displayName = "Адаптер Hyper-V"),
             network("eth7", "10.9.0.2", displayName = "TAP-Windows Adapter V9"),
             network("net3", "10.9.0.3", displayName = "WireGuard Tunnel"),
         )

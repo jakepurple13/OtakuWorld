@@ -14,13 +14,17 @@ import kotlin.time.Duration.Companion.seconds
 
 private val LOOK_AGAIN = 5.seconds
 
-/** VPNs, and networks that only exist between this computer and its virtual ones. */
+/** VPNs, and networks that only exist between this computer and its virtual ones. Also bridge0, which joins the ports of a Mac. */
 private val SkippedNames = listOf(
     "utun", "tun", "tap", "ppp", "wg", "ipsec", "vethernet", "docker", "vboxnet", "vmnet", "bridge", "br-", "veth", "virbr",
+    "zt", "feth", "podman", "lxcbr", "lxdbr", "cni",
 )
 
-/** On Windows only the longer name tells what it is. */
-private val SkippedDescriptions = listOf("virtual", "vpn", "tap-windows", "wintun", "wireguard", "tunnel")
+/**
+ * On Windows only the longer name tells what it is, in the language of Windows. This also skips the external switch of
+ * Hyper-V, which has the computer's address in the local network: it looks the same as the internal ones.
+ */
+private val SkippedDescriptions = listOf("virtu", "hyper-v", "vpn", "tap-windows", "wintun", "wireguard", "tunnel")
 
 /** An address and how many of its bits are the network's. */
 internal data class NetAddress(val address: InetAddress, val prefix: Int)

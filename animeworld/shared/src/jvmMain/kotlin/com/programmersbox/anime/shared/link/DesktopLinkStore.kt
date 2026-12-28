@@ -21,22 +21,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "DesktopLinkStore"
+private val READ_AGAIN = 200.milliseconds
 internal const val LINK_FILE = "link.pb"
 internal const val LINK_KEY_FILE = "link_key.json"
+internal const val LINK_LOCK_FILE = "link.lock"
 
 /**
  * Encrypted, in the app's own folder. A file that can't be read is started anew.
  *
  * @param folder only for this store: nobody but the user gets into it. Keep the result, because DataStore refuses to have the
  * same file open twice.
+ *
+ * Fails with an [IOException] if the key can't be read or saved, and changes nothing then. The next try may work.
  */
 fun desktopLinkStore(folder: File): DataStore<Preferences> =
     desktopLinkStore(folder, CoroutineScope(SupervisorJob() + Dispatchers.IO))
@@ -44,8 +53,7 @@ fun desktopLinkStore(folder: File): DataStore<Preferences> =
 internal fun desktopLinkStore(folder: File, scope: CoroutineScope): DataStore<Preferences> {
     AeadConfig.register()
     createPrivateFolder(folder.toPath())
-    val key = File(folder, LINK_KEY_FILE).toPath()
-    val aead = readKey(key) ?: newKey(key)
+    val aead = openKey(folder)
     return DataStoreFactory.create(
         serializer = AeadSerializer(aead, PreferencesFileSerializer, LINK_FILE.encodeToByteArray()),
         corruptionHandler = ReplaceFileCorruptionHandler {
@@ -56,11 +64,34 @@ internal fun desktopLinkStore(folder: File, scope: CoroutineScope): DataStore<Pr
     ) { File(folder, LINK_FILE) }
 }
 
+/** The app can run twice, so only one at a time may look for the key and make one. The lock ends with the app at the latest. */
+@Synchronized // The lock is only for other processes
+internal fun openKey(folder: File, read: (Path) -> ByteArray = Files::readAllBytes): Aead {
+    val key = File(folder, LINK_KEY_FILE).toPath()
+    return FileChannel.open(File(folder, LINK_LOCK_FILE).toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use {
+        it.lock()
+        readKey(key, read) ?: try {
+            newKey(key)
+        } catch (e: FileAlreadyExistsException) {
+            // By somebody who doesn't know the lock
+            readKey(key, read) ?: throw e
+        }
+    }
+}
+
 /** Null if there is none, or a broken one. */
-private fun readKey(file: Path): Aead? {
-    if (!Files.exists(file)) return null
+private fun readKey(file: Path, read: (Path) -> ByteArray): Aead? {
+    val content = try {
+        read(file)
+    } catch (_: NoSuchFileException) {
+        return null
+    } catch (_: IOException) {
+        // Windows doesn't let anybody read it while a virus scanner does
+        Thread.sleep(READ_AGAIN.inWholeMilliseconds)
+        read(file)
+    }
     return try {
-        TinkJsonProtoKeysetFormat.parseKeyset(Files.readString(file), InsecureSecretKeyAccess.get()).toAead()
+        TinkJsonProtoKeysetFormat.parseKeyset(content.decodeToString(), InsecureSecretKeyAccess.get()).toAead()
     } catch (e: Exception) {
         // Tink throws several kinds for a file that isn't a key
         logWarning(TAG, "The key of the linked TVs can't be read", e)

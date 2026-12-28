@@ -129,5 +129,5 @@ kotlin {
 tasks.named<Test>("jvmTest") {
     systemProperty("upscaling.generate", providers.systemProperty("upscaling.generate").getOrElse("false"))
     // JmdnsTvFinderTest: on macOS, Java's IPv6 sockets can't send IPv4 multicast on loopback. Other networks don't need it.
-    systemProperty("java.net.preferIPv4Stack", "true")
+    if (System.getProperty("os.name").startsWith("Mac")) systemProperty("java.net.preferIPv4Stack", "true")
 }

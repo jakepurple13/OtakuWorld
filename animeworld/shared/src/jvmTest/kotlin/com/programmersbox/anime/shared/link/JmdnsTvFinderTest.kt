@@ -23,12 +23,16 @@ import java.net.NetworkInterface
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.jmdns.JmDNS
+import javax.jmdns.ServiceListener
 import javax.jmdns.ServiceInfo
 import javax.jmdns.impl.DNSOutgoing
+import javax.jmdns.impl.DNSRecord
 import javax.jmdns.impl.JmDNSImpl
+import javax.jmdns.impl.constants.DNSRecordClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,20 +47,24 @@ class JmdnsTvFinderTest {
     private val id = "test-${UUID.randomUUID()}"
 
     /** Some containers don't let loopback have multicast. */
-    private fun needsMulticast() = assumeTrue(
-        "no multicast on loopback",
-        runCatching {
-            val network = NetworkInterface.getByInetAddress(loopback)
-            MulticastSocket(0).use { socket ->
-                val group = InetSocketAddress(InetAddress.getByName("224.0.0.251"), socket.localPort)
-                socket.networkInterface = network
-                socket.joinGroup(group, network)
-                socket.soTimeout = 2_000
-                socket.send(DatagramPacket(byteArrayOf(1), 1, group))
-                socket.receive(DatagramPacket(ByteArray(1), 1))
-            }
-        }.isSuccess,
-    )
+    private fun needsMulticast() {
+        val works = hasMulticast()
+        // Nobody would notice that CI skips them
+        if (!System.getenv("CI").isNullOrEmpty()) assertTrue(works, "no multicast on loopback")
+        assumeTrue("no multicast on loopback", works)
+    }
+
+    private fun hasMulticast() = runCatching {
+        val network = NetworkInterface.getByInetAddress(loopback)
+        MulticastSocket(0).use { socket ->
+            val group = InetSocketAddress(InetAddress.getByName("224.0.0.251"), socket.localPort)
+            socket.networkInterface = network
+            socket.joinGroup(group, network)
+            socket.soTimeout = 2_000
+            socket.send(DatagramPacket(byteArrayOf(1), 1, group))
+            socket.receive(DatagramPacket(ByteArray(1), 1))
+        }
+    }.isSuccess
 
     private fun service(port: Int, name: String = "Living room $id") =
         ServiceInfo.create("_animeworld._tcp.local.", name, port, 0, 0, mapOf("id" to id, "ip" to "192.168.1.20"))
@@ -155,13 +163,48 @@ class JmdnsTvFinderTest {
         val finder = JmdnsTvFinder(flowOf(listOf(loopback))) { address ->
             when (searches.incrementAndGet()) {
                 1 -> throw IOException("No network")
-                2 -> MuteJmdns(address)
+                2 -> throw IllegalArgumentException("Something else")
+                3 -> MuteJmdns(address)
+                4 -> BrokenJmdns(address)
                 else -> JmDNSImpl(address, "test-finder")
             }
         }
         assertEquals(id, finder.mine().first { it.isNotEmpty() }.single().deviceId)
-        assertEquals(3, searches.get())
+        assertEquals(5, searches.get())
         awaitNoOtherThreadsThan(dns)
+    }
+
+    /** None of this is in the cache of jmDNS, where nothing but the TV is. */
+    @Test
+    fun aFloodStartsJmdnsAnew() = withTv { dns ->
+        dns.registerService(service(4711))
+        val limit = 1_000
+        val searches = AtomicInteger()
+        val finder = JmdnsTvFinder(flowOf(listOf(loopback)), maxRecords = limit) { address ->
+            val search = searches.incrementAndGet()
+            JmDNSImpl(address, "test-finder").apply {
+                repeat(limit + 1) {
+                    when (search) {
+                        1 -> registerServiceType("_type$it._tcp.local.")
+                        2 -> registerServiceType("_sub$it._sub._http._tcp.local.")
+                    }
+                }
+            }
+        }
+        val found = finder.mine().first { it.isNotEmpty() && searches.get() == 3 }
+        assertEquals(id, found.single().deviceId)
+    }
+
+    /** jmDNS keeps something of each TV that ever came, also after it left. */
+    @Test
+    fun tvsThatComeAndGoStartJmdnsAnew() = withTv { dns ->
+        dns.registerService(service(4711))
+        val limit = 1_000
+        val searches = AtomicInteger()
+        val finder = JmdnsTvFinder(flowOf(listOf(loopback)), maxRecords = limit) { address ->
+            if (searches.incrementAndGet() > 1) JmDNSImpl(address, "test-finder") else FloodedJmdns(address, limit + 1)
+        }
+        assertEquals(id, finder.mine().first { it.isNotEmpty() && searches.get() == 2 }.single().deviceId)
     }
 
     private suspend fun awaitNoOtherThreadsThan(dns: JmDNS) {
@@ -199,6 +242,20 @@ class JmdnsTvFinderTest {
         awaitNoThreads()
     }
 
+    private class BrokenJmdns(address: InetAddress) : JmDNSImpl(address, "test-broken") {
+        override fun addServiceListener(type: String, listener: ServiceListener) = throw IllegalStateException("Timer already cancelled.")
+    }
+
+    private class FloodedJmdns(address: InetAddress, private val tvs: Int) : JmDNSImpl(address, "test-flooded") {
+        override fun addServiceListener(type: String, listener: ServiceListener) {
+            super.addServiceListener(type, listener)
+            repeat(tvs) {
+                val tv = DNSRecord.Pointer(type, DNSRecordClass.CLASS_IN, false, 1, "TV $it.$type")
+                updateRecord(System.currentTimeMillis(), tv, Operation.Add)
+            }
+        }
+    }
+
     private class MuteJmdns(address: InetAddress) : JmDNSImpl(address, "test-mute") {
         override fun send(out: DNSOutgoing) = throw IOException("No route to host")
     }
@@ -213,6 +270,12 @@ class JmdnsTvFinderTest {
         assertEquals("10.0.0.3", announced(addresses = arrayOf("8.8.8.8", "10.0.0.3"))?.address)
         assertEquals("10.0.0.3", announced(ip = "tv.example", addresses = arrayOf("10.0.0.3"))?.address)
         assertEquals("10.0.0.3", announced(ip = "8.8.8.8", addresses = arrayOf("10.0.0.3"))?.address)
+    }
+
+    @Test
+    fun aLongNameEndsWithAWholeCharacter() {
+        assertEquals("x".repeat(39), cleanTvName("x".repeat(39) + "\uD83D\uDCFA and more"))
+        assertEquals("x".repeat(38) + "\uD83D\uDCFA", cleanTvName("x".repeat(38) + "\uD83D\uDCFA and more"))
     }
 
     @Test

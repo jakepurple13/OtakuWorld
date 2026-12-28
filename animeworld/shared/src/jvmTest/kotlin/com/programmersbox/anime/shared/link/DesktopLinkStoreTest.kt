@@ -1,5 +1,6 @@
 package com.programmersbox.anime.shared.link
 
+import com.google.crypto.tink.aead.AeadConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -9,11 +10,17 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import java.io.File
+import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.Base64
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -61,15 +68,64 @@ class DesktopLinkStoreTest {
     @Test
     fun aBrokenFileStartsAnew() {
         for (name in listOf(LINK_FILE, LINK_KEY_FILE)) {
-            for (content in listOf("", "{", "not what was there")) {
+            for (content in listOf("", "{", "not what was there", "\u00FF").map { it.toByteArray(Charsets.ISO_8859_1) }) {
                 withLinks { it.add(tv) }
-                File(folder, name).writeText(content)
+                File(folder, name).writeBytes(content)
                 withLinks {
-                    assertEquals(emptyList(), it.tvs.first(), "$name with \"$content\"")
+                    assertEquals(emptyList(), it.tvs.first(), "$name with ${content.decodeToString()}")
                     it.add(tv)
                 }
-                withLinks { assertEquals(listOf(tv), it.tvs.first(), "$name with \"$content\"") }
+                withLinks { assertEquals(listOf(tv), it.tvs.first(), "$name with ${content.decodeToString()}") }
             }
+        }
+    }
+
+    @Test
+    fun aKeyThatCannotBeReadIsKept() {
+        withLinks { it.add(tv) }
+        val key = File(folder, LINK_KEY_FILE).readBytes()
+
+        // As while a virus scanner has it open
+        var tries = 0
+        val aead = openKey(folder) { if (++tries == 1) throw IOException("Locked") else Files.readAllBytes(it) }
+        assertEquals("text", openKey(folder).decrypt(aead.encrypt("text".encodeToByteArray(), null), null).decodeToString())
+
+        assertFailsWith<IOException> { openKey(folder) { throw IOException("Locked") } }
+        assertContentEquals(key, File(folder, LINK_KEY_FILE).readBytes())
+        withLinks { assertEquals(listOf(tv), it.tvs.first()) }
+    }
+
+    /** The app can run twice. */
+    @Test
+    fun copiesOfTheAppMakeOneKey() {
+        folder.mkdirs()
+        // They all wait for it, so that they start at the same moment
+        val lock = FileChannel.open(File(folder, LINK_LOCK_FILE).toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        val copies = lock.use {
+            it.lock()
+            List(3) {
+                ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, OtherCopy::class.java.name, folder.path)
+                    .redirectError(ProcessBuilder.Redirect.INHERIT)
+                    .apply { environment()["CLASSPATH"] = System.getProperty("java.class.path") }
+                    .start()
+            }.onEach { copy -> assertEquals('r'.code, copy.inputStream.read()) }
+        }
+        try {
+            val sealed = copies.map { it.inputStream.readBytes().decodeToString() }
+            val aead = openKey(folder)
+            for (text in sealed) assertEquals("text", aead.decrypt(Base64.getDecoder().decode(text), null).decodeToString())
+        } finally {
+            copies.forEach { it.destroyForcibly() }
+        }
+    }
+
+    object OtherCopy {
+        @JvmStatic
+        fun main(args: Array<String>) {
+            AeadConfig.register()
+            print('r')
+            System.out.flush()
+            print(Base64.getEncoder().encodeToString(openKey(File(args.single())).encrypt("text".encodeToByteArray(), null)))
         }
     }
 

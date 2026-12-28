@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
 import javax.jmdns.ServiceEvent
@@ -44,7 +43,7 @@ private val TRY_AGAIN = 5.seconds
 /** The first ones. Anybody in the network can announce as many as they like. */
 private const val MAX_TVS = 100
 
-/** jmDNS keeps everything that anybody announces, of any kind. With more than this it starts anew. */
+/** jmDNS keeps what anybody announces, of any kind, some of it for good. With more than this it starts anew. */
 private const val MAX_RECORDS = 10_000
 
 /** Longer than jmDNS takes to recover from an error, which is about 5 s. */
@@ -57,10 +56,11 @@ private val RECOVERY_STEP = 100.milliseconds
  */
 class JmdnsTvFinder internal constructor(
     private val addresses: Flow<List<InetAddress>>,
+    private val maxRecords: Int = MAX_RECORDS,
     private val create: (InetAddress) -> JmDNSImpl,
 ) : TvFinder {
 
-    constructor(addresses: Flow<List<InetAddress>> = lanAddresses()) : this(addresses, ::newJmdns)
+    constructor(addresses: Flow<List<InetAddress>> = lanAddresses()) : this(addresses, create = ::newJmdns)
 
     /** Outlives a search: closing takes seconds, and nobody should wait for that. */
     private val closing = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -75,12 +75,7 @@ class JmdnsTvFinder internal constructor(
     private fun tvsFrom(address: InetAddress): Flow<List<OpenTv>> = flow {
         while (true) {
             emit(emptyList())
-            val dns = try {
-                create(address)
-            } catch (e: IOException) {
-                logWarning(TAG, "Can't search for TVs", e)
-                null
-            }
+            val dns = triedOrNull { create(address) }
             if (dns != null) {
                 try {
                     search(dns)
@@ -95,26 +90,46 @@ class JmdnsTvFinder internal constructor(
 
     /** Until jmDNS has an error. It would recover from some, but not ask again. */
     private suspend fun FlowCollector<List<OpenTv>>.search(dns: JmDNSImpl) {
+        val added = AddedServices()
         // Makes jmDNS ask for TVs, and for the address of each one
-        dns.addServiceListener(SERVICE_TYPE, NoListener)
+        triedOrNull { dns.addServiceListener(SERVICE_TYPE, added) } ?: return
         var looks = 0
         while (!dns.isCanceling && !dns.isCanceled) {
-            if (dns.cache.allValues().size > MAX_RECORDS) return logWarning(TAG, "Too many announcements in the network")
+            if (dns.isFull(added)) return logWarning(TAG, "Too many announcements in the network")
             emit(dns.tvs())
             delay(LOOK)
-            if (++looks % LOOKS_UNTIL_ASKED_AGAIN == 0) try {
-                dns.renewServiceCollector(SERVICE_TYPE)
-            } catch (_: IllegalStateException) {
-                // Its timer has ended with an error
-                break
-            }
+            if (++looks % LOOKS_UNTIL_ASKED_AGAIN == 0) triedOrNull { dns.renewServiceCollector(SERVICE_TYPE) } ?: return
         }
         logWarning(TAG, "The search for TVs had an error")
     }
+
+    /**
+     * Its cache forgets what has expired, but the types never go away, even those that were only announced as gone, and
+     * neither does something of each service that was [added].
+     */
+    private fun JmDNSImpl.isFull(added: AddedServices) = added.count > maxRecords || serviceTypes.size > maxRecords ||
+        serviceTypes.values.sumOf { it.size } > maxRecords || cache.allValues().size > maxRecords
 }
 
-private object NoListener : ServiceListener {
-    override fun serviceAdded(event: ServiceEvent) = Unit
+/** Null after an error. jmDNS also throws an [IllegalStateException] when its timer has ended. */
+private fun <T : Any> triedOrNull(action: () -> T): T? = try {
+    action()
+} catch (e: Exception) {
+    logWarning(TAG, "Can't search for TVs", e)
+    null
+}
+
+/** Counts them, also those that come back. */
+private class AddedServices : ServiceListener {
+    @Volatile
+    var count = 0
+        private set
+
+    // jmDNS calls it on one thread only
+    override fun serviceAdded(event: ServiceEvent) {
+        count++
+    }
+
     override fun serviceRemoved(event: ServiceEvent) = Unit
     override fun serviceResolved(event: ServiceEvent) = Unit
 }
@@ -166,7 +181,11 @@ internal fun announcedTv(name: String, id: String?, ip: String?, addresses: List
 internal suspend fun JmDNSImpl.end() {
     withTimeoutOrNull(RECOVERY) {
         while (true) {
-            close()
+            try {
+                close()
+            } catch (e: RuntimeException) {
+                logWarning(TAG, "jmDNS didn't close", e)
+            }
             // Recovering closes the socket too, and opens another one at once
             if (socket == null) {
                 delay(RECOVERY_STEP)
