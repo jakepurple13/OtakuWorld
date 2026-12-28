@@ -8,6 +8,9 @@ import java.io.File
 import java.io.IOException
 import java.net.JarURLConnection
 import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.jar.JarFile
 
 actual class ExtensionDiscovery(
@@ -103,10 +106,10 @@ actual class ExtensionDiscovery(
     actual suspend fun saveLocal(source: DiscoveredExtensionSource) {
         val dir = extensionsDir()
         dir.mkdirs()
-        File(dir, source.fileName).writeText(source.scriptText)
+        replaceText(File(dir, source.fileName), source.scriptText)
         val manifestFile = File(dir, "${source.fileName.substringBeforeLast(".")}.manifest.json")
         val manifestJson = source.companionManifestJson
-        if (manifestJson != null) manifestFile.writeText(manifestJson) else delete(manifestFile)
+        if (manifestJson != null) replaceText(manifestFile, manifestJson) else delete(manifestFile)
     }
 
     actual suspend fun deleteLocal(fileName: String) {
@@ -115,6 +118,17 @@ actual class ExtensionDiscovery(
         val baseName = fileName.substringBeforeLast(".")
         if (listOf("js", "ts").none { File(dir, "$baseName.$it").exists() }) {
             delete(File(dir, "$baseName.manifest.json"))
+        }
+    }
+
+    // Written beside the target and moved over it, so a failed write leaves the old file whole.
+    private fun replaceText(target: File, text: String) {
+        val temporary = File.createTempFile(".import-", ".tmp", target.parentFile)
+        try {
+            temporary.writeText(text)
+            Files.move(temporary.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            temporary.delete()
         }
     }
 

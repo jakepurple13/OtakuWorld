@@ -8,7 +8,6 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -30,6 +29,9 @@ sealed interface JsImportResult {
     data class Invalid(val message: String) : JsImportResult
 }
 
+/** Saved and bundled scripts can share a file name, so each failure remembers which one it was. */
+private data class TrackedFailure(val saved: Boolean, val failure: JsLoadFailure)
+
 private const val NEEDS_NAME_AND_VERSION = "The script needs a name and a version"
 
 /**
@@ -46,6 +48,8 @@ class JsExtensionImporter(
     /** The saved files for each imported id. The first is the one that's loaded. */
     private val savedFiles = mutableMapOf<String, List<String>>()
 
+    private var trackedFailures = emptyList<TrackedFailure>()
+
     private val _failures = MutableStateFlow<List<JsLoadFailure>>(emptyList())
     val failures: StateFlow<List<JsLoadFailure>> = _failures.asStateFlow()
 
@@ -54,11 +58,15 @@ class JsExtensionImporter(
     /** The ids saved by the user, which are the removable ones. */
     val importedIds: StateFlow<Set<String>> = _importedIds.asStateFlow()
 
+    /** Can be called again: what was loaded before and no longer loads is unloaded. */
     suspend fun loadInstalled() = locked {
         val loaded = mutableMapOf<String, List<String>>()
         // Sorted, so the same file wins every time when two resolve to the same id.
-        discovery.scanLocalDirectory().sortedBy { it.fileName }.forEach { source ->
-            reportingFailure(source) {
+        val sources = discovery.scanLocalDirectory().sortedBy { it.fileName }
+        val fileNames = sources.map { it.fileName }.toSet()
+        dropFailures { it.saved && it.failure.fileName !in fileNames }
+        sources.forEach { source ->
+            reportingFailure(source, saved = true) {
                 val extension = load(source)
                 val id = extension.manifest.id
                 val earlier = loaded[id]
@@ -66,6 +74,7 @@ class JsExtensionImporter(
                 loaded[id] = earlier.orEmpty() + source.fileName
             }
         }
+        (savedFiles.keys - loaded.keys).forEach(repository::unload)
         savedFiles.clear()
         savedFiles.putAll(loaded)
         publishImportedIds()
@@ -76,7 +85,7 @@ class JsExtensionImporter(
         discovery.scanBundledResources()
             .filter { sourceId == null || it.sourceId == sourceId }
             .forEach { source ->
-                reportingFailure(source) {
+                reportingFailure(source, saved = false) {
                     val extension = load(source)
                     if (extension.manifest.id in savedFiles) extension.close() else repository.register(extension)
                 }
@@ -129,7 +138,7 @@ class JsExtensionImporter(
         }
         savedFiles[id] = listOf(source.fileName)
         repository.register(extension)
-        clearFailures(oldFiles + source.fileName)
+        clearSavedFailures(oldFiles + source.fileName)
         publishImportedIds()
     }
 
@@ -139,17 +148,23 @@ class JsExtensionImporter(
         files.forEach { discovery.deleteLocal(it) }
         savedFiles.remove(id)
         repository.unload(id)
-        clearFailures(files)
+        clearSavedFailures(files)
         publishImportedIds()
         true
     }
 
-    /** Deletes a saved script that failed to load. Does nothing for a file that isn't in [failures]. */
+    /**
+     * Removes a row of [failures], deleting the file if it was a saved script. Does nothing for a file that
+     * isn't listed.
+     */
     suspend fun removeFailed(fileName: String) = locked {
-        if (_failures.value.none { it.fileName == fileName }) return@locked
-        // A bundled script can fail under the same name as a saved one that works.
-        if (savedFiles.values.none { fileName in it }) discovery.deleteLocal(fileName)
-        clearFailures(listOf(fileName))
+        val listed = trackedFailures.filter { it.failure.fileName == fileName }
+        if (listed.any { it.saved }) {
+            discovery.deleteLocal(fileName)
+            clearSavedFailures(listOf(fileName))
+        } else {
+            dropFailures { it.failure.fileName == fileName }
+        }
     }
 
     private suspend fun <T> locked(block: suspend () -> T): T =
@@ -168,15 +183,16 @@ class JsExtensionImporter(
     }
 
     /** One script that fails is listed in [failures] and doesn't stop the others. */
-    private suspend fun reportingFailure(source: DiscoveredExtensionSource, block: suspend () -> Unit) {
+    private suspend fun reportingFailure(source: DiscoveredExtensionSource, saved: Boolean, block: suspend () -> Unit) {
+        val sameScript = { it: TrackedFailure -> it.saved == saved && it.failure.fileName == source.fileName }
         try {
             block()
-            clearFailures(listOf(source.fileName))
+            dropFailures(sameScript)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            clearFailures(listOf(source.fileName))
-            _failures.update { it + JsLoadFailure(source.fileName, messageFor(e)) }
+            val failed = TrackedFailure(saved, JsLoadFailure(source.fileName, messageFor(e)))
+            publishFailures(trackedFailures.filterNot(sameScript) + failed)
         }
     }
 
@@ -196,8 +212,15 @@ class JsExtensionImporter(
         else -> e.message ?: "The script couldn't be loaded"
     }
 
-    private fun clearFailures(fileNames: List<String>) {
-        _failures.update { current -> current.filterNot { it.fileName in fileNames } }
+    private fun clearSavedFailures(fileNames: List<String>) =
+        dropFailures { it.saved && it.failure.fileName in fileNames }
+
+    private fun dropFailures(predicate: (TrackedFailure) -> Boolean) =
+        publishFailures(trackedFailures.filterNot(predicate))
+
+    private fun publishFailures(failures: List<TrackedFailure>) {
+        trackedFailures = failures
+        _failures.value = failures.map { it.failure }
     }
 
     private fun publishImportedIds() {

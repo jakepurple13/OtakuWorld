@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.net.URLClassLoader
@@ -305,6 +306,74 @@ class JsExtensionImporterTest {
         app.importer.removeFailed("a.js")
 
         assertEquals(listOf("a.js"), files())
+    }
+
+    @Test
+    fun aBrokenSavedScriptStaysListedWhenTheBundledOneOfTheSameNameLoads() = runTest {
+        File(dir, "example.js").writeText("function (")
+        bundle("example.js", script())
+        val app = app()
+
+        app.importer.loadInstalled()
+        app.importer.loadBundled()
+
+        assertEquals(listOf("example.js"), app.importer.failures.value.map { it.fileName })
+        app.importer.removeFailed("example.js")
+        assertEquals(emptyList(), files())
+        assertEquals(emptyList(), app.importer.failures.value)
+        assertEquals(listOf("example"), app.registered())
+    }
+
+    @Test
+    fun aBrokenBundledScriptNeverDeletesTheSavedOneOfTheSameName() = runTest {
+        File(dir, "a.js").writeText(script())
+        bundle("a.js", "function (")
+        val app = app()
+        app.importer.loadBundled()
+
+        app.importer.removeFailed("a.js")
+
+        assertEquals(listOf("a.js"), files())
+    }
+
+    @Test
+    fun loadingAgainUnloadsAScriptWhoseFileIsGone() = runTest {
+        File(dir, "a.js").writeText(script())
+        File(dir, "broken.js").writeText("function (")
+        val app = app()
+        app.importer.loadInstalled()
+
+        File(dir, "a.js").delete()
+        File(dir, "broken.js").delete()
+        app.importer.loadInstalled()
+
+        assertEquals(emptyList(), app.registered())
+        assertEquals(emptySet(), app.importer.importedIds.value)
+        assertEquals(emptyList(), app.importer.failures.value)
+    }
+
+    @Test
+    fun loadingAgainUnloadsAScriptThatNoLongerLoads() = runTest {
+        File(dir, "a.js").writeText(script())
+        val app = app()
+        app.importer.loadInstalled()
+
+        File(dir, "a.js").writeText("function (")
+        app.importer.loadInstalled()
+
+        assertEquals(emptyList(), app.registered())
+        assertEquals(emptySet(), app.importer.importedIds.value)
+        assertEquals(listOf("a.js"), app.importer.failures.value.map { it.fileName })
+    }
+
+    @Test
+    fun checkingLeavesNoThreadBehind() = runBlocking {
+        val importer = app().importer
+
+        importer.ready("checkedgood.js")
+        assertTrue(importer.checkFile("checkedbad.js", "function (", null) is JsImportResult.Invalid)
+
+        assertNoThreadStartingWith("quickjs-checked")
     }
 
     @Test

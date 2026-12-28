@@ -1,6 +1,7 @@
 package com.programmersbox.jsextensionloader
 
 import app.cash.zipline.QuickJs
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 
@@ -10,7 +11,12 @@ private const val JS_MEMORY_LIMIT = 128L * 1024 * 1024
 /** Longest a single evaluate() may run before QuickJs interrupts it. */
 private val JS_EVAL_TIMEOUT = 30.seconds
 
-class JSExtensionLoader(private val hostBridge: HostBridge) {
+class JSExtensionLoader internal constructor(
+    private val hostBridge: HostBridge,
+    /** Lets a test see that a context that never became a [JsExtension] was freed. */
+    private val onDiscarded: () -> Unit,
+) {
+    constructor(hostBridge: HostBridge) : this(hostBridge, {})
 
     suspend fun load(scriptText: String, fileName: String, companionManifestJson: String?): JsExtension {
         val sourceId = fileName.substringBeforeLast(".")
@@ -19,27 +25,35 @@ class JSExtensionLoader(private val hostBridge: HostBridge) {
         val transpiled = if (isTypeScript) TsTranspiler.transpile(scriptText) else scriptText
 
         val dispatcher = singleThreadQuickJsDispatcher("quickjs-$sourceId")
+        // Kept out here: a load cancelled while evaluating never returns what was built inside.
+        var created: QuickJs? = null
         return try {
             withContext(dispatcher) {
                 val quickJs = QuickJs.create()
-                try {
-                    val deadline = JsEvalDeadline(JS_EVAL_TIMEOUT)
-                    quickJs.memoryLimit = JS_MEMORY_LIMIT
-                    quickJs.interruptHandler = deadline
-                    deadline.guard { quickJs.evaluate(transpiled, fileName) }
+                created = quickJs
+                val deadline = JsEvalDeadline(JS_EVAL_TIMEOUT)
+                quickJs.memoryLimit = JS_MEMORY_LIMIT
+                quickJs.interruptHandler = deadline
+                deadline.guard { quickJs.evaluate(transpiled, fileName) }
 
-                    val missing = deadline.guard { ExtensionValidator.validate(quickJs) }
-                    if (missing.isNotEmpty()) throw ExtensionValidationException(missing)
+                val missing = deadline.guard { ExtensionValidator.validate(quickJs) }
+                if (missing.isNotEmpty()) throw ExtensionValidationException(missing)
 
-                    JsExtension(manifest, quickJs, hostBridge, dispatcher, deadline)
-                } catch (t: Throwable) {
-                    quickJs.close()
-                    throw t
-                }
+                JsExtension(manifest, quickJs, hostBridge, dispatcher, deadline)
             }
         } catch (t: Throwable) {
-            // Script and validation errors must not leak the thread.
-            closeQuickJsDispatcher(dispatcher)
+            // Script errors, validation errors and cancellation must not leak the context or the thread.
+            // Both inside NonCancellable: coming back from another dispatcher to a cancelled caller throws,
+            // which would skip whatever followed.
+            withContext(NonCancellable) {
+                withContext(dispatcher) {
+                    created?.let {
+                        it.close()
+                        onDiscarded()
+                    }
+                }
+                closeQuickJsDispatcher(dispatcher)
+            }
             throw t
         }
     }

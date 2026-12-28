@@ -60,9 +60,7 @@ kotlin {
                     implementation(commonLibs.coroutinesTest)
                 }
             }
-        }
 
-        if (AppInfo.includeIos(project)) {
             // The iOS tests read the example scripts from this folder. The simulator only passes on
             // variables that carry the SIMCTL_CHILD_ prefix.
             val moduleDirectory = projectDir.absolutePath
