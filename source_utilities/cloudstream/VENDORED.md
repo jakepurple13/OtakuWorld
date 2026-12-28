@@ -109,6 +109,8 @@ are shared rather than duplicated.
   property. Same bytecode on Android.
 - `com/lagradost/cloudstream3/plugins/Plugin.kt` (shim, see `shims.md`) — adds the static field `$stable`, which the
   Compose compiler generates upstream. Plugins built with that compiler read it when they load.
+- `com/lagradost/cloudstream3/syncproviders/providers/AniListApi.kt` (shim, see `shims.md`) — the same field in `Title`,
+  `CoverImage`, `LikePageInfo`, `SeasonNextAiringEpisode` and `RecommendationConnection`, which plugins hold in classes of their own.
 
 ## Dependencies
 

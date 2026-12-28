@@ -1,17 +1,20 @@
 package com.programmersbox.cloudstream
 
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.Episode
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.syncproviders.providers.AniListApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import java.lang.reflect.Modifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class VendoredLibraryTest {
 
@@ -44,14 +47,48 @@ class VendoredLibraryTest {
         assertEquals("r", link.getAllHeaders()["referer"])
     }
 
-    // A plugin compiled with Compose reads this field when its own class is loaded.
+    // Plugins compiled with Compose read this field when their own classes are loaded.
     @Test
-    fun pluginHasTheStableFieldOfCompose() {
-        val field = Plugin::class.java.getField("\$stable")
+    fun classesHaveTheStableFieldOfCompose() {
+        val expected = mapOf(
+            Plugin::class.java to 8,
+            AniListApi.Title::class.java to 0,
+            AniListApi.CoverImage::class.java to 0,
+            AniListApi.LikePageInfo::class.java to 0,
+            AniListApi.SeasonNextAiringEpisode::class.java to 0,
+            AniListApi.RecommendationConnection::class.java to 8,
+        )
+        val actual = expected.keys.associateWith { type ->
+            type.fields.find { it.name == "\$stable" && it.declaringClass == type }
+                ?.takeIf { Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType }
+                ?.getInt(null)
+        }
 
-        assertEquals(Plugin::class.java, field.declaringClass)
-        assertTrue(Modifier.isStatic(field.modifiers))
-        assertEquals(Int::class.javaPrimitiveType, field.type)
-        assertEquals(8, field.getInt(null))
+        assertEquals<Map<out Class<*>, Int?>>(expected, actual)
+    }
+
+    @Test
+    fun aniListClassesKeepTheirJson() {
+        checkJson(AniListApi.Title("e", null), """{"english":"e","romaji":null}""")
+        checkJson(AniListApi.CoverImage("m", "l", null), """{"medium":"m","large":"l","extraLarge":null}""")
+        checkJson(
+            AniListApi.LikePageInfo(1, 2, 3, 4, true),
+            """{"total":1,"currentPage":2,"lastPage":3,"perPage":4,"hasNextPage":true}""",
+        )
+        checkJson(AniListApi.SeasonNextAiringEpisode(5, null), """{"episode":5,"timeUntilAiring":null}""")
+        checkJson(
+            AniListApi.RecommendationConnection(nodes = listOf(AniListApi.Recommendation(null))),
+            """{"edges":[],"nodes":[{"mediaRecommendation":null}]}""",
+        )
+    }
+
+    private inline fun <reified T : Any> checkJson(value: T, json: String) {
+        val jackson = jacksonObjectMapper()
+        val kotlinx = Json { encodeDefaults = true }
+
+        assertEquals(json, jackson.writeValueAsString(value))
+        assertEquals(value, jackson.readValue<T>(json))
+        assertEquals(json, kotlinx.encodeToString(value))
+        assertEquals(value, kotlinx.decodeFromString<T>(json))
     }
 }
