@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -41,7 +40,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -52,6 +50,7 @@ import androidx.tv.material3.MaterialTheme
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
@@ -685,13 +684,6 @@ class LookStepTest {
         assertFalse(exists("Custom color"))
     }
 
-    private fun isCutOff(text: String): Boolean {
-        val results = mutableListOf<TextLayoutResult>()
-        val node = compose.onNode(hasText(text) and !hasClickAction(), useUnmergedTree = true).fetchSemanticsNode()
-        assertTrue(checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(results))
-        return results.single().run { hasVisualOverflow || (0 until lineCount).any(::isLineEllipsized) }
-    }
-
     @Test
     fun all_of_it_fits_without_scrolling() {
         show()
@@ -718,7 +710,7 @@ class LookStepTest {
             compose.press(Key.DirectionDown)
             val bounds = row(it).assertIsFocused().getBoundsInRoot()
             assertTrue("$it $bounds", bounds.top >= TvSizes.SafeY - 2.dp && bounds.bottom <= 542.dp - TvSizes.SafeY && bounds.height >= 46.dp)
-            assertFalse(it, isCutOff(it))
+            assertFalse(it, compose.isCutOff(it))
         }
         compose.press(Key.DirectionUp, times = 5)
         color(TvThemeColor.Custom).assertIsFocused()

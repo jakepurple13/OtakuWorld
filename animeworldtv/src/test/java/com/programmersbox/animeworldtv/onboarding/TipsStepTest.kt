@@ -40,6 +40,7 @@ import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.CONTROLS_TAG
 import com.programmersbox.animeworldtv.player.PlayerAction
@@ -50,6 +51,7 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.textsOf
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -63,6 +65,7 @@ import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -600,6 +603,7 @@ class TipsStepTest {
             compose.press(Key.DirectionDown)
             val bounds = line(it).assertIsFocused().getBoundsInRoot()
             assertTrue("$it $bounds", bounds.top >= TvSizes.SafeY && bounds.bottom <= bottom)
+            compose.textsOf(it).forEach { text -> assertFalse(text, compose.isCutOff(text)) }
         }
         ok()
         PlayerStyle.entries.forEach {

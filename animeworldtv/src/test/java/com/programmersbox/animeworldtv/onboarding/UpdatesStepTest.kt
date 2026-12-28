@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -34,6 +35,7 @@ import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.textsOf
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -375,6 +377,7 @@ class UpdatesStepTest {
         // The longest that the row can say
         ok()
         compose.answerNotifications(isAllowed = false)
+        compose.textsOf(NOTIFY).forEach { assertFalse(it, compose.isCutOff(it)) }
         compose.press(Key.DirectionUp, times = 2)
         for (title in listOf(CHECK, INTERVAL, NOTIFY)) {
             val bounds = row(title).assertIsFocused().getBoundsInRoot()

@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageInfo
 import android.graphics.drawable.Drawable
+import android.os.Bundle
 import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -33,7 +35,10 @@ import com.programmersbox.animeworldtv.about.site
 import com.programmersbox.animeworldtv.about.testUpdates
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.onboarding.OnboardingKey
+import com.programmersbox.animeworldtv.runDefaultDispatcher
 import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.shell.TvLinks
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.datastore.DataStoreHandling
@@ -197,6 +202,7 @@ import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
 import org.koin.compose.navigation3.EntryProviderInstaller
 import org.koin.core.Koin
+import org.koin.core.KoinApplication
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.context.startKoin
@@ -208,8 +214,10 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 import org.koin.test.verify.verify
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
@@ -340,6 +348,7 @@ class TvKoinTest {
     }
 
     private var koin: Koin? = null
+    private var started: KoinApplication? = null
 
     // The modules are objects that keep their singles, also for the next test
     @After
@@ -362,7 +371,7 @@ class TvKoinTest {
             includes(tv.buildModules, kmpModule, navigationGraph)
             includes(appModules, androidViewModels)
         }
-        return koinApplication(createEagerInstances = false) {
+        val application = koinApplication(createEagerInstances = false) {
             androidContext(context)
             modules(
                 app,
@@ -373,7 +382,9 @@ class TvKoinTest {
                 },
                 *replaced,
             )
-        }.koin.also { koin = it }
+        }
+        started = application
+        return application.koin.also { koin = it }
     }
 
     @Test
@@ -576,26 +587,80 @@ class TvKoinTest {
     fun a_restored_backup_leaves_out_its_step_of_the_setup() {
         val drives = TestDrives()
         val koin = realKoin(module { single { EpisodeFiles(drives.context) { flowOf(emptyList()) } } })
-        val onboarding = koin.get<TvOnboarding>()
-        fun waitUntil(condition: () -> Boolean) = runBlocking {
-            withTimeout(10_000) {
-                while (!condition()) {
-                    shadowOf(Looper.getMainLooper()).idle()
-                    yield()
+        try {
+            val onboarding = koin.get<TvOnboarding>()
+            fun waitUntil(condition: () -> Boolean) = runBlocking {
+                withTimeout(10_000) {
+                    while (!condition()) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        yield()
+                    }
                 }
             }
+            onboarding.start(withPhone = true)
+            waitUntil { OnboardingStep.Data in onboarding.way.value }
+            val folder = koin.get<BackupPlaces>().drives().first().folder.apply { mkdirs() }
+            val file = File(folder, "a.zip")
+            ZipOutputStream(file.outputStream()).use {
+                it.putNextEntry(ZipEntry("favorites.json"))
+                it.write("""[{"title":"T","description":"","url":"u","imageUrl":"","source":"s"}]""".toByteArray())
+            }
+            koin.get<BackupWork>().restore(file.path, setOf("favorites.json"))
+            waitUntil { OnboardingStep.Data !in onboarding.way.value }
+        } finally {
+            drives.delete()
         }
-        onboarding.start(withPhone = true)
-        waitUntil { OnboardingStep.Data in onboarding.way.value }
-        val folder = koin.get<BackupPlaces>().drives().first().folder.apply { mkdirs() }
-        val file = File(folder, "a.zip")
-        ZipOutputStream(file.outputStream()).use {
-            it.putNextEntry(ZipEntry("favorites.json"))
-            it.write("""[{"title":"T","description":"","url":"u","imageUrl":"","source":"s"}]""".toByteArray())
+    }
+
+    /** What [block] sees in a new process. The activity isn't on the screen, so nothing is drawn and nobody can connect. */
+    private fun inNewProcess(preferences: DataStore<Preferences>, state: Bundle?, block: Koin.(ActivityController<MainActivity>) -> Unit) {
+        val koin = realKoin()
+        otakuDataStore = preferences
+        // A first run that isn't over
+        runBlocking { DataStoreHandling().tvSetupStarted.set(true) }
+        startKoin(checkNotNull(started))
+        val activity = Robolectric.buildActivity(MainActivity::class.java)
+        try {
+            activity.create(state)
+            koin.block(activity)
+        } finally {
+            activity.destroy()
+            stopKoin()
         }
-        koin.get<BackupWork>().restore(file.path, setOf("favorites.json"))
-        waitUntil { OnboardingStep.Data !in onboarding.way.value }
-        drives.delete()
+    }
+
+    // Another activity of the same process would find the step without a saved state
+    @Test
+    fun the_activity_brings_a_step_back_after_android_ended_the_process() {
+        val preferences = TestPreferences()
+        val state = Bundle()
+        inNewProcess(preferences, state = null) { activity ->
+            runMainUntil { get<SetupPages>().isReady.value }
+            assertEquals(listOf(WelcomeKey), get<Navigation3Actions>().backStack.toList())
+            get<SetupPages>().useRemote()
+            get<TvOnboarding>().next()
+            activity.saveInstanceState(state)
+        }
+        inNewProcess(preferences, state) {
+            runMainUntil { get<SetupPages>().isReady.value }
+            assertEquals(listOf(WelcomeKey, OnboardingKey), get<Navigation3Actions>().backStack.toList())
+            assertEquals(OnboardingStep.Sources, get<TvOnboarding>().step.value)
+        }
+    }
+
+    // Reading the backups and the key store would only slow the start down
+    @Test
+    fun a_tv_in_use_makes_nothing_for_the_setup() {
+        val made = CopyOnWriteArrayList<String>()
+        val koin = realKoin(module { single<BackupWork> { made += "backups"; error("Not needed") } })
+        runBlocking { koin.get<DataStoreHandling>().hasGoneThroughOnboarding.set(true) }
+        val pages = koin.get<SetupPages>()
+        runMainUntil { pages.isReady.value }
+        runDefaultDispatcher()
+        assertEquals(emptyList<String>(), made)
+        pages.runAgain()
+        pages.useRemote()
+        runMainUntil { made.isNotEmpty() }
     }
 
     /** Everything that shows what was watched, as the app makes it. */

@@ -42,6 +42,7 @@ import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runDefaultDispatcher
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.AppearanceSection
 import com.programmersbox.animeworldtv.titles.TestLists
@@ -79,7 +80,6 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -253,7 +253,8 @@ class AppearanceSectionTest {
         compose.mainClock.autoAdvance = false
         compose.press(Key.DirectionCenter)
         // The colors are ready by now, but not the panel
-        runBlocking(Dispatchers.Default) { tvColors(TvThemeColor.Magenta, Color.Black, amoled = false) }
+        compose.waitForIdle()
+        runDefaultDispatcher()
         compose.waitForIdle()
         assertTrue(exists("Magenta"))
         assertEquals(0, sweeps.size)
@@ -270,6 +271,7 @@ class AppearanceSectionTest {
 
         // What is set already
         choose("Theme", "Custom")
+        runDefaultDispatcher()
         compose.waitForIdle()
         assertEquals(0, sweeps.size)
     }

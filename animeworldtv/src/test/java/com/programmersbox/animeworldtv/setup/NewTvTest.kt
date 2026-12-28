@@ -130,7 +130,7 @@ class NewTvTest {
         pages.useRemote()
         val onboarding = koin.get<TvOnboarding>()
         val seen = mutableListOf(onboarding.step.value)
-        while (onboarding.step.value != OnboardingStep.Done) {
+        repeat(OnboardingStep.entries.size - 1) {
             onboarding.next()
             seen += onboarding.step.value
         }

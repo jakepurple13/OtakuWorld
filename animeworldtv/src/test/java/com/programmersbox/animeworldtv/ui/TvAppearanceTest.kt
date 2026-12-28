@@ -30,6 +30,7 @@ import androidx.tv.material3.MaterialTheme
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.runDefaultDispatcher
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
@@ -139,11 +140,13 @@ class TvAppearanceTest {
 
     private fun storedLook() = runBlocking { TvLook(tvThemeColor.get(), tvCustomColor.get(), stored.value.amoledMode) }
 
-    /** Gives the look time to do what it shouldn't: colors are made on this dispatcher too. */
-    private fun settle() = repeat(2) {
+    /** Lets the look do what it shouldn't. Twice, because one look can lead to another. */
+    private fun settle() {
         compose.waitForIdle()
-        runBlocking(Dispatchers.Default) { colorsOf(start.copy(theme = TvThemeColor.Magenta)) }
-        compose.waitForIdle()
+        repeat(2) {
+            runDefaultDispatcher()
+            compose.waitForIdle()
+        }
     }
 
     @Test

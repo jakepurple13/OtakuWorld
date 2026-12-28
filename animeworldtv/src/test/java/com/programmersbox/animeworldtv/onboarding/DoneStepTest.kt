@@ -43,6 +43,7 @@ import com.programmersbox.animeworldtv.account.OFFLINE
 import com.programmersbox.animeworldtv.account.TestCredentials
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.account.startSupabase
+import com.programmersbox.animeworldtv.data.BackupParts
 import com.programmersbox.animeworldtv.data.TestBackups
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.FakeSource
@@ -50,6 +51,7 @@ import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.extensions.UntrustedSource
 import com.programmersbox.animeworldtv.extensions.remote
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -61,6 +63,7 @@ import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupState
 import com.programmersbox.animeworldtv.setup.SyncProblem
 import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.textsOf
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvColors
@@ -177,7 +180,11 @@ class DoneStepTest {
     }
 
     @After
-    fun closeBackups() = backups.close()
+    fun tearDown() = try {
+        sync.close()
+    } finally {
+        backups.close()
+    }
 
     private fun install(name: String, source: KmpApiService = FakeSource(name)) =
         sources.addSource(KmpSourceInformation(source, name, null, "package.$name"))
@@ -603,8 +610,17 @@ class DoneStepTest {
     @Test
     fun large_text_and_large_cards() {
         compose.allowNotifications(false)
+        // The longest that the lines can say
+        listOf("Kitsune", "Neko").forEach { install(it, UntrustedSource(it, "unknown", canTrust = true)) }
         install("Old", UntrustedSource("old", "old", canTrust = false))
         show(fontScale = 1.3f, cards = TvCardSize.Large)
+        sync.work.signIn("https://project.example", "key", "me@example.com", "wrong")
+        compose.runUntil { sync.work.state.value.last != null }
+        sync.hasNoSession()
+        waitForLine(DATA, "The sign in didn't work. ${SyncProblem.WrongPassword.text}")
+        val (path, missing) = backups.writeBroken()
+        backups.work.restore(path, BackupParts.keys)
+        waitForLine(DATA, "$missing\nRestored: Favorites")
         val start = row(START).getBoundsInRoot()
         val text = compose.onNodeWithText("Here is what is set now", substring = true).getBoundsInRoot()
         assertTrue("$text $start", text.bottom <= start.top && start.bottom <= 542.dp - TvSizes.SafeY)
@@ -612,6 +628,7 @@ class DoneStepTest {
         for (title in listOf(LOOK, SOURCES, PLAYER, DATA, UPDATES)) {
             val bounds = row(title).assertIsFocused().getBoundsInRoot()
             assertTrue("$title $bounds", bounds.top >= 0.dp && bounds.bottom <= 542.dp - TvSizes.SafeY)
+            compose.textsOf(title).forEach { assertFalse(it, compose.isCutOff(it)) }
             compose.press(Key.DirectionDown)
         }
     }
