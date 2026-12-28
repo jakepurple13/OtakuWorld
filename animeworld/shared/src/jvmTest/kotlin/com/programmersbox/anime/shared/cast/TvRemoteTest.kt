@@ -1,10 +1,21 @@
 package com.programmersbox.anime.shared.cast
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -13,6 +24,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -28,6 +40,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import kotlinx.coroutines.flow.update
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -194,10 +207,138 @@ internal class TvRemoteTest {
         onNodeWithContentDescription("Position").requestFocus()
         press(Key.DirectionRight)
         assertEquals(listOf("by 10000"), told())
-        // There they change the volume
+    }
+
+    /** The TV has 15 steps, or another number of them, and says which one it took. */
+    private fun ComposeUiTest.assertPressesMoveTheVolume(steps: Int, more: Key, less: Key) {
+        val volume = { (player.state.value.volume * steps).roundToInt() }
+        fun set(step: Int) = player.state.update { it.copy(volume = step / steps.toFloat()) }
+        fun pressAndAnswer(key: Key) {
+            player.volumes.clear()
+            press(key)
+            player.volumes.forEach { assertTrue(it in 0f..1f, "$it") }
+            player.volumes.lastOrNull()?.let { set((it * steps).roundToInt()) }
+            // The next press is another one, not a quick second one
+            mainClock.advanceTimeBy(2_000)
+            waitForIdle()
+        }
+        set(0)
+        for (key in listOf(more, less)) {
+            val end = if (key == more) steps else 0
+            repeat(steps) {
+                val before = volume()
+                pressAndAnswer(key)
+                if (before != end) assertTrue(abs(volume() - end) < abs(before - end), "it stays at $before of $steps")
+            }
+            assertEquals(end, volume())
+            pressAndAnswer(key)
+            assertEquals(end, volume())
+        }
+    }
+
+    @Test
+    fun arrowsMoveTheVolumeByAStepOfTheTv() = runComposeUiTest {
+        showRemote()
+        onNodeWithContentDescription("Volume").requestFocus()
+        listOf(7, 15, 25, 100).forEach {
+            assertPressesMoveTheVolume(it, more = Key.DirectionRight, less = Key.DirectionLeft)
+            assertPressesMoveTheVolume(it, more = Key.DirectionUp, less = Key.DirectionDown)
+        }
+        assertTrue(told().all { it == "volume" })
+    }
+
+    @Test
+    fun aStepOfTheUsualTvIsOneStep() = runComposeUiTest {
+        player.state.update { it.copy(volume = 8 / 15f) }
+        showRemote()
         onNodeWithContentDescription("Volume").requestFocus()
         press(Key.DirectionRight)
-        assertEquals(listOf("volume"), told())
+        assertEquals(9, (player.volumes.last() * 15).roundToInt())
+        // Before the TV has answered
+        press(Key.DirectionRight)
+        assertEquals(10, (player.volumes.last() * 15).roundToInt())
+        // The answer to the first one
+        player.state.update { it.copy(volume = 9 / 15f) }
+        waitForIdle()
+        press(Key.DirectionLeft)
+        assertEquals(9, (player.volumes.last() * 15).roundToInt())
+    }
+
+    @Test
+    fun aKeyThatIsReleasedElsewhereWorksAgain() = runComposeUiTest {
+        var isWindowFocused by mutableStateOf(true)
+        val window = object : WindowInfo {
+            override val isWindowFocused get() = isWindowFocused
+        }
+        setContent {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                MaterialTheme {
+                    Column {
+                        TvRemote(player.state.collectAsState(), player, onDismiss = {})
+                        Box(Modifier.testTag("other").size(10.dp).focusable())
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithContentDescription("Pause").requestFocus()
+        onRoot().performKeyInput { keyDown(Key.Spacebar) }
+        onNodeWithTag("other").requestFocus()
+        onRoot().performKeyInput { keyUp(Key.Spacebar) }
+        onNodeWithContentDescription("Pause").requestFocus()
+        press(Key.Spacebar)
+        assertEquals(listOf("toggle", "toggle"), told())
+        // Another app has the focus when it is released: here nothing hears of it
+        onRoot().performKeyInput { keyDown(Key.DirectionRight) }
+        isWindowFocused = false
+        waitForIdle()
+        isWindowFocused = true
+        waitForIdle()
+        onNodeWithTag("other").requestFocus()
+        onRoot().performKeyInput { keyUp(Key.DirectionRight) }
+        onNodeWithContentDescription("Pause").requestFocus()
+        press(Key.DirectionRight)
+        assertEquals(listOf("by 10000", "by 10000"), told())
+    }
+
+    @Test
+    fun anEpisodeThatOpensCanOnlyBeStopped() = runComposeUiTest {
+        player.state.update {
+            it.copy(positionMs = 500_000, durationMs = 0, playing = false, tracks = emptyList(), activeTrackId = null, isOpening = true)
+        }
+        showRemote()
+        assertEquals(0f, position())
+        onNodeWithText("8:20").assertExists()
+        onNodeWithContentDescription("Play").assertIsNotEnabled()
+        press(Key.Spacebar)
+        assertTrue(told().isEmpty())
+        onNodeWithText("Stop").performClick()
+        assertEquals(listOf("stop"), told())
+        // Something live has no length either
+        player.state.update { it.copy(isOpening = false) }
+        waitForIdle()
+        onNodeWithContentDescription("Play").assertIsEnabled()
+        press(Key.Spacebar)
+        assertEquals(listOf("toggle"), told())
+    }
+
+    @Test
+    fun theSubtitleButtonSaysWhetherTheyAreOn() = runComposeUiTest {
+        fun state() = onNodeWithContentDescription("Subtitles").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        showRemote()
+        assertEquals("On", state())
+        player.state.update { it.copy(activeTrackId = null) }
+        waitForIdle()
+        assertEquals("Off", state())
+    }
+
+    @Test
+    fun notMoreTracksThanAnybodyReads() = runComposeUiTest {
+        player.state.update { state -> state.copy(tracks = List(1_000) { CastTrack(it.toLong(), "Track $it", null, "source") }) }
+        showRemote()
+        onNodeWithContentDescription("Subtitles").performClick()
+        onNodeWithText("Track 199").assertExists()
+        onNodeWithText("Track 200").assertDoesNotExist()
     }
 
     @Test

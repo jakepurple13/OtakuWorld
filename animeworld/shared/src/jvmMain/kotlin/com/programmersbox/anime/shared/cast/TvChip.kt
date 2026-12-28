@@ -34,8 +34,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
@@ -100,7 +103,11 @@ private fun Chip(state: State<CastUiState>, modifier: Modifier, onClick: () -> U
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.height(32.dp).semantics { contentDescription = "Remote for $name" },
+        modifier = modifier.height(32.dp).semantics {
+            role = Role.Button
+            contentDescription = "Remote for $name"
+            if (isLost) stateDescription = DISCONNECTED_FROM_TV
+        },
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

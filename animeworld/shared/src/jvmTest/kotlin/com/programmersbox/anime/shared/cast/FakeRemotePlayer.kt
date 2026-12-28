@@ -9,6 +9,7 @@ internal class FakeRemotePlayer(state: CastUiState = onTv) : RemotePlayer {
     override val state = MutableStateFlow(state)
     override val playbackErrors = MutableSharedFlow<String>()
     val told = mutableListOf<String>()
+    val volumes = mutableListOf<Float>()
 
     override suspend fun cast(request: CastRequest) = CastResult.Unsupported
 
@@ -31,6 +32,7 @@ internal class FakeRemotePlayer(state: CastUiState = onTv) : RemotePlayer {
 
     override fun setVolume(v: Float) {
         told += "volume"
+        volumes += v
     }
 
     override fun stop() {

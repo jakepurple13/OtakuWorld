@@ -323,8 +323,8 @@ class TvLinkPlayer(
         session.hasPlayed = true
         // The TV keeps the names of an incognito title to itself, also from the phone that sent it. What it goes on to is of
         // the same show, but which episode it is stays unknown.
-        val own = session.sent?.request
-        val episodeName = tv.episodeName ?: own?.episodeName?.takeUnless { tv.isNext }
+        val request = session.sent?.request
+        val episodeName = tv.episodeName ?: request?.episodeName?.takeUnless { tv.isNext }
         val expectedMs = positionNow(tv.durationMs)
         val isBeforeJump = jump?.isActive == true && episodeName == state.value.episodeName &&
             tv.durationMs == state.value.durationMs && tv.positionMs !in positionMs - NEAR_MS..expectedMs + NEAR_MS
@@ -333,9 +333,9 @@ class TvLinkPlayer(
         _state.value = CastUiState(
             connection = CastConnection.Connected,
             deviceName = state.value.deviceName,
-            showTitle = tv.showTitle ?: own?.showTitle?.ifBlank { null },
+            showTitle = tv.showTitle ?: request?.showTitle?.ifBlank { null },
             episodeName = episodeName,
-            posterUrl = tv.posterUrl ?: own?.posterUrl,
+            posterUrl = tv.posterUrl ?: request?.posterUrl,
             positionMs = positionMs,
             durationMs = tv.durationMs,
             playing = tv.playing,
@@ -433,6 +433,7 @@ class TvLinkPlayer(
                 volume = it.volume,
                 canSetVolume = it.canSetVolume,
                 canStyleSubtitles = false,
+                isOpening = true,
             )
         }
         _own.value = true

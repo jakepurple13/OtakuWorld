@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import okhttp3.Request
 import java.io.File
@@ -217,6 +218,52 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
     }
 
     @Test
+    fun a_pause_during_a_jump() = test {
+        val phone = connect()
+        phone.send(PlayerState(playing))
+        player.until { it.playing }
+        player.onMain { seekTo(600_000) }
+        // Before the TV has jumped
+        phone.send(PlayerState(playing.copy(positionMs = 32_000, playing = false)))
+        val paused = player.until { !it.playing }.positionMs
+        assertTrue(paused in 600_000..605_000, "it is at $paused")
+        phone.send(PlayerState(playing.copy(positionMs = 600_300, playing = false)))
+        player.until { it.positionMs == 600_300L }
+    }
+
+    @Test
+    fun the_answer_to_the_jump_before() = test {
+        val phone = connect()
+        val paused = playing.copy(playing = false)
+        phone.send(PlayerState(paused))
+        player.until { it.durationMs > 0 }
+        player.onMain {
+            seekTo(600_000)
+            seekTo(700_000)
+        }
+        phone.send(PlayerState(paused.copy(positionMs = 600_000, volume = 0.6f)))
+        assertEquals(700_000, player.until { it.volume == 0.6f }.positionMs)
+        phone.send(PlayerState(paused.copy(positionMs = 700_100)))
+        player.until { it.positionMs == 700_100L }
+    }
+
+    @Test
+    fun a_tv_that_is_lost_during_a_jump() = test {
+        val phone = connect()
+        phone.send(PlayerState(playing.copy(playing = false)))
+        player.until { it.durationMs > 0 }
+        player.onMain { seekTo(600_000) }
+        tv.stop()
+        assertEquals(600_000, player.until { it.isLost }.positionMs)
+        // What it said before the jump doesn't bring it back, also when the time for the jump is over
+        assertNull(withTimeoutOrNull(2_500) { player.until { !it.isLost || it.positionMs != 600_000L } })
+        tv.start()
+        finder.tvs.value = listOf(tv.open)
+        tv.phones.first { it.isNotEmpty() && it.last() !== phone }.last().send(PlayerState(playing.copy(playing = false, positionMs = 40_000)))
+        assertEquals(40_000, player.until { !it.isLost && it.positionMs != 600_000L }.positionMs)
+    }
+
+    @Test
     fun a_jump_that_the_tv_does_not_do() = test {
         val phone = connect()
         phone.send(PlayerState(playing.copy(playing = false)))
@@ -377,7 +424,7 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
         assertPrepares()
         // The TV doesn't know yet whether it may say what it is
         phone.send(PlayerState(LinkPlayerState(durationMs = 1_400_000, volume = 0.4f).of(sent)))
-        player.until { it.durationMs > 0 }
+        assertFalse(player.until { it.durationMs > 0 }.isOpening)
         assertEquals("Hoshi" to "Episode 1", player.state.value.run { showTitle to episodeName })
         phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing && it.showTitle == "Hoshi" }
@@ -392,6 +439,7 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
         assertEquals(30_000, positionMs)
         assertEquals(0, durationMs)
         assertFalse(playing)
+        assertTrue(isOpening)
     }
 
     @Test

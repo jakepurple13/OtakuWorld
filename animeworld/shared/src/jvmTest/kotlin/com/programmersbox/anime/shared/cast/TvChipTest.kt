@@ -19,6 +19,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -140,6 +142,17 @@ internal class TvChipTest : TvLinkPlayerHarness() {
         onNodeWithContentDescription(CHIP).assertHeightIsEqualTo(32.dp)
         onNodeWithContentDescription(CHIP).performClick()
         onNodeWithText("Episode 1").assertExists()
+    }
+
+    @Test
+    fun saysWhatItIs() = runComposeUiTest {
+        setContent { InWindow(Window(700)) { TvChip(fake, isInUse) } }
+        fun config() = onNodeWithContentDescription(CHIP).fetchSemanticsNode().config
+        assertEquals(Role.Button, config()[SemanticsProperties.Role])
+        assertFalse(SemanticsProperties.StateDescription in config())
+        fake.state.update { it.copy(isLost = true) }
+        waitForIdle()
+        assertEquals("Disconnected from TV", config()[SemanticsProperties.StateDescription])
     }
 
     @Test

@@ -26,6 +26,8 @@ data class CastUiState(
     val canStyleSubtitles: Boolean = true,
     /** The session goes on, but the player can't be reached now. */
     val isLost: Boolean = false,
+    /** An episode is on its way, and until the TV shows it only stopping and the volume work. */
+    val isOpening: Boolean = false,
 ) {
     /** Whether the volume keys of this phone change the volume there. */
     val takesVolumeKeys get() = connection == CastConnection.Connected && canSetVolume && !isLost
