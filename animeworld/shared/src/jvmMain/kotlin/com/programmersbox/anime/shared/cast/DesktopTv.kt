@@ -59,6 +59,9 @@ open class DesktopTv(
                 (it.playing || it.durationMs > 0 || it.showTitle != null || it.episodeName != null)
         }
 
+    /** Whether the TV has an episode from this computer, also a paused one, and also while the TV can't be reached. */
+    val isInUse: StateFlow<Boolean> = player.own
+
     /** Whether an episode can go to the TV without asking which one. */
     val isConnected: Boolean get() = link.status.value is LinkStatus.Connected
 

@@ -133,10 +133,13 @@ class TvLinkPlayer(
     /** In the order of the taps, each with the ID of its TV. */
     private val controls = Channel<Pair<String, Control>>(Channel.UNLIMITED)
 
-    /** Whether the TV has an episode from this device, as far as is known. For any thread. */
-    @Volatile
-    var hasOwn = false
-        private set
+    private val _own = MutableStateFlow(false)
+
+    /** Whether the TV has an episode from this device, as far as is known. Also while it can't be reached. */
+    val own: StateFlow<Boolean> = _own.asStateFlow()
+
+    /** [own] now. For any thread. */
+    val hasOwn get() = own.value
 
     private var positionMs = 0L
     private var positionSince = TimeSource.Monotonic.markNow()
@@ -258,7 +261,7 @@ class TvLinkPlayer(
         session.sent?.limit?.cancel()
         session.sent?.opened?.complete(CastResult.Cancelled)
         session.sent = null
-        hasOwn = false
+        _own.value = false
         server.stop()
         onSession(null)
         link.keep(false)
@@ -432,7 +435,7 @@ class TvLinkPlayer(
                 canStyleSubtitles = false,
             )
         }
-        hasOwn = true
+        _own.value = true
         link.keep(true)
         val problem = try {
             if (link.send(Play(play))) null else NOT_CONNECTED

@@ -41,6 +41,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.cast.DesktopTv
+import com.programmersbox.anime.shared.cast.TvChip
 import com.programmersbox.anime.shared.cast.TvLinkPlayer
 import com.programmersbox.anime.shared.cast.TvWindowFocus
 import com.programmersbox.anime.shared.link.JmdnsTvFinder
@@ -279,10 +280,13 @@ fun main(args: Array<String>) {
                 )
                 DesktopTv(link, player, get(), scope).also(::stopTvOnExit)
             }
-            // The toolbar is the part of the app that is in every window
-            single<ToolbarExtra>(named("tvWindowFocus")) {
+            // The toolbar is the part of the app that is in every window, so it also tells which one has the focus
+            single<ToolbarExtra>(named("tv")) {
                 val tv = get<DesktopTv>()
-                ToolbarExtra { TvWindowFocus(tv) }
+                ToolbarExtra {
+                    TvWindowFocus(tv)
+                    TvChip(tv, it)
+                }
             }
 
             navigation<VideoScreen>(metadata = ChapterOpenMotion.readerMetadata()) {
