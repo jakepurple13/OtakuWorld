@@ -3,7 +3,6 @@ apksig = "9.5.3"
 onnxruntime = "1.32.0"
 accompanist = "0.37.3"
 activity = "1.13.0"
-arcore = "1.0.0"
 barcodeScanning = "17.3.0"
 mlkitGenaiPrompt = "1.0.0"
 mlkitGenaiSummarization = "1.0.0-beta1"
@@ -14,7 +13,7 @@ biometricVersion = "1.4.0"
 cloudstreamCryptography = "0.6.0"
 composeBomVersion = "2026.12.01"
 composeCollapsable = "0.4.0"
-composeXr = "1.0.0-rc02"
+composeXr = "1.1.0-alpha01"
 core = "1.7.0"
 corePerformance = "1.0.0"
 coroutinesVersion = "1.11.0"
@@ -38,7 +37,7 @@ profileinstaller = "1.4.1"
 protobufVersion = "4.37.0"
 robolectric = "4.18.1"
 runner = "1.7.0"
-scenecore = "1.0.1"
+scenecore = "1.1.0-alpha03"
 securityCrypto = "1.1.0"
 sketchVersion = "3.3.2"
 telephoto = "0.19.0"
@@ -276,10 +275,8 @@ workTesting = { module = "androidx.work:work-testing", version.ref = "workVersio
 workRuntimeKtx = { module = "androidx.work:work-runtime-ktx", version.ref = "workVersion" }
 
 # XR
-androidx-arcore = { module = "androidx.xr.arcore:arcore", version.ref = "arcore" }
 androidx-compose-xr = { module = "androidx.xr.compose:compose", version.ref = "composeXr" }
 androidx-scenecore = { module = "androidx.xr.scenecore:scenecore", version.ref = "scenecore" }
-androidx-xr-material3 = { module = "androidx.xr.compose.material3:material3", version = "1.0.0-alpha18" }
 
 # Zipline
 ziplineLoader = { module = "app.cash.zipline:zipline-loader", version.ref = "ziplineVersion" }
@@ -335,5 +332,4 @@ okHttpLibs = ["okhttpLib", "okhttpDns"]
 piasyLibs = ["bigImageViewer", "bigImageGlideLoader", "progressPieIndicator"]
 protobuf = ["protobufJava", "protobufKotlin"]
 sketch = ["sketch-compose", "sketch-extensions", "sketch-gif", "sketch-zoom"]
-xr = ["androidx-arcore", "androidx-compose-xr", "androidx-scenecore", "androidx-xr-material3"]
 ziplineLibs = ["ziplineLoader", "ziplineProfiler"]

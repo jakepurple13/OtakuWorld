@@ -68,10 +68,10 @@ Until then the readers and the player show in the window at its Browse size, wit
 - Throwaway, never committed: a spike activity in `kmpuiviews/xr/src/debug/` with its own manifest entry, launched from MangaWorld debug
 
 **Interfaces:**
-- Produces: module `:kmpuiviews:xr`, namespace `com.programmersbox.kmpuiviews.xr`, plugin `otaku-library`, with `api(projects.kmpuiviews)`, `implementation(projects.kmpuiviews.designsystem)` the two XR libraries, and `testImplementation` of `TestDeps.junit` and coroutines test.
+- Produces: module `:kmpuiviews:xr`, namespace `com.programmersbox.kmpuiviews.xr`, plugin `otaku-library`, with `api(projects.kmpuiviews)`, `implementation(projects.kmpuiviews.designsystem)`, the Koin BOM (`:telemetry` exposes Koin without a version), the two XR libraries, and `testImplementation` of `TestDeps.junit` and coroutines test.
 
-- [ ] **Step 1: Set the versions and add the module.** `composeXr = "1.1.0-alpha01"`, `scenecore = "1.1.0-alpha03"`. Remove the unused `xr` bundle and the commented line at `UIViews/build.gradle.kts:134`.
-- [ ] **Step 2: Build it.** `./gradlew :kmpuiviews:xr:assembleDebug`. Expected: BUILD SUCCESSFUL. If the task name differs because of flavors, use the one `./gradlew :kmpuiviews:xr:tasks` lists and correct it in this plan.
+- [ ] **Step 1: Set the versions and add the module.** `composeXr = "1.1.0-alpha01"`, `scenecore = "1.1.0-alpha03"`. Remove the unused `xr` bundle, the ARCore and XR Material 3 entries only it used, and the commented line at `UIViews/build.gradle.kts:134`.
+- [ ] **Step 2: Build it.** `./gradlew :kmpuiviews:xr:assembleDebug`. Expected: BUILD SUCCESSFUL. The module has no flavors, so its test task is `:kmpuiviews:xr:testDebugUnitTest`.
 - [ ] **Step 3: Regenerate the CI graph.** `CI=true ./gradlew ciModuleGraph`. Expected: `:kmpuiviews:xr` appears in `ci/module-graph.json`.
 - [ ] **Step 4: Ask the user for an emulator session.** Then install `system-images;android-34;android-xr-preview-playstore;arm64-v8a` and create an AVD named `otaku_xr`. Fall back to `android-xr-v3-playstore` if it doesn't boot.
 - [ ] **Step 5: Write the spike.** One `Subspace` with a `SpatialCurvedRow` around the content; two Navigation3 screens that register different side panels and window sizes, using the simplest registry that works.

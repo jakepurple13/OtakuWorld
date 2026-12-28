@@ -2017,6 +2017,19 @@
                 }
             }
         },
+        ":kmpuiviews:xr": {
+            "dir": "kmpuiviews/xr",
+            "kind": "android",
+            "sourceSets": {
+                
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                
+            }
+        },
         ":mangaworld": {
             "dir": "mangaworld",
             "kind": "android",
