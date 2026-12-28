@@ -37,6 +37,7 @@ import dev.jordond.connectivity.Connectivity
 import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -117,6 +118,8 @@ internal class TestSync(
             if (request.method != HttpMethod.Get) sent += request.body.toByteArray().decodeToString()
             return@MockEngine respond(if (request.method == HttpMethod.Get) rows else "[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
+        // The library asks again after 1, 2 and 4 seconds when there is no answer. No test is about that.
+        clients.clientState.value?.postgrest?.config?.maxRetries = 0
         untilClosed(beforeSignIn)
         val body = request.body.toByteArray().decodeToString()
         val answer = if ("\"right\"" in body) {
@@ -126,7 +129,7 @@ internal class TestSync(
         val status = if ("\"right\"" in body) HttpStatusCode.OK else HttpStatusCode.BadRequest
         respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
     })
-    private val clients = SupabaseClientProvider(credentials, project)
+    private val clients: SupabaseClientProvider = SupabaseClientProvider(credentials, project)
     private val stored = MutableStateFlow(60_000L)
     val config = SyncConfigRepository(SyncConfigDataStore(stored, flowOf(5), stored, stored, {}, {}, {}, {}))
     private val authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)

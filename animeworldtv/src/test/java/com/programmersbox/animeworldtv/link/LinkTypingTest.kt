@@ -386,6 +386,8 @@ class LinkTypingTest {
     @Test
     fun changes_wait_for_each_other() {
         startServer()
+        // `waitForIdle` waits two seconds for content when there is none
+        compose.setContent {}
         val phone = Phone("Pixel 9")
         val input = typing.newInput(onText = {}, onDone = {})
         val before = phone.typings.size

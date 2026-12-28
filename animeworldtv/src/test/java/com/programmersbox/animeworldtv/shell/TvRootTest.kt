@@ -1661,6 +1661,7 @@ class TvRootTest {
         compose.runUntil { pages.isReady.value }
         navigation.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
         pages.openOnTop { navigation.goToDailyOverview() }
+        showNothing()
         compose.waitForIdle()
         navigation.popBackStack()
         compose.waitForIdle()
@@ -1679,6 +1680,7 @@ class TvRootTest {
         front.textPanels++
         var isDropped = false
         pages.openOnTop(onDropped = { isDropped = true }) { navigation.goToDailyOverview() }
+        showNothing()
         compose.waitForIdle()
         assertEquals(listOf<NavKey>(TvHome), navigation.backStack.toList())
         front.textPanels--
@@ -1696,9 +1698,13 @@ class TvRootTest {
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         pages.openOnTop { navigation.goToDailyOverview() }
         compose.runUntil { pages.isReady.value }
+        showNothing()
         compose.waitForIdle()
         assertEquals(listOf<NavKey>(WelcomeKey), navigation.backStack.toList())
     }
+
+    /** For tests without a page. `waitForIdle` waits two seconds for content when there is none. */
+    private fun showNothing() = compose.setContent {}
 
     /** The page that the next start of the app begins with. */
     private fun nextStart(): NavKey {
@@ -1928,6 +1934,7 @@ class TvRootTest {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        showNothing()
         compose.waitForIdle()
         assertFalse(pages.isReady.value)
         navigation.navigate(Screen.RecentScreen)
@@ -1956,6 +1963,7 @@ class TvRootTest {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        showNothing()
         compose.waitForIdle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
         compose.runUntil { pages.isReady.value }
@@ -1976,6 +1984,7 @@ class TvRootTest {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        showNothing()
         compose.waitForIdle()
         assertFalse(pages.isReady.value)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
