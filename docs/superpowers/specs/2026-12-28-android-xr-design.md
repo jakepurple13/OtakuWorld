@@ -159,7 +159,7 @@ within the central 41° of view.
 
 ### Shell and Browse
 
-- `Rail` floats off the start edge. `Nav3` fills the window at 1080 × 700 dp.
+- `Rail` floats off the start edge. `Nav3` fills the window at 920 × 700 dp.
 - A small bar floats above with the space switch. Screens keep their own top bars in the window *(my call)*. The mockup
   shows one combined bar, but every screen builds its own bar, and moving them all is a large change for little gain.
 - **The way back to Home Space is on every screen.** The top edge has one owner: when a screen floats its own top bar, as

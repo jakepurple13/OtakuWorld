@@ -14,25 +14,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
@@ -63,6 +72,7 @@ import kotlin.test.assertTrue
 
 private const val WINDOW = "window"
 private const val START_BAR = "start bar"
+private const val TOP_BAR = "top bar"
 private const val CONTENT = "content"
 
 private val railLabels = listOf("Browse", "Notifications", "Lists", "Global Search", "Favorites", "Extensions", "Settings")
@@ -111,9 +121,10 @@ class SpatialShellTest {
         )
     }
 
-    /** The shell around [screen] in the window, with what floats at the start edge drawn beside it. */
+    /** The shell around [screen] in the window, with what floats at the start and top edges drawn over it. */
     private fun ComposeUiTest.shell(
         navType: NavigationBarType = NavigationBarType.Rail,
+        fontScale: Float = 1f,
         screen: @Composable () -> Unit = {},
     ) = setContent {
         KoinIsolatedContext(koin) {
@@ -121,6 +132,7 @@ class SpatialShellTest {
                 val layout = remember { RegisteringSpatialLayout(slots) }
                 Box(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(
+                        LocalDensity provides Density(1f, fontScale),
                         LocalSpaceController provides controller,
                         LocalSpatialLayout provides layout.takeIf { inFullSpace },
                     ) {
@@ -131,6 +143,7 @@ class SpatialShellTest {
                         }
                     }
                     Box(Modifier.align(Alignment.CenterEnd).testTag(START_BAR)) { Draw(slots.bar(SpatialEdge.Start)) }
+                    Box(Modifier.align(Alignment.TopCenter).testTag(TOP_BAR)) { Draw(slots.bar(SpatialEdge.Top)) }
                 }
             }
         }
@@ -166,6 +179,40 @@ class SpatialShellTest {
     }
 
     @Test
+    fun the_floating_rail_fits_at_androids_largest_text() = runComposeUiTest {
+        shell(fontScale = 2f)
+
+        val height = onNodeWithTag(START_BAR).getUnclippedBoundsInRoot().height
+        assertTrue(height <= 700.dp, "$height")
+        railLabels.forEach { inStartBar(it).assertIsDisplayed() }
+    }
+
+    @Test
+    fun a_floating_rail_taller_than_the_window_scrolls() = runComposeUiTest {
+        // Larger than Android offers, because the rail still fits at 2
+        shell(fontScale = 4f)
+
+        assertEquals(700.dp, onNodeWithTag(START_BAR).getUnclippedBoundsInRoot().height)
+        inStartBar("Settings").assertIsNotDisplayed()
+
+        inStartBar("Settings").performScrollTo().assertIsDisplayed().performClick()
+
+        inStartBar("Settings").assertIsSelected()
+    }
+
+    @Test
+    fun the_floating_rail_has_14_sp_labels() = runComposeUiTest {
+        shell()
+
+        railLabels.forEach { label ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            onNode(hasText(label) and hasAnyAncestor(hasTestTag(START_BAR)), useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(14.sp, layouts.single().layoutInput.style.fontSize, label)
+        }
+    }
+
+    @Test
     fun the_floating_rail_navigates_and_follows_the_selection() = runComposeUiTest {
         shell()
         inStartBar("Browse").assertIsSelected()
@@ -194,7 +241,7 @@ class SpatialShellTest {
         shell()
 
         val panels = assertNotNull(slots.panels)
-        assertEquals(DpSize(1080.dp, 700.dp), panels.main)
+        assertEquals(DpSize(920.dp, 700.dp), panels.main)
         assertNull(panels.start)
         assertNull(panels.end)
     }
@@ -205,6 +252,13 @@ class SpatialShellTest {
         shell()
 
         assertNotNull(slots.bar(SpatialEdge.Top))
+    }
+
+    @Test
+    fun the_shells_top_bar_has_no_switch_of_its_own() = runComposeUiTest {
+        shell()
+
+        onNodeWithTag(TOP_BAR).assertExists().onChildren().assertCountEquals(0)
     }
 
     @Test

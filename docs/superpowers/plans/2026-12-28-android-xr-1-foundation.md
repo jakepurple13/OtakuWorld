@@ -237,14 +237,14 @@ class RequestingSpaceController(
 
 **Interfaces:**
 - Consumes: `LocalSpatialLayout`, `LocalSpaceController`, `SpaceSwitch`.
-- Produces: `@Composable internal fun ShellSpatial(layout: SpatialLayout, showNavBar: Boolean, rail: @Composable () -> Unit)`; the shell's window size `DpSize(1080.dp, 700.dp)`.
+- Produces: `@Composable internal fun ShellSpatial(layout: SpatialLayout, showNavBar: Boolean, rail: @Composable () -> Unit)`; the shell's window size `DpSize(920.dp, 700.dp)`.
 
 - [ ] **Step 1: Write the failing tests.**
 
 ```kotlin
 @Test fun the_rail_floats_in_full_space()             // Start edge shows the rail; the window has none
 @Test fun the_rail_leaves_when_the_nav_bar_is_hidden()   // showNavBar = false -> no Start bar
-@Test fun the_shell_sets_the_window_size()            // panels.main == DpSize(1080.dp, 700.dp)
+@Test fun the_shell_sets_the_window_size()            // panels.main == DpSize(920.dp, 700.dp)
 @Test fun the_top_edge_is_always_registered()         // showNavBar = false -> Top is still there, so the switch is too
 @Test fun home_space_rail_ends_with_the_switch()      // controller present, layout null -> switch in the rail
 @Test fun no_switch_without_xr()                      // both null -> no switch
