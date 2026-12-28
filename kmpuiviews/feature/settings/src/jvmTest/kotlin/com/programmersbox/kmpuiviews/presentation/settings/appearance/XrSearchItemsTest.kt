@@ -28,4 +28,12 @@ class XrSearchItemsTest {
         assertEquals(listOf("xr_surroundings"), search("passthrough"))
         assertTrue(items.all { it.targetScreen == Screen.Settings.Appearance })
     }
+
+    @Test
+    fun results_say_they_are_experimental_xr_headset_settings() {
+        val names = XrSearchItems(isXrDevice = true).addSearchItems().map { it.displayName }
+
+        assertTrue(names.all { "XR headset" in it && "Experimental" in it }, "$names")
+        assertEquals(names.size, names.toSet().size)
+    }
 }

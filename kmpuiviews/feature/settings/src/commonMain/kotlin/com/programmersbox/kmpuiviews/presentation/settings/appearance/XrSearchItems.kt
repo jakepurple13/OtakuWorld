@@ -13,7 +13,8 @@ class XrSearchItems(private val isXrDevice: Boolean) : SearchRegistryItem {
     )
 
     private fun item(name: String, keywords: List<String>, highlightKey: String) = SettingSearchItem(
-        displayName = name,
+        // A result shows its name and "Appearance", so the name has to say the rest.
+        displayName = "XR headset: $name (Experimental)",
         keywords = keywords,
         breadcrumb = listOf(Screen.Settings.Appearance),
         targetScreen = Screen.Settings.Appearance,

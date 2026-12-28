@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -23,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.asState
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -64,6 +67,7 @@ fun XrSettingsGroup() {
         XrHeader()
         CategoryGroupListItem {
             choiceItem(
+                index = 0,
                 title = Res.string.xr_space_title,
                 leadingContent = { Icon(Icons.Default.ViewInAr, null) },
                 choices = spaces,
@@ -72,6 +76,7 @@ fun XrSettingsGroup() {
                 onSelect = { if (it == Space.Full) controller.enterFullSpace() else controller.exitFullSpace() },
             )
             choiceItem(
+                index = 1,
                 title = Res.string.xr_open_in_title,
                 leadingContent = { Icon(Icons.Default.RocketLaunch, null) },
                 choices = spaces,
@@ -79,6 +84,7 @@ fun XrSettingsGroup() {
                 onSelect = { openIn = it },
             )
             choiceItem(
+                index = 2,
                 title = Res.string.xr_surroundings_title,
                 leadingContent = { Icon(Icons.Default.Landscape, null) },
                 choices = surroundings,
@@ -116,9 +122,12 @@ private fun XrHeader() {
     }
 }
 
-/** A row with its two choices under the title. Pressing the row itself takes the other one. */
-@OptIn(ExperimentalMaterial3Api::class)
+private const val RowCount = 3
+
+/** A row with its two choices under the title. Only the choices can be pressed, and each says whether it is selected. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 private fun <T> CategoryGroupScope.choiceItem(
+    index: Int,
     title: StringResource,
     leadingContent: @Composable () -> Unit,
     choices: List<Pair<T, StringResource>>,
@@ -126,27 +135,29 @@ private fun <T> CategoryGroupScope.choiceItem(
     onSelect: (T) -> Unit,
     enabled: Boolean = true,
     note: StringResource? = null,
-) = segmentedListItem(
-    onClick = { onSelect(choices.first { it.first != selected }.first) },
-    enabled = enabled,
-    leadingContent = leadingContent,
-    supportingContent = {
-        Column {
-            SingleChoiceSegmentedButtonRow(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                choices.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = value == selected,
-                        onClick = { onSelect(value) },
-                        enabled = enabled,
-                        shape = SegmentedButtonDefaults.itemShape(index, choices.size),
-                    ) { Text(stringResource(label)) }
+) = item(includeDivider = false) {
+    ListItem(
+        leadingContent = leadingContent,
+        supportingContent = {
+            Column {
+                SingleChoiceSegmentedButtonRow(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    choices.forEachIndexed { choice, (value, label) ->
+                        SegmentedButton(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            enabled = enabled,
+                            shape = SegmentedButtonDefaults.itemShape(choice, choices.size),
+                        ) { Text(stringResource(label)) }
+                    }
                 }
+                note?.let { Text(stringResource(it), modifier = Modifier.padding(top = 4.dp)) }
             }
-            note?.let { Text(stringResource(it), modifier = Modifier.padding(top = 4.dp)) }
-        }
-    },
-) { Text(stringResource(title)) }
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.clip(ListItemDefaults.segmentedShapes(index, RowCount).shape),
+    ) { Text(stringResource(title)) }
+}

@@ -6,13 +6,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.programmersbox.datastore.otakuDataStore
@@ -127,5 +132,21 @@ class XrSettingsGroupTest {
 
         waitUntil { runBlocking { xrOpenIn.get() } == Space.Full }
         assertEquals(Space.Home, controller.space)
+    }
+
+    @Test
+    fun only_the_choices_can_be_pressed() = runComposeUiTest {
+        controller.space = Space.Full
+        showGroup()
+
+        // Two choices in each of the three rows. A pressable row would be a seventh, without a state to read out.
+        onAllNodes(hasClickAction()).assertCountEquals(6)
+        onAllNodes(hasClickAction() and isSelectable()).assertCountEquals(6)
+        onNodeWithText("Space", useUnmergedTree = true).performTouchInput { click() }
+        onNodeWithText("Surroundings", useUnmergedTree = true).performTouchInput { click() }
+        waitForIdle()
+
+        assertEquals(Space.Full, controller.space)
+        assertEquals(Surroundings.MyRoom, controller.surroundings)
     }
 }
