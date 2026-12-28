@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -25,6 +24,7 @@ import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListScreen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListViewModel
@@ -128,22 +128,22 @@ class LockedListUiTest {
         }
     }
 
-    private fun exported(json: String): SavedStateHandle {
+    private fun exported(json: String): String {
         val file = File.createTempFile("locked-list", ".json").also { it.deleteOnExit() }
         file.writeText(json)
-        return SavedStateHandle(mapOf("uri" to file.absolutePath, "route" to "import"))
+        return file.absolutePath
     }
 
     @Test
     fun `the full import says a locked list can't be locked here`() {
-        val viewModel = ImportFullListViewModel(lists, exported(Json.encodeToString(listOf(locked))))
+        val viewModel = ImportFullListViewModel(lists, Screen.ImportFullListScreen(exported(Json.encodeToString(listOf(locked)))))
         viewModelStore.put("full", viewModel)
         assertText(NOTE, shownWith = NoPlatformFeature, stays = "Private") { ImportFullListScreen(viewModel, it) }
     }
 
     @Test
     fun `the single import says a locked list can't be locked here`() {
-        val viewModel = ImportListViewModel(lists, exported(Json.encodeToString(locked)))
+        val viewModel = ImportListViewModel(lists, Screen.ImportListScreen(exported(Json.encodeToString(locked))))
         viewModelStore.put("single", viewModel)
         assertText(NOTE, shownWith = NoPlatformFeature, stays = "Import") { ImportListScreen(lists, viewModel, it) }
     }

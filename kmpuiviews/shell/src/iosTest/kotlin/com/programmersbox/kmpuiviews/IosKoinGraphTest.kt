@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.datastore.IosPaths
@@ -130,8 +129,8 @@ private val sampleParameters: Map<KClass<*>, () -> ParametersHolder> = mapOf(
     AppUpdateViewModel::class to { parametersOf(false) },
     GlobalSearchViewModel::class to { parametersOf(Screen.GlobalSearchScreen("Title")) },
     SourceSearchViewModel::class to { parametersOf(Screen.SourceSearchScreen("Source", "Title")) },
-    ImportFullListViewModel::class to { parametersOf(SavedStateHandle(mapOf("route" to "import", "uri" to "file:///list.json"))) },
-    ImportListViewModel::class to { parametersOf(SavedStateHandle(mapOf("route" to "import", "uri" to "file:///list.json"))) },
+    ImportFullListViewModel::class to { parametersOf(Screen.ImportFullListScreen("file:///list.json")) },
+    ImportListViewModel::class to { parametersOf(Screen.ImportListScreen("file:///list.json")) },
     DetailsViewModel::class to {
         parametersOf(Screen.DetailsScreen.Details("Title", "", "https://example.com/item", "", "Source"))
     },

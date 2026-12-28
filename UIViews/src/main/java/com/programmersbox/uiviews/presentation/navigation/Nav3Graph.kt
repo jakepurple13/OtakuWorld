@@ -173,11 +173,11 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
     }
 
     entry<Screen.ImportListScreen> {
-        ImportListScreen()
+        ImportListScreen(vm = koinViewModel { parametersOf(it) })
     }
 
     entry<Screen.ImportFullListScreen> {
-        ImportFullListScreen()
+        ImportFullListScreen(vm = koinViewModel { parametersOf(it) })
     }
 
     twoPaneEntry<Screen.NotificationScreen> {

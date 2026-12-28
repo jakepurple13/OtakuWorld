@@ -549,6 +549,19 @@ class OtakuCustomListViewModelTest {
         assertTrue(Json.decodeFromString<List<CustomList>>(file.readText()).single().item.useBiometric)
     }
 
+    @Test fun `exporting to a new name writes a file`() = runTest {
+        val vm = viewModel(listWith("A" to "S"))
+        awaitCondition { vm.customList?.list?.size == 1 }
+
+        // The save dialog only names the file on iOS and desktop. It doesn't create it.
+        val file = File.createTempFile("new-list", ".json").also { it.delete(); it.deleteOnExit() }
+        vm.writeToFile(PlatformFile(file))
+        awaitCondition { file.length() > 0 }
+
+        assertTrue(file.isFile)
+        assertEquals("A", Json.decodeFromString<List<CustomList>>(file.readText()).single().list.single().title)
+    }
+
     @Test fun `deleteAll removes the whole list`() = runTest {
         dao().create("My List")
         val uuid = dao().getAllListsSync()[0].item.uuid

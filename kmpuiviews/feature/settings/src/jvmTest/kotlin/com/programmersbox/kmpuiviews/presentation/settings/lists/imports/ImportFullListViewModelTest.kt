@@ -1,7 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists.imports
 
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -74,7 +74,7 @@ class ImportFullListViewModelTest {
             systemAlerter = SystemAlerter(),
             authManager = FakeAuthManager(),
         ),
-        savedStateHandle = SavedStateHandle(mapOf("uri" to uri, "route" to "import_full_list")),
+        screen = Screen.ImportFullListScreen(uri),
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)

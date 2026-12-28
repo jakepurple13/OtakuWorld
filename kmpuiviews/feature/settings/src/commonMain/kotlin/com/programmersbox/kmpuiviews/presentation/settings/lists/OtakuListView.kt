@@ -71,12 +71,10 @@ import com.programmersbox.kmpuiviews.utils.printLogs
 import com.programmersbox.kmpuiviews.utils.rememberBiometricPrompting
 import com.programmersbox.kmpuiviews.utils.toLocalDateTime
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.createDirectories
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
-import io.github.vinceglb.filekit.exists
 import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +93,8 @@ import otakuworld.kmpuiviews.generated.resources.create_new_list
 import otakuworld.kmpuiviews.generated.resources.custom_list_updated_at
 import otakuworld.kmpuiviews.generated.resources.custom_lists_title
 import otakuworld.kmpuiviews.generated.resources.delete_list_title
+import otakuworld.kmpuiviews.generated.resources.done
+import otakuworld.kmpuiviews.generated.resources.import_import_list
 import otakuworld.kmpuiviews.generated.resources.list_name
 import otakuworld.kmpuiviews.generated.resources.update_list_name_title
 import kotlin.uuid.ExperimentalUuidApi
@@ -205,9 +205,9 @@ fun OtakuListView(
                 actions = {
                     IconButton(
                         onClick = { pickDocumentLauncher.launch() }
-                    ) { Icon(Icons.Default.FileDownload, null) }
+                    ) { Icon(Icons.Default.FileDownload, stringResource(Res.string.import_import_list)) }
 
-                    IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, null) }
+                    IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, stringResource(Res.string.create_new_list)) }
                 },
                 scrollBehavior = scrollBehavior
             )
@@ -259,7 +259,7 @@ fun OtakuListView(
                                             IconButton(
                                                 onClick = { showAdd = true },
                                                 enabled = currentName != it.item.name
-                                            ) { Icon(Icons.Default.Check, null) }
+                                            ) { Icon(Icons.Default.Check, stringResource(Res.string.done)) }
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -323,7 +323,6 @@ fun OtakuListView(
                             runCatching {
                                 scope.launch {
                                     runCatching {
-                                        if (!document.exists()) document.createDirectories()
                                         listOf(it)
                                             .let { Json.encodeToString(it) }
                                             .let { document.writeString(it) }

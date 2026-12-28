@@ -99,7 +99,6 @@ import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.areYouSureRemove
 import otakuworld.kmpuiviews.generated.resources.cancel
@@ -118,7 +117,7 @@ import otakuworld.kmpuiviews.generated.resources.yes
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImportFullListScreen(
-    vm: ImportFullListViewModel = koinViewModel(),
+    vm: ImportFullListViewModel,
     features: PlatformFeatures = platformFeatures,
 ) {
     HideNavBarWhileOnScreen()

@@ -311,13 +311,13 @@ fun buildKmpGraph(): Module = module {
     navigation<Screen.ImportListScreen>(
         metadata = navMotion(NavMotionKind.SheetRise)
     ) {
-        ImportListScreen()
+        ImportListScreen(vm = koinViewModel { parametersOf(it) })
     }
 
     navigation<Screen.ImportFullListScreen>(
         metadata = navMotion(NavMotionKind.SheetRise)
     ) {
-        ImportFullListScreen()
+        ImportFullListScreen(vm = koinViewModel { parametersOf(it) })
     }
 
     navigation<Screen.NotificationScreen> {
