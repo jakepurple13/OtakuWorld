@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Usage: upload-ios-assets.sh <tag> <artifacts-dir> [<previous-altstore.json>]
-# Uploads the IPAs one at a time (3 tries each). With a third argument, which only stable releases
-# pass, it then builds altstore.json from the IPAs that were uploaded, and uploads that last. The
-# previous file may be missing. Always exits 0: iOS problems must not block the Android release.
+# Uploads the IPAs one at a time (3 tries each). With a third argument it then builds altstore.json
+# from the IPAs that were uploaded, and uploads that last. main_release.yml passes one for every v*
+# tag, and nightlies don't. A tag that isn't vX.Y.Z has no IPAs, but it can become the latest release,
+# so it carries the previous entries forward. The previous file may be missing. Always exits 0: iOS problems must not block the Android release.
 # Needs `gh`, python3, GH_TOKEN and GH_REPO.
 set -uo pipefail
 

@@ -89,8 +89,11 @@ def read_previous(path, repo, tag):
     try:
         apps = json.loads(path.read_text(encoding="utf-8"))["apps"]
         entries = {app["bundleIdentifier"]: app for app in apps if is_entry(app)}
+    except FileNotFoundError:
+        print("There is no previous store source.")
+        return {}
     except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"There is no usable previous source: {error!r}")
+        warn(f"The previous store source can't be read, so it is ignored: {error!r}")
         return {}
     # On a rerun the previous source can be this release's own, and an upload that failed since then
     # may have removed the file it names.

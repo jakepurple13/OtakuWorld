@@ -136,6 +136,17 @@ class AltStoreSourceTest(TempCase):
                 self.assertEqual(["MangaWorld"], [a["name"] for a in self.run_script()["apps"]])
                 self.assertIn("::warning::AnimeWorld", self.log)
 
+    def test_only_an_unreadable_previous_file_is_warned_about(self):
+        # The first release with a store file has no previous one, and that is not a problem.
+        make_ipa(self.assets, "mangaworld")
+        self.run_script()
+        self.assertNotIn("::warning::The previous", self.log)
+        for content in (b"<html>", b"[]", b'{"apps": 5}', b"\xff\xfe"):
+            with self.subTest(content):
+                self.previous.write_bytes(content)
+                self.run_script()
+                self.assertIn("::warning::The previous", self.log)
+
     def test_previous_entry_of_the_same_tag_is_not_trusted(self):
         # A rerun reads the file of its own release, whose IPA may be the one that failed to upload.
         make_ipa(self.assets, "mangaworld")

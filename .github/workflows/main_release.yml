@@ -323,6 +323,7 @@ jobs:
       - name: Download all build artifacts
         uses: actions/download-artifact@v8
         with:
+          pattern: '!ios-ipa-*' # these have their own step below, which can't stop the Android release
           path: release-artifacts
 
       #      - name: Download APK from build
@@ -408,6 +409,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash repo/.github/scripts/upload-desktop-assets.sh "${{ env.VERSION_TAG }}" release-artifacts
 
+      - name: Download iOS artifacts
+        id: ios_artifacts
+        if: always()
+        continue-on-error: true # iOS problems must never block the Android release
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ios-ipa-*
+          path: ios-artifacts
+
       - name: Upload iOS assets
         if: always()
         continue-on-error: true # iOS problems must never block the Android release
@@ -415,8 +426,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          # A download that failed may have left part of an IPA, so nothing is taken from it.
+          IPA_DIR: ${{ steps.ios_artifacts.outcome == 'success' && 'ios-artifacts' || 'no-ios-artifacts' }}
           RELEASE_TAG: ${{ env.VERSION_TAG }}
-        run: bash repo/.github/scripts/upload-ios-assets.sh "$RELEASE_TAG" release-artifacts "$RUNNER_TEMP/previous-altstore.json"
+        run: bash repo/.github/scripts/upload-ios-assets.sh "$RELEASE_TAG" "$IPA_DIR" "$RUNNER_TEMP/previous-altstore.json"
 
       #            mangaworld-release.apk
       #            animeworld-release.apk
