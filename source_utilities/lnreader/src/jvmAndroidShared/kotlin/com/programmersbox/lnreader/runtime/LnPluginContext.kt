@@ -40,6 +40,16 @@ import kotlin.time.TimeSource
 /** Requests of one plugin that run at once, as many as a browser sends to one site. */
 internal const val MAX_PARALLEL_REQUESTS = 6
 
+// The limits of `runtime-js/src/host.js`, for plugins that get around it.
+private const val MAX_EVENTS = 10_000
+private const val MAX_PENDING = 1_000
+
+/** Room for a chapter of [MAX_BODY_BYTES] in which every character is escaped. */
+private const val MAX_OUTPUT_LENGTH = 20_000_000
+
+/** JSON values in the output of one evaluation. A novel with 10,000 chapters has about 70,000. */
+private const val MAX_OUTPUT_VALUES = 500_000
+
 /** Caps one plugin's QuickJs heap. */
 private const val JS_MEMORY_LIMIT = 128L * 1024 * 1024
 
@@ -55,7 +65,7 @@ private const val JS_STOP_HEADROOM = 8L * 1024 * 1024
  * Zipline can only evaluate text, so the bundled script queues [LnEvent]s for what it needs from Kotlin. After each
  * evaluation the events are read and the work is done in the scope of the plugin call that asked for it.
  *
- * Each evaluation runs in [watch], which fails when nobody waits for its result any more.
+ * Each evaluation and the handling of its events run in [watch], which fails when nobody waits for them any more.
  *
  * Errors of the plugin itself settle the call. An evaluation only fails when it was stopped or the script broke, so
  * the context is closed then.
@@ -68,7 +78,7 @@ internal class LnPluginContext(
     private val storage: LnStorage,
     private val evalTimeout: Duration,
     private val json: Json,
-    private val watch: (evaluate: () -> Any?) -> Any?,
+    private val watch: (work: (checkWanted: () -> Unit) -> Unit) -> Unit,
 ) {
     /** [work] holds the running requests and timers by their event id. */
     private class Call(val scope: CoroutineScope, val result: CompletableDeferred<JsonElement>) {
@@ -91,11 +101,11 @@ internal class LnPluginContext(
         try {
             quickJs.memoryLimit = JS_MEMORY_LIMIT
             quickJs.interruptHandler = InterruptHandler(::shouldStop)
-            eval(LnRuntimeScript.source, LnRuntimeScript.FILE_NAME)
+            watched { eval(LnRuntimeScript.source, LnRuntimeScript.FILE_NAME) }
             val stored = buildJsonObject { storage.keys().forEach { put(it, storage.get(it)) } }
             // LNReader builds this function with `Function(…)`, which Zipline's QuickJs does not support.
             val plugin = "function (require, module) { const exports = module.exports = {};\n$code;\nreturn exports.default; }"
-            eval("__ln.load($plugin, ${quote(stored.toString())}, ${quote(TimeZone.getDefault().id)})")
+            watched { eval("__ln.load($plugin, ${quote(stored.toString())}, ${quote(TimeZone.getDefault().id)})") }
         } catch (t: Throwable) {
             close(LnPluginException("$pluginId could not be loaded"))
             throw t
@@ -136,16 +146,19 @@ internal class LnPluginContext(
         }
     }
 
-    private fun eval(script: String, fileName: String = pluginId): Any? = try {
-        watch { deadline.guard { quickJs.evaluate(script, fileName) } }
-    } catch (e: QuickJsException) {
-        val error = LnPluginException(stopReason ?: e.message?.ifBlank { null } ?: "$pluginId failed")
-        error.initCause(e)
+    private fun eval(script: String, fileName: String = pluginId): Any? = deadline.guard { quickJs.evaluate(script, fileName) }
+
+    /** Closes the context when [work] fails, because the script or its link to Kotlin is broken then. */
+    private fun watched(work: (checkWanted: () -> Unit) -> Unit) = try {
+        watch(work)
+    } catch (t: Throwable) {
+        val error = when (t) {
+            is LnPluginException -> t
+            is QuickJsException -> pluginError(stopReason ?: t.message?.ifBlank { null } ?: "$pluginId failed", t)
+            else -> pluginError("$pluginId failed: $t", t)
+        }
         close(error)
         throw error
-    } catch (e: LnPluginException) {
-        close(e)
-        throw e
     }
 
     /** QuickJs asks this every few thousand steps. */
@@ -173,23 +186,53 @@ internal class LnPluginContext(
     /** Evaluates [script], lets the plugin run until it waits for something, and starts the work it asked for. */
     private fun run(script: String) {
         if (!isOpen) return
-        val events = eval("$script; __ln.takeEvents()")
-        val batch = try {
-            json.parseToJsonElement(events as? String ?: "").jsonArray
-        } catch (e: IllegalArgumentException) {
-            throw unreadableOutput(pluginId, e)
-        }
-        // One bad event must not lose the others, which can belong to other calls.
-        batch.forEach { event ->
-            try {
-                handle(json.decodeFromJsonElement(event))
-            } catch (e: IllegalArgumentException) {
-                log("dropped an event: ${e.message}")
-                val call = ((event as? JsonObject)?.get("call") as? JsonPrimitive)?.intOrNull
-                calls[call]?.result?.completeExceptionally(unreadableOutput(pluginId, e))
+        watched { checkWanted ->
+            // The length is checked before the text is copied out of QuickJs.
+            val output = eval("$script; (text => typeof text !== 'string' ? null : text.length > $MAX_OUTPUT_LENGTH ? '' : text)(__ln.takeEvents())")
+            checkWanted()
+            // One bad event must not lose the others, which can belong to other calls.
+            parse(output as? String).forEach { event ->
+                checkWanted()
+                try {
+                    handle(json.decodeFromJsonElement(event))
+                } catch (e: IllegalArgumentException) {
+                    log("dropped an event: ${e.message}")
+                    val call = ((event as? JsonObject)?.get("call") as? JsonPrimitive)?.intOrNull
+                    calls[call]?.result?.completeExceptionally(unreadableOutput(pluginId, e))
+                }
             }
         }
     }
+
+    /** [output] can be anything, because a plugin can replace the script's functions. */
+    private fun parse(output: String?): JsonArray {
+        if (output == "" || output != null && !hasFewValues(output)) throw tooMuch()
+        val events = try {
+            json.parseToJsonElement(output.orEmpty()).jsonArray
+        } catch (e: IllegalArgumentException) {
+            throw unreadableOutput(pluginId, e)
+        }
+        if (events.size > MAX_EVENTS) throw tooMuch()
+        return events
+    }
+
+    /** Counts separators outside of strings, because short text can become a very large tree. */
+    private fun hasFewValues(text: String): Boolean {
+        var values = 0
+        var inString = false
+        var index = 0
+        while (index < text.length) {
+            when (text[index]) {
+                '\\' -> index++
+                '"' -> inString = !inString
+                ',', '[', '{' -> if (!inString && ++values > MAX_OUTPUT_VALUES) return false
+            }
+            index++
+        }
+        return true
+    }
+
+    private fun tooMuch() = LnPluginException("$pluginId asked for too much at once")
 
     private fun handle(event: LnEvent) {
         when (event) {
@@ -216,6 +259,7 @@ internal class LnPluginContext(
 
     private fun start(event: LnEvent.Work, resultJson: suspend () -> String) {
         val call = calls[event.call] ?: return
+        if (calls.values.sumOf { it.work.size } >= MAX_PENDING) throw tooMuch()
         call.work[event.id] = call.scope.launch {
             val result = resultJson()
             call.work -= event.id
@@ -226,7 +270,7 @@ internal class LnPluginContext(
     private suspend fun fetch(request: LnEvent.Request): String = requests.withPermit {
         withContext(Dispatchers.IO) {
             try {
-                val charset = request.charset?.let { Charset.forName(it) }
+                val charset = request.charset?.let { webCharset(it) }
                 val body = request.body?.let { if (request.base64) Base64.decode(it) else it.encodeToByteArray() }
                 val response = fetcher.fetch(LnRequest(request.url, request.method, request.headers, body))
                 json.encodeToString(response.toResult(charset))
@@ -257,4 +301,6 @@ internal class LnPluginContext(
 }
 
 internal fun unreadableOutput(pluginId: String, cause: Throwable) =
-    LnPluginException("$pluginId returned something that could not be read").apply { initCause(cause) }
+    pluginError("$pluginId returned something that could not be read", cause)
+
+internal fun pluginError(message: String, cause: Throwable) = LnPluginException(message).apply { initCause(cause) }

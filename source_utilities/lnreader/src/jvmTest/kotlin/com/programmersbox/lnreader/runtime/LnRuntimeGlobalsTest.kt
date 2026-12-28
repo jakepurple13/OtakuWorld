@@ -68,6 +68,26 @@ class LnRuntimeGlobalsTest : InlinePluginTest() {
     }
 
     @Test
+    fun `charset labels mean what they mean in a browser`() = runTest {
+        // Each text has characters that the charset Java knows by that name lacks.
+        mapOf(
+            "gb2312" to ("朱镕基" to "GBK"),
+            " GB2312 " to ("朱镕基" to "GBK"),
+            "iso-8859-1" to ("“é”" to "windows-1252"),
+            "latin1" to ("€" to "windows-1252"),
+            "shift_jis" to ("①" to "windows-31j"),
+            "euc-kr" to ("똠방" to "x-windows-949"),
+            "big5" to ("著者" to "Big5"),
+            "windows-1251" to ("Глава" to "windows-1251"),
+            "utf8" to ("中" to "UTF-8"),
+        ).forEach { (label, sample) ->
+            val (text, charset) = sample
+            fetcher = LnFetcher { LnResponse(200, "", it.url, emptyList(), text.toByteArray(Charset.forName(charset))) }
+            assertEquals(text, runtime("return require('@libs/fetch').fetchText('https://a.com', {}, '$label');").parseChapter(""), label)
+        }
+    }
+
+    @Test
     fun `aes decrypts a known vector`() = runTest {
         // Test case 2 of the GCM specification: key, nonce and text are all zero.
         val sealed = "0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf"

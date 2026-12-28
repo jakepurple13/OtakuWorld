@@ -14,6 +14,17 @@ const unhandled = new Set();
 const MAX_UNHANDLED = 100;
 // How long work of an ended call waits before it fails, so that endless retries do not keep the thread busy.
 const ENDED_PAUSE = 100;
+// What one evaluation may hand to Kotlin. LnPluginContext checks the same limits, because a plugin can get around these.
+const MAX_EVENTS = 10000;
+const MAX_EVENTS_LENGTH = 20000000;
+const MAX_LOGS = 500;
+const MAX_LOG_LENGTH = 2000;
+// Requests and timers that may be open at once.
+const MAX_PENDING = 1000;
+let eventsLength = 0;
+let logs = 0;
+// Set once a limit is passed. The evaluation then fails, and Kotlin drops the whole context.
+let overflow = false;
 const ENDED = { error: 'The plugin call has ended' };
 
 export const getCurrentCall = () => currentCall;
@@ -27,10 +38,16 @@ export const rejected = promise => {
 export const handled = promise => unhandled.delete(promise);
 
 // Each event is turned into JSON on its own, so one that cannot be does not take the others with it.
-const emit = event => events.push(JSON.stringify(event));
+const emit = event => {
+  if (overflow) return;
+  const text = JSON.stringify(event);
+  eventsLength += text.length + 1;
+  if (events.length >= MAX_EVENTS || eventsLength > MAX_EVENTS_LENGTH) overflow = true;
+  else events.push(text);
+};
 
 export function takeEvents() {
-  while (nextJob < jobs.length) {
+  while (nextJob < jobs.length && !overflow) {
     const job = jobs[nextJob++];
     // Free finished jobs, or an endless promise chain fills the heap before the time limit stops it.
     if (nextJob === 1000) {
@@ -45,8 +62,12 @@ export function takeEvents() {
   currentCall = 0;
   unhandled.forEach(promise => console.warn('Unhandled promise rejection:', promise._value));
   unhandled.clear();
+  if (logs > MAX_LOGS) emit({ type: 'log', level: 'warn', message: `${logs - MAX_LOGS} more messages were left out` });
+  if (overflow) throw new Error('The plugin asked for too much at once');
   const taken = events;
   events = [];
+  eventsLength = 0;
+  logs = 0;
   return `[${taken.join()}]`;
 }
 
@@ -62,11 +83,24 @@ function send(id, entry) {
   emit(event);
 }
 
+/** Drops the oldest work of a call that has ended, since most likely nothing waits for it. */
+function makeRoom() {
+  for (const [id, entry] of pending) {
+    if (!activeCalls.has(entry.call)) {
+      abort(id);
+      return;
+    }
+  }
+  overflow = true;
+}
+
 /** Queues work for Kotlin. `done` gets its result, or `{ error }` when the call ends first; timers never fail. */
 export function ask(event, done) {
   if (event.type !== 'timer' && !activeCalls.has(currentCall)) {
     return ask({ type: 'timer', delay: ENDED_PAUSE }, () => done(ENDED));
   }
+  if (!overflow && pending.size >= MAX_PENDING) makeRoom();
+  if (overflow) return 0;
   const id = nextEventId++;
   const entry = { call: currentCall, event, done, due: Date.now() + event.delay };
   pending.set(id, entry);
@@ -122,7 +156,10 @@ const describe = value => {
   }
 };
 
-const log = level => (...args) => emit({ type: 'log', level, message: args.map(describe).join(' ') });
+const log = level => (...args) => {
+  if (++logs > MAX_LOGS) return;
+  emit({ type: 'log', level, message: args.map(describe).join(' ').slice(0, MAX_LOG_LENGTH) });
+};
 
 globalThis.console = {
   log: log('info'),

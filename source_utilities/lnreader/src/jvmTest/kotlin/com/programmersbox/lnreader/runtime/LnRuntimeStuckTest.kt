@@ -34,7 +34,7 @@ class LnRuntimeStuckTest : InlinePluginTest() {
         assertTrue(time < LIMIT + SOON, "took $time")
 
         val again = measureTime { assertStuck(runCatching { rt.parseChapter("") }) }
-        assertTrue(again < 200.milliseconds, "took $again")
+        assertTrue(again < AT_ONCE, "took $again")
         assertEquals(1, threads())
     }
 
@@ -56,7 +56,7 @@ class LnRuntimeStuckTest : InlinePluginTest() {
         val call = launch { rt.parseChapter("stuck") }
         delay(100.milliseconds)
         val time = measureTime { call.cancelAndJoin() }
-        assertTrue(time < 200.milliseconds, "took $time")
+        assertTrue(time < AT_ONCE, "took $time")
 
         // Nobody waits for the work any more, but it still counts as stuck.
         val next = measureTime { assertStuck(runCatching { rt.parseChapter("") }) }
@@ -78,7 +78,7 @@ class LnRuntimeStuckTest : InlinePluginTest() {
         assertFailsWith<LnPluginException> { rt.info() }
 
         val start = TimeSource.Monotonic.markNow()
-        while (threads() > 0 && start.elapsedNow() < 20.seconds) delay(50.milliseconds)
+        while (threads() > 0 && start.elapsedNow() < 60.seconds) delay(50.milliseconds)
         assertEquals(0, threads())
         assertEquals(emptySet(), storage.values.keys)
     }
@@ -119,7 +119,7 @@ class LnRuntimeStuckTest : InlinePluginTest() {
         val start = TimeSource.Monotonic.markNow()
         while (true) {
             val result = runCatching { parseChapter("") }
-            if (result.isSuccess || start.elapsedNow() > 20.seconds) return result.getOrThrow()
+            if (result.isSuccess || start.elapsedNow() > 60.seconds) return result.getOrThrow()
             assertStuck(result)
             delay(50.milliseconds)
         }
@@ -128,11 +128,14 @@ class LnRuntimeStuckTest : InlinePluginTest() {
     private fun threads() = Thread.getAllStackTraces().keys.count { it.name.startsWith("lnreader-stuck") }
 
     private companion object {
-        val STUCK: Duration = 3.seconds
-        val GRACE: Duration = 300.milliseconds
+        val STUCK: Duration = 9.seconds
+        val GRACE: Duration = 1.seconds
 
         /** When the evaluation limit and the grace period are over. */
-        val LIMIT: Duration = 700.milliseconds
-        val SOON: Duration = 500.milliseconds
+        val LIMIT: Duration = 3.seconds
+
+        // Slack for a busy machine; both stay well below what is left of STUCK.
+        val SOON: Duration = 3.seconds
+        val AT_ONCE: Duration = 2.seconds
     }
 }

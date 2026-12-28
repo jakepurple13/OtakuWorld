@@ -2,6 +2,7 @@ package com.programmersbox.lnreader.runtime
 
 import com.programmersbox.jsextensionloader.closeQuickJsDispatcher
 import com.programmersbox.jsextensionloader.singleThreadQuickJsDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -109,8 +110,14 @@ class LnPluginRuntime(
             scope.launch(dispatcher) {
                 try {
                     result.complete(callOnThread(method, args))
+                } catch (e: CancellationException) {
+                    result.completeExceptionally(e)
+                } catch (e: LnPluginException) {
+                    result.completeExceptionally(e)
                 } catch (t: Throwable) {
-                    result.completeExceptionally(t)
+                    val error = pluginError("$pluginId failed: $t", t)
+                    context?.close(error)
+                    result.completeExceptionally(error)
                 }
             }
         }
@@ -134,10 +141,11 @@ class LnPluginRuntime(
     }
 
     /**
-     * Runs one evaluation. QuickJs cannot interrupt native work such as a regular expression, so when it outlasts the
-     * limit, everyone who waits is let go. Fails when the result comes too late for them.
+     * Runs one evaluation and what follows from it. QuickJs cannot interrupt native work such as a regular expression,
+     * so when [work] outlasts the limit, everyone who waits is let go. Fails when it ends too late for them; [work]
+     * gets a function that checks this in between.
      */
-    private fun watch(evaluate: () -> Any?): Any? {
+    private fun watch(work: (checkWanted: () -> Unit) -> Unit) {
         val evaluation = Any()
         synchronized(lock) { running = evaluation }
         val watchdog = scope.launch {
@@ -145,20 +153,21 @@ class LnPluginRuntime(
             giveUp(evaluation)
         }
         var late: LnPluginException? = null
-        val result = try {
-            evaluate()
+        try {
+            work { synchronized(lock) { lateError() }?.let { throw it } }
         } finally {
             watchdog.cancel()
             synchronized(lock) {
                 running = null
-                late = if (closed) closedError() else if (stuck) stuckError() else null
+                late = lateError()
                 // A new call can only start when this thread is free, and the context is closed before that.
                 stuck = false
             }
         }
         late?.let { throw it }
-        return result
     }
+
+    private fun lateError() = if (closed) closedError() else if (stuck) stuckError() else null
 
     private fun giveUp(evaluation: Any) {
         val failed = synchronized(lock) {
