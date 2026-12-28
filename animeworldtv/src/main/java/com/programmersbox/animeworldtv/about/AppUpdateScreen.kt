@@ -65,6 +65,7 @@ import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -91,6 +92,10 @@ private class Step(val label: String, val onClick: () -> Unit)
 private val UpdatePhase.hasFile: Boolean
     get() = this == UpdatePhase.Cancelled || this == UpdatePhase.PermissionRequired ||
         this is UpdatePhase.InstallFailed && reason == InstallErrorReason.STORAGE
+
+/** How long until the size is asked for again. Twice as long after each time, up to [MAX_SIZE_AGAIN_MILLIS]. */
+private const val SIZE_AGAIN_MILLIS = 2_000L
+private const val MAX_SIZE_AGAIN_MILLIS = 60_000L
 
 private val UpdatePhase.isUnderWay: Boolean
     get() = this is UpdatePhase.Downloading || this == UpdatePhase.WaitingForConfirmation || this == UpdatePhase.Installing
@@ -147,8 +152,11 @@ fun AppUpdateScreen(
     // Both can have changed on another page or in Android's settings
     val isAllowed = remember(resumes) { context.packageManager.canRequestPackageInstalls() }
     val free = remember(resumes, phase::class) { freeBytes(context.cacheDir) }
+    // The view model asks for it only once
+    var sizeAgain by remember(state.offeredVersion) { mutableStateOf<Long?>(null) }
+    val sizeBytes = state.sizeBytes ?: sizeAgain
     // Android copies the file to install it
-    val missing = state.sizeBytes?.let { (if (phase.hasFile) it else it * 2) - free }?.takeIf { it > 0 }
+    val missing = sizeBytes?.let { (if (phase.hasFile) it else it * 2) - free }?.takeIf { it > 0 }
     var missingInstallPage by remember { mutableStateOf(false) }
 
     /** Also right after one that failed: its work stays for some seconds, and nothing new would start next to it. */
@@ -185,8 +193,18 @@ fun AppUpdateScreen(
         wanted.isWanted = false
         goesOn = isAllowed && state.offeredVersion != null
     }
-    LaunchedEffect(goesOn, state.sizeBytes) {
-        if (!goesOn || state.sizeBytes == null) return@LaunchedEffect
+    LaunchedEffect(goesOn, sizeBytes) {
+        if (!goesOn) return@LaunchedEffect
+        if (sizeBytes == null) {
+            val url = repository.offered.value?.downloadUrl(genericInfo.apkString) ?: return@LaunchedEffect
+            var wait = SIZE_AGAIN_MILLIS
+            while (sizeAgain == null) {
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(MAX_SIZE_AGAIN_MILLIS)
+                sizeAgain = repository.apkSize(url)
+            }
+            return@LaunchedEffect
+        }
         goesOn = false
         if (missing == null && !phase.isUnderWay) start()
     }
@@ -278,13 +296,13 @@ fun AppUpdateScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        listOfNotNull(state.sizeBytes?.let { "${sizeText(it)}." }, "Your data stays as it is.").joinToString(" "),
+                        listOfNotNull(sizeBytes?.let { "${sizeText(it)}." }, "Your data stays as it is.").joinToString(" "),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (!phase.isUnderWay) {
                         Check(isAllowed, if (isAllowed) "Install allowed" else "Android doesn't allow installs from this app yet")
-                        if (state.sizeBytes != null) Check(missing == null, if (missing == null) "Enough space" else "${sizeText(missing)} more space needed")
+                        if (sizeBytes != null) Check(missing == null, if (missing == null) "Enough space" else "${sizeText(missing)} more space needed")
                     }
                     val fraction = (phase as? UpdatePhase.Downloading)?.fraction?.coerceIn(0f, 1f)
                     // Without space around a text that isn't there

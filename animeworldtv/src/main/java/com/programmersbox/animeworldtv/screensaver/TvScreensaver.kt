@@ -343,11 +343,14 @@ private fun Statistic(value: String, label: String) = Column {
     Text(label, fontSize = 16.sp, color = Color.White.copy(alpha = .8f), maxLines = 1)
 }
 
-/** One line, in smaller letters if it is too long. It stays as high as with [size]. */
+/**
+ * One line, in smaller letters if it is too long. It stays as high as with [size].
+ * All digits are as wide, or the clock would move with its minutes.
+ */
 @Composable
 private fun ShrinkingText(text: String, size: TextUnit) = BasicText(
     text,
-    style = LocalTextStyle.current.copy(color = Color.White, fontWeight = FontWeight.Light, lineHeight = size * 1.15f),
+    style = LocalTextStyle.current.copy(color = Color.White, fontWeight = FontWeight.Light, lineHeight = size * 1.15f, fontFeatureSettings = "tnum"),
     maxLines = 1,
     softWrap = false,
     autoSize = TextAutoSize.StepBased(minFontSize = size / 4, maxFontSize = size, stepSize = 1.sp),

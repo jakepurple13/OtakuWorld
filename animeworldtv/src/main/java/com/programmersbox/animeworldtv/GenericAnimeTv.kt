@@ -31,6 +31,7 @@ import com.programmersbox.animeworldtv.about.TvDownloads
 import com.programmersbox.animeworldtv.about.TvInstaller
 import com.programmersbox.animeworldtv.about.WantedUpdate
 import com.programmersbox.animeworldtv.about.forThisTv
+import com.programmersbox.animeworldtv.about.isWaitingUpdate
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.TvConnectivity
 import com.programmersbox.animeworldtv.ai.NoAiText
@@ -293,7 +294,7 @@ val tvAppModule = module {
     single {
         val context = get<Context>()
         // Glide loads all images of the TV
-        TvStorage(get(), context.cacheDir, checkNotNull(Glide.getPhotoCacheDir(context))) { Glide.get(context).clearDiskCache() }
+        TvStorage(get(), context.cacheDir, checkNotNull(Glide.getPhotoCacheDir(context)), context::isWaitingUpdate) { Glide.get(context).clearDiskCache() }
     }
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }

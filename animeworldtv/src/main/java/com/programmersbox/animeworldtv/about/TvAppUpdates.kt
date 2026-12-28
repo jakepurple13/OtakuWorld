@@ -2,9 +2,11 @@ package com.programmersbox.animeworldtv.about
 
 import android.content.Context
 import androidx.core.content.edit
+import com.programmersbox.kmpuiviews.appVersion
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
+import com.programmersbox.kmpuiviews.domain.isCachedApkUsable
 import com.programmersbox.kmpuiviews.repository.DownloadStateRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
@@ -69,10 +71,16 @@ class TvInstaller(
     private val mayUpdate: () -> Boolean,
 ) : DownloadAndInstaller(context, engine, status) {
     override fun mayInstall(file: File): Boolean =
-        mayUpdate() || context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName?.let(::isThisApp) != true
+        mayUpdate() || context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName?.let(context::isThisApp) != true
+}
 
-    /** Also for a debug build of it, which has a part more in its name than the release that it is offered. */
-    private fun isThisApp(name: String) = "${context.packageName}.".startsWith("$name.")
+/** Also for a debug build of it, which has a part more in its name than the release that it is offered. */
+private fun Context.isThisApp(name: String) = "$packageName.".startsWith("$name.")
+
+/** Whether [file] is a newer version of this app, which waits until Android may install it. */
+internal fun Context.isWaitingUpdate(file: File): Boolean {
+    val update = packageManager.getPackageArchiveInfo(file.path, 0) ?: return false
+    return isThisApp(update.packageName) && isCachedApkUsable(update.versionName, appVersion)
 }
 
 /** Counts a file that waits for its install only for the version that is offered. A newer one can have come out since. */

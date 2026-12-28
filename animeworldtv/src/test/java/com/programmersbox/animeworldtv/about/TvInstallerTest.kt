@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,6 +64,21 @@ class TvInstallerTest {
         // Only whole parts of the name count
         contains(context.packageName.dropLast(1))
         assertEquals(DownloadAndInstallStatus.Installing, firstStatus())
+    }
+
+    @Test
+    fun only_a_newer_version_of_this_app_waits() {
+        val packages = shadowOf(context.packageManager)
+        packages.installPackage(PackageInfo().apply { packageName = context.packageName; versionName = "34.0.0-noFirebase" })
+        fun waits(name: String, version: String): Boolean {
+            packages.setPackageArchiveInfo(file.path, PackageInfo().apply { packageName = name; versionName = version })
+            return context.isWaitingUpdate(file)
+        }
+        assertTrue(waits(context.packageName, "34.1.0-noFirebase"))
+        assertFalse(waits(context.packageName, "34.0.0-noFirebase"))
+        assertFalse(waits("some.extension", "99.0"))
+        // One that isn't complete
+        assertFalse(context.isWaitingUpdate(File(context.cacheDir, "half.apk")))
     }
 
     // They wait on their own

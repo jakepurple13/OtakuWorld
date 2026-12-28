@@ -64,6 +64,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w960dp-h540dp-land-television-notouch")
@@ -479,6 +480,25 @@ class AppUpdateScreenTest {
         gate.complete(Unit)
         compose.runUntil { "download $FILE_URL 34.1.0" in downloads.calls }
         page.waitForFocus("Stop")
+    }
+
+    @Test
+    fun it_asks_for_the_size_again_after_a_failure() {
+        allow()
+        wanted.isWanted = true
+        var requests = 0
+        val client = HttpClient(MockEngine {
+            if (++requests < 3) throw IOException("offline")
+            respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "$FILE_SIZE"))
+        })
+        show(AppUpdateRepository(AppUpdateCheck(), DataStoreHandling(), installedVersion = { "34.0.0" }, fetch = { release() }, client = client))
+        page.waitForFocus("Download and install")
+        compose.waitUntil(20_000) {
+            compose.waitForIdle()
+            "download $FILE_URL 34.1.0" in downloads.calls
+        }
+        page.waitFor("58 MB")
+        assertEquals(3, requests)
     }
 
     @Test

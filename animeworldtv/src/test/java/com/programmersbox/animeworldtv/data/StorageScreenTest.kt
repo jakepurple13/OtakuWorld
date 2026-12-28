@@ -57,7 +57,7 @@ class StorageScreenTest {
     private var canClearImages = true
     private var afterClearing: () -> Unit = {}
     private fun image(size: Int) = File(imageFolder, "${"0a".repeat(32)}.0").apply { writeText("x".repeat(size)) }
-    private val storage by lazy { TvStorage(test.files, cacheDir, imageFolder) {
+    private val storage by lazy { TvStorage(test.files, cacheDir, imageFolder, isWaitingUpdate = { it.name == "update.apk" }) {
             if (canClearImages) Glide.get(context).clearDiskCache()
             afterClearing()
         }
@@ -90,6 +90,8 @@ class StorageScreenTest {
         File(imageFolder, "journal").writeText("x".repeat(3_000))
         image(5_000)
         cached("extension.apk", 7_000, age = 2 * hour)
+        // The app's own waits until Android may install it
+        cached("update.apk", 50_000, age = 2 * hour)
         // It may be installed right now
         cached("other.apk", 9_000)
         episode("Lantern Road - Part 1")
@@ -108,7 +110,7 @@ class StorageScreenTest {
         page.ok()
         page.waitFor("Images", "Nothing")
         assertEquals(emptyList<String>(), imageFolder.list().orEmpty().filter { it.endsWith(".0") })
-        assertEquals(setOf("extension.apk", "other.apk"), cacheDir.list()!!.toSet())
+        assertEquals(setOf("extension.apk", "update.apk", "other.apk"), cacheDir.list()!!.toSet())
 
         page.goTo("Downloaded episodes")
         page.ok()
@@ -126,7 +128,7 @@ class StorageScreenTest {
         page.goTo("Leftovers")
         page.ok()
         page.waitFor("Leftovers", "Nothing")
-        assertEquals(setOf("other.apk"), cacheDir.list()!!.toSet())
+        assertEquals(setOf("update.apk", "other.apk"), cacheDir.list()!!.toSet())
         assertEquals(setOf("Lantern Road - Part 1.mp4", "Lantern Road - Part 2.mp4"), test.drives.names())
         page.goTo("Downloaded episodes", Key.DirectionUp)
         page.ok()

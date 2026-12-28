@@ -67,6 +67,8 @@ private const val TRACE_LINES = 8
 
 /** What the code for a phone holds at most: more modules than this makes are too small for a camera on the sofa. */
 private const val PHONE_BYTES = 300
+private const val MAX_TYPE = 100
+private const val MAX_CAUSES = 3
 
 /** With a package, or the first word of a message could pass for one. */
 private val ClassName = Regex("""([A-Za-z0-9_$]+\.)+[A-Za-z0-9_$]+""")
@@ -94,11 +96,12 @@ private fun isOwn(frame: String, ownSource: String?) = frame.startsWith("at com.
  * site, a project or a file can have written it, and nothing of an extension, which says what the user watches.
  */
 internal fun errorForPhone(error: ParsedException, version: String, ownSource: String? = OwnSource): QrChoice {
-    val types = listOf(className(error.type) ?: "Error") +
-        error.causes.mapNotNull { className(it.removePrefix("Caused by: ").substringBefore(": ")) }.map { "caused by $it" }
+    // The end of a long name says more than its beginning
+    val type = (className(error.type) ?: "Error").takeLast(MAX_TYPE)
+    val causes = error.causes.mapNotNull { className(it.removePrefix("Caused by: ").substringBefore(": ")) }.take(MAX_CAUSES)
     val frames = error.frames.map { it.text }.filter { SafeFrame.matches(it) && isOwn(it, ownSource) }.map { it.withShortIds() }
-    val text = (listOf("AnimeWorldTV $version", types.joinToString(", ")) + frames)
-        .runningReduce { all, line -> "$all\n$line" }
+    val text = (listOf("AnimeWorldTV $version\n$type") + causes.map { ", caused by $it" } + frames.map { "\n$it" })
+        .runningReduce { all, more -> all + more }
         .last { it.encodeToByteArray().size <= PHONE_BYTES }
     return QrChoice("Error", "Scan with any camera", text)
 }

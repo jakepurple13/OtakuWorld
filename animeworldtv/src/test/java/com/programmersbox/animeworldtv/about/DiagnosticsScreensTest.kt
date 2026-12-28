@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -143,6 +145,21 @@ class DiagnosticsScreensTest {
         // So few modules that a camera reads them from the sofa
         assertTrue("${phone(deep).length}", phone(deep).length <= 300)
         assertTrue(phone(deep).lines().size >= 3)
+    }
+
+    @Test
+    fun the_kind_of_an_error_always_reaches_the_phone() {
+        fun phone(type: String, causes: Int, cause: String) = errorForPhone(
+            parseException("a.$type: x\n\tat com.programmersbox.Some.go(File.kt:1)\n" + List(causes) { "Caused by: a.$cause$it: x" }.joinToString("\n")),
+            "34.0.0 (abcdef0)",
+        ).text
+        assertEquals(
+            listOf("AnimeWorldTV 34.0.0 (abcdef0)", "Outer, caused by Inner0, caused by Inner1, caused by Inner2", "at com.programmersbox.Some.go(File.kt:1)"),
+            phone("Outer", causes = 9, "Inner").lines(),
+        )
+        assertTrue(phone("Outer", causes = 9, "Inner".repeat(60)).lines()[1].startsWith("Outer"))
+        val long = phone("Outer".repeat(100) + "Exception", causes = 0, "")
+        assertTrue(long, long.length <= 300 && long.lines()[1].endsWith("Exception"))
     }
 
     private val mapId = "0123456789abcdef".repeat(4)
@@ -381,7 +398,9 @@ class DiagnosticsScreensTest {
         compose.runUntil { compose.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().size == 1 }
         assertFalse(page.isShown("Go back"))
         page.ok()
-        page.waitFor("License")
+        // The title of the list, "Licenses", isn't enough
+        val license = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "License")
+        compose.runUntil { compose.onAllNodes(license).fetchSemanticsNodes().isNotEmpty() }
     }
 
     // The plugin of the build writes it

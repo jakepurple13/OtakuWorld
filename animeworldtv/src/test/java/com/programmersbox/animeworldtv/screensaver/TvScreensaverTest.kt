@@ -523,6 +523,11 @@ class TvScreensaverTest {
     @Test
     fun the_clock_keeps_its_place() {
         show()
+        val clock = compose.onNode(hasText("21:41")).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.runOnUiThread { clock.config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+        // Otherwise a 1 is narrower than the others in some fonts
+        assertEquals("tnum", layouts.single().layoutInput.style.fontFeatureSettings)
         val alone = place(hasText("21:41"))
         updates.value = listOf(update("A title so long that it needs a second line, which most of them never do"))
         until { shows("A title") }

@@ -22,7 +22,7 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
  * The moods of a title or a list. Stays open, because there can be several.
  *
  * @param custom the user's own moods, those of other titles too
- * @param onNew adds a "New mood" row
+ * @param onCreate adds a "New mood" row, which asks for the name first
  * @param onSuggest adds a row that asks a model
  * @param suggesting the model is busy with that
  * @param onStopSuggest when the panel closes, or its page goes
@@ -35,7 +35,7 @@ internal fun MoodPanel(
     custom: List<String>,
     onToggle: (String) -> Unit,
     onDismiss: () -> Unit,
-    onNew: (() -> Unit)? = null,
+    onCreate: ((String) -> Unit)? = null,
     onSuggest: (() -> Unit)? = null,
     suggesting: Boolean = false,
     onStopSuggest: () -> Unit = {},
@@ -45,6 +45,7 @@ internal fun MoodPanel(
         onDispose { if (visible) stop() }
     }
     var suggestion by remember(visible) { mutableStateOf<MoodSuggestion?>(null) }
+    var naming by remember(visible) { mutableStateOf(false) }
     // A mood of the user's own that nothing else has would leave the panel when it is switched off
     val seen = remember(visible) { mutableSetOf<String>() }
     seen += custom + chosen
@@ -65,13 +66,22 @@ internal fun MoodPanel(
                     onToggle(mood)
                 }
             } + listOfNotNull(
-                onNew?.let { TvPanelItem("new", "New mood", icon = Icons.Default.Add, closes = false, onClick = it) },
+                onCreate?.let { TvPanelItem("new", "New mood", icon = Icons.Default.Add, closes = false) { naming = true } },
                 suggestItem(onSuggest, suggesting, chosen, suggestion, visible) {
                     suggestion = MoodSuggestion(before = chosen)
                     onSuggest?.invoke()
                 },
             ),
         onDismiss = onDismiss,
+    )
+    // Over the panel above, which then shows the new mood
+    if (onCreate != null) NewMoodPanel(
+        visible = naming,
+        onCreate = { name ->
+            Moods.cleanCustom(name)?.let { suggestion?.byHand?.add(it.lowercase()) }
+            onCreate(name)
+        },
+        onDismiss = { naming = false },
     )
 }
 
@@ -122,7 +132,7 @@ private fun suggestItem(
 
 /** Asks for the name of a mood. [onCreate] never gets one that nothing would be left of. */
 @Composable
-internal fun NewMoodPanel(visible: Boolean, onCreate: (String) -> Unit, onDismiss: () -> Unit) = TvTextPanel(
+private fun NewMoodPanel(visible: Boolean, onCreate: (String) -> Unit, onDismiss: () -> Unit) = TvTextPanel(
     visible = visible,
     title = "New mood",
     subtitle = null,

@@ -437,7 +437,6 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
     }
     // The code itself, because another device may delete the note while it is open
     var noteOnPhone by remember { mutableStateOf<QrChoice?>(null) }
-    var namingMood by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Int?>(null) }
     var deletingDownload by remember { mutableStateOf<KmpChapterModel?>(null) }
 
@@ -631,13 +630,11 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             custom = ui.ownMoods,
             onToggle = actions.toggleMood,
             onDismiss = closePanel,
-            onNew = { namingMood = true },
+            onCreate = actions.createMood,
             onSuggest = actions.suggestMoods.takeIf { ui.canSuggestMoods || ui.suggestingMoods },
             suggesting = ui.suggestingMoods,
             onStopSuggest = actions.stopMoods,
         )
-        // Over the panel above, which then shows the new mood
-        NewMoodPanel(namingMood, actions.createMood, onDismiss = { namingMood = false })
     }
 
     RestoreFocus(

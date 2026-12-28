@@ -1201,6 +1201,22 @@ class DetailsScreenTest {
     }
 
     @Test
+    fun a_new_mood_is_not_the_models_either() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Suggest moods")
+        compose.press(Key.DirectionCenter)
+        goUpTo("New mood")
+        compose.press(Key.DirectionCenter)
+        write("Snow day")
+        update(ui.copy(moods = ui.moods + "dark", suggestingMoods = false))
+        goDownTo("Added: dark")
+        control("Added: dark").assert(hasText("snow", substring = true, ignoreCase = true).not())
+    }
+
+    @Test
     fun a_chosen_mood_leaves_the_suggestion_where_it_is() {
         start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
         openMore()

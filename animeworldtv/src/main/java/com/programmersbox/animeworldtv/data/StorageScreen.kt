@@ -82,12 +82,14 @@ class StoredFiles(
 
 /**
  * @param imageFolder where the image loader keeps what it loaded
+ * @param isWaitingUpdate whether an installer is the update of this app, which the user can still install
  * @param clearImageCache the loader's own way, because it keeps a journal of the files
  */
 class TvStorage(
     private val files: EpisodeFiles,
     private val cacheDir: File,
     private val imageFolder: File,
+    private val isWaitingUpdate: (File) -> Boolean,
     private val clearImageCache: () -> Unit,
 ) {
     private val deletions = MutableStateFlow(0)
@@ -107,7 +109,7 @@ class TvStorage(
             episodes = episodes,
             subtitles = subtitles,
             subtitleLists = subtitleLists,
-            leftovers = cacheDir.files { it.extension == "apk" && it.lastModified() < old } +
+            leftovers = cacheDir.files { it.extension == "apk" && it.lastModified() < old && !isWaitingUpdate(it) } +
                 listOf("restore", "backups").flatMap { folder -> File(cacheDir, folder).files { it.lastModified() < old } } +
                 snapshot.drives.flatMap { drive ->
                     val unfinished = BackupPlace.Drive(drive).folder.files { it.name.endsWith(UNFINISHED) && it.lastModified() < old }
@@ -124,7 +126,10 @@ class TvStorage(
         before.none { (file, time) -> file.exists() && file.lastModified() == time }
     }
 
-    suspend fun delete(files: List<File>): Boolean = withContext(Dispatchers.IO) { deleteAll(files) }
+    suspend fun delete(files: List<File>): Boolean = withContext(Dispatchers.IO) {
+        // An update can have taken the place of an old installer since they were listed
+        deleteAll(files.filterNot { it.extension == "apk" && isWaitingUpdate(it) })
+    }
 
     suspend fun deleteEpisodes(episodes: List<SavedEpisode>): Boolean = files.delete(episodes).isEmpty()
 
