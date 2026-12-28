@@ -64,17 +64,22 @@ class IosStorageTest {
     }
 
     @Test
-    fun encryptedStoreIsNotTheMainStore() = runBlocking {
+    fun encryptedStoreIsNotTheMainStore(): Unit = runBlocking {
         val directory = NSTemporaryDirectory() + NSUUID().UUIDString
         DataStoreSettings { "$directory/$it" }
         val encrypted = EncryptedDataStoreFactory().create()
         val key = stringPreferencesKey("secret-${NSUUID().UUIDString}")
 
-        encrypted.edit { it[key] = "value" }
+        try {
+            encrypted.edit { it[key] = "value" }
 
-        assertEquals("value", encrypted.data.first()[key])
-        assertNull(otakuDataStore.data.first()[key])
-        assertSame(encrypted, EncryptedDataStoreFactory().create())
-        assertTrue(FileSystem.SYSTEM.exists("${IosPaths.applicationSupport()}/encrypted.preferences_pb".toPath()))
+            assertEquals("value", encrypted.data.first()[key])
+            assertNull(otakuDataStore.data.first()[key])
+            assertSame(encrypted, EncryptedDataStoreFactory().create())
+            assertTrue(FileSystem.SYSTEM.exists("${IosPaths.applicationSupport()}/encrypted.preferences_pb".toPath()))
+        } finally {
+            // The simulator keeps files between runs.
+            encrypted.edit { it.remove(key) }
+        }
     }
 }
