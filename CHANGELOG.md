@@ -138,9 +138,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - An extension no longer stays at "Downloading 0%" after its install was cancelled, was missing the
   permission to install apps, or waited behind one that failed. One that fails no longer stops the
   ones after it
+  ([#2838](https://github.com/jakepurple13/OtakuWorld/pull/2838))
 - When an extension needs the permission to install apps, an **Allow** button opens the setting, and
   the install goes on once it is allowed. If you left Android's install question, **Continue** opens
   it again. Without an answer within 3 minutes, the install is cancelled and the next one starts
+  ([#2838](https://github.com/jakepurple13/OtakuWorld/pull/2838))
 
 #### Improvements
 
