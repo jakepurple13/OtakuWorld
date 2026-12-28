@@ -91,6 +91,9 @@ sealed interface SettingsRow {
     val enabled: Boolean get() = true
 }
 
+/** One that a panel can show together with others. */
+sealed interface PanelRow : SettingsRow
+
 /**
  * Opens or starts something.
  *
@@ -144,7 +147,7 @@ class ChoiceRow<T>(
     val optionDetail: (T) -> String? = { null },
     override val enabled: Boolean = true,
     val onSelect: (T) -> Unit,
-) : SettingsRow
+) : PanelRow
 
 /**
  * Left and Right change it while it has focus.
@@ -159,7 +162,7 @@ class StepRow(
     val value: String,
     override val enabled: Boolean = true,
     val onStep: (up: Boolean) -> Unit,
-) : SettingsRow
+) : PanelRow
 
 /** Something to read. It can have focus, so that the list scrolls to it. */
 class InfoRow(
@@ -228,7 +231,7 @@ internal const val ROWS_ENTER_MILLIS = LAST_DELAYED_ROW * ROW_DELAY_MILLIS + ROW
 
 /** Lets something that isn't one of [SettingsRows] come in as the row at [index] does, where [LocalRowsEntrance] is given. */
 @Composable
-internal fun Modifier.comesIn(index: Int): Modifier {
+private fun Modifier.comesIn(index: Int): Modifier {
     val millis = LocalRowsEntrance.current ?: return this
     return graphicsLayer {
         val time = millis() - index.coerceAtMost(LAST_DELAYED_ROW) * ROW_DELAY_MILLIS
@@ -313,13 +316,9 @@ private fun <T> ChoiceRow<T>.items(header: String? = null, closes: Boolean = tru
     ) { onSelect(option) }
 }
 
-/**
- * Several rows in one panel, which stays open until Back. The first one gives it its title.
- *
- * @param rows only [ChoiceRow]s and [StepRow]s
- */
+/** Several rows in one panel, which stays open until Back. The first one gives it its title. */
 @Composable
-internal fun RowsPanel(visible: Boolean, rows: List<SettingsRow>, onDismiss: () -> Unit) = TvPanel(
+internal fun RowsPanel(visible: Boolean, rows: List<PanelRow>, onDismiss: () -> Unit) = TvPanel(
     visible = visible,
     title = rows.firstOrNull()?.title.orEmpty(),
     subtitle = rows.firstOrNull()?.detail,
@@ -335,8 +334,6 @@ internal fun RowsPanel(visible: Boolean, rows: List<SettingsRow>, onDismiss: () 
                     onStep = row.onStep,
                 ) {}
             )
-
-            else -> error("${row.key} has nothing to choose")
         }
     },
     onDismiss = onDismiss,
@@ -445,7 +442,8 @@ private fun Line(
                     style = MaterialTheme.typography.bodySmall,
                     // Not dimmed further in a row that isn't enabled, because it says why
                     color = LocalContentColor.current.copy(alpha = .75f),
-                    maxLines = 4,
+                    // Enough for all that a restore can say with large text
+                    maxLines = 6,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (announces) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
                 )

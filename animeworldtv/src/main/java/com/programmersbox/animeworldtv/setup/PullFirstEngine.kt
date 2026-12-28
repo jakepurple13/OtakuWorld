@@ -104,12 +104,17 @@ class PullFirstEngine(
     /**
      * For all that writes older rows. Nothing is sent meanwhile, and everything is read again before the next time. The block
      * hears which of the tables that are on were read since the last time.
+     *
+     * @param onWait runs first if something is being sent or read, which can take minutes
      */
-    suspend fun <T> withoutSending(block: suspend (tablesRead: Set<String>) -> T): T = oneAtATime.withLock {
-        val last = account?.takeIf { it.client == clients.clientState.value && it.user == user }
-        val tablesRead = enabled().map { it.tableName }.filterTo(mutableSetOf()) { it in last?.readAt.orEmpty() }
-        account = null
-        block(tablesRead)
+    suspend fun <T> withoutSending(onWait: () -> Unit = {}, block: suspend (tablesRead: Set<String>) -> T): T {
+        if (oneAtATime.isLocked) onWait()
+        return oneAtATime.withLock {
+            val last = account?.takeIf { it.client == clients.clientState.value && it.user == user }
+            val tablesRead = enabled().map { it.tableName }.filterTo(mutableSetOf()) { it in last?.readAt.orEmpty() }
+            account = null
+            block(tablesRead)
+        }
     }
 
     /** Throws if anything goes wrong. */

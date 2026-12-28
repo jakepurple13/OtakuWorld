@@ -16,20 +16,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.InstallPagePanel
 import com.programmersbox.animeworldtv.extensions.RepoLinkPanel
 import com.programmersbox.animeworldtv.extensions.ReposViewModel
-import com.programmersbox.animeworldtv.extensions.canStartAgain
-import com.programmersbox.animeworldtv.extensions.isBuiltIn
 import com.programmersbox.animeworldtv.extensions.openInstallPage
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SettingsRows
-import com.programmersbox.animeworldtv.setup.ExtensionSetup
-import com.programmersbox.animeworldtv.setup.isExample
 import com.programmersbox.animeworldtv.shell.goToExtensions
-import com.programmersbox.kmpmodels.KmpSourceInformation
-import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import org.koin.compose.koinInject
@@ -82,35 +75,19 @@ internal object SourcesStep : StepContent {
     /** Only an extension that runs is a source. What is being installed or is on its way from the phone comes by itself. */
     @Composable
     override fun summary(): StepSummary? {
-        val repository = koinInject<SourceRepository>()
-        val hasLoaded by repository.hasLoaded.collectAsState()
-        val sources by repository.sources.collectAsState()
-        val installs by koinInject<ExtensionInstalls>().states.collectAsState()
-        val setup = koinInject<ExtensionSetup>()
-        val fromPhone by setup.rows.collectAsState()
-        val needsPermission by setup.needsPermission.collectAsState()
-        val isSkipped by setup.isSkipped.collectAsState()
-        val phoneSetup by koinInject<TvOnboarding>().setup.collectAsState()
+        val hasLoaded by koinInject<SourceRepository>().hasLoaded.collectAsState()
+        val counts = rememberExtensionCounts()
         if (!hasLoaded) return null
 
-        val extensions = sources.filter { !it.isExample && !isBuiltIn(it.packageName) }.groupBy { it.packageName.ifBlank { it.name } }.values
-        val (working, others) = extensions.partition { it.any { source -> !source.apiService.notWorking && source.apiService !is KmpUntrustedApiService } }
-        val (untrusted, broken) = others.partition { it.any { source -> (source.apiService as? KmpUntrustedApiService)?.canTrust == true } }
-        val (running, waiting) = fromPhone.open(needsPermission)
-        val installing = installs.values.count { !it.canStartAgain } + running.size
-        val isComing = phoneSetup.bringsExtensions(isSkipped)
         val text = listOfNotNull(
-            "${working.size} installed".takeIf { working.isNotEmpty() },
-            "installing $installing".takeIf { installing > 0 },
-            "${phoneSetup?.extensions?.size} to come from your phone".takeIf { isComing },
-            "${untrusted.size} ${if (untrusted.size == 1) "waits" else "wait"} for your OK".takeIf { untrusted.isNotEmpty() },
-            "${waiting.size} ${if (waiting.size == 1) "waits" else "wait"} until you allow installs".takeIf { waiting.isNotEmpty() },
-            "${broken.size} can't run on this TV".takeIf { broken.isNotEmpty() },
+            counts.workingText,
+            "installing ${counts.installing}".takeIf { counts.installing > 0 },
+            "${counts.coming} to come from your phone".takeIf { counts.coming > 0 },
+            counts.untrustedText,
+            counts.waitingText,
+            counts.brokenText,
         ).joinToString().replaceFirstChar { it.uppercase() }
-        return StepSummary(
-            text.ifEmpty { "None yet. Without one there is nothing to watch." },
-            isMissing = working.isEmpty() && installing == 0 && !isComing,
-        )
+        return StepSummary(text.ifEmpty { "None yet. Without one there is nothing to watch." }, isMissing = !counts.isEnough)
     }
 }
 
@@ -137,42 +114,18 @@ private fun missingRepos(repos: ReposViewModel): String? {
 
 @Composable
 private fun extensionsRow(onClick: () -> Unit): OpenRow {
-    val sources by koinInject<SourceRepository>().sources.collectAsState(emptyList())
-    val installs by koinInject<ExtensionInstalls>().states.collectAsState()
-    val setup = koinInject<ExtensionSetup>()
-    val fromPhone by setup.rows.collectAsState()
-    val needsPermission by setup.needsPermission.collectAsState()
-
-    // One of them can have many sources
-    val installed = sources.ofUser().distinctBy { it.packageName.ifBlank { it.name } }
-    val packages = sources.mapTo(HashSet()) { it.packageName }
-    val (running, waiting) = fromPhone.open(needsPermission)
-    val installing = installs.values.count { !it.canStartAgain } + running.size
-    val missing = fromPhone.count { !it.isOpen && it.packageName !in packages }
+    val counts = rememberExtensionCounts()
+    val has = listOfNotNull(counts.workingText, counts.untrustedText, counts.brokenText).joinToString()
     return OpenRow(
         key = "extensions",
         title = "Pick extensions",
         detail = listOfNotNull(
-            (if (installed.isEmpty()) "Installing $installing" else "Installing $installing more").takeIf { installing > 0 },
-            when (waiting.size) {
-                0 -> null
-                1 -> "1 waits until you allow installs"
-                else -> "${waiting.size} wait until you allow installs"
-            },
-            if (missing == 1) "1 from your phone isn't here" else "$missing from your phone aren't here".takeIf { missing > 0 },
+            (if (counts.working == 0) "Installing ${counts.installing}" else "Installing ${counts.installing} more").takeIf { counts.installing > 0 },
+            counts.waitingText,
+            (if (counts.missing == 1) "1 from your phone isn't here" else "${counts.missing} from your phone aren't here").takeIf { counts.missing > 0 },
         ).joinToString(". ").ifEmpty { null },
         icon = Icons.Default.Extension,
-        value = if (installed.isEmpty()) "None yet" else installed.progress(),
+        value = has.ifEmpty { "None yet" },
         onClick = onClick,
     )
-}
-
-/** Such as "2 installed, 1 waits for your OK". */
-private fun List<KmpSourceInformation>.progress(): String {
-    val waiting = count { it.apiService is KmpUntrustedApiService }
-    return when (waiting) {
-        0 -> "$size installed"
-        1 -> "$size installed, 1 waits for your OK"
-        else -> "$size installed, $waiting wait for your OK"
-    }
 }

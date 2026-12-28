@@ -36,6 +36,7 @@ import com.programmersbox.animeworldtv.extensions.UntrustedSource
 import com.programmersbox.animeworldtv.extensions.remote
 import com.programmersbox.animeworldtv.extensions.remoteItem
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
@@ -45,6 +46,9 @@ import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupState
 import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.textsOf
+import com.programmersbox.animeworldtv.ui.TvCardSize
+import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
@@ -75,6 +79,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -148,7 +153,7 @@ class SourcesStepTest {
 
     private fun allow(isAllowed: Boolean) = shadowOf(compose.activity.packageManager).setCanRequestPackageInstalls(isAllowed)
 
-    private fun show(fontScale: Float = 1f) {
+    private fun show(fontScale: Float = 1f, cards: TvCardSize = TvCardSize.Normal) {
         onboarding = TvOnboarding(navigation, DataStoreHandling(), setups, extensions, installs, sources, setOf(OnboardingStep.Sources))
         onboarding.start(withPhone = false)
         val koin = koinApplication {
@@ -170,7 +175,7 @@ class SourcesStepTest {
                     LocalReducedMotionOverride provides true,
                     LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 ) {
-                    TvTheme { Box(Modifier.focusGroup()) { OnboardingScreen(onboarding, OnboardingSteps) } }
+                    TvTheme(TvColors, cards) { Box(Modifier.focusGroup()) { OnboardingScreen(onboarding, OnboardingSteps) } }
                 }
             }
         }
@@ -273,17 +278,25 @@ class SourcesStepTest {
         install("Aniyomi Bridge", UntrustedSource("bridge", "old", canTrust = false), ANIYOMI_BRIDGE)
         install("Example Anime", packageName = "js.example_anime")
         show()
-        row(PICK).assert(hasText("1 installed"))
+        row(PICK).assert(hasText("1 installed, 1 can't run on this TV"))
         install("Kitsune", UntrustedSource("kitsune", "unknown", canTrust = true))
-        waitForRow(PICK, "2 installed, 1 waits for your OK")
+        waitForRow(PICK, "1 installed, 1 waits for your OK, 1 can't run on this TV")
         install("Neko", UntrustedSource("neko", "unknown", canTrust = true))
-        waitForRow(PICK, "3 installed, 2 wait for your OK")
+        waitForRow(PICK, "1 installed, 2 wait for your OK, 1 can't run on this TV")
         installs.start(listOf(remote("new")))
         waitForRow(PICK, "Installing 1 more")
         compose.press(Key.DirectionUp)
         compose.press(Key.DirectionDown, times = 2)
         ok()
         assertEquals(listOf(WelcomeKey, OnboardingKey, Screen.ExtensionListScreen), navigation.backStack.toList())
+    }
+
+    @Test
+    fun an_extension_that_cannot_run_is_not_an_installed_one() {
+        install("Old", UntrustedSource("old", "old", canTrust = false))
+        show()
+        row(PICK).assert(hasText("1 can't run on this TV"))
+        compose.onNodeWithText("installed", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -325,8 +338,18 @@ class SourcesStepTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun large_text() {
-        show(fontScale = 1.3f)
+    fun large_text_and_large_cards() {
+        // The longest that the rows can say
+        listOf("a", "b", "c").map { LinkExtension("package.$it", it) }.let { runBlocking { extensions.setUp(it) } }
+        setups.value = SetupState("pixel", 1, emptyList(), emptyList(), repos = 2, failedRepos = listOf("https://repo.example/index.json"), isOver = true)
+        install("Hoshi")
+        listOf("Kitsune", "Neko").forEach { install(it, UntrustedSource(it, "unknown", canTrust = true)) }
+        install("Old", UntrustedSource("old", "old", canTrust = false))
+        installs.start(listOf(remote("new")))
+        show(fontScale = 1.3f, TvCardSize.Large)
+        waitForRow(PICK, "1 installed, 2 wait for your OK, 1 can't run on this TV")
+        waitForRow(PICK, "Installing 1 more. 3 from your phone aren't here")
+        waitForRow(REPO, "1 from your phone couldn't be added")
         val next = compose.onNode(hasText("Next") and hasClickAction()).getBoundsInRoot()
         val text = compose.onNodeWithText("AnimeWorld has no titles", substring = true).getBoundsInRoot()
         assertTrue("$text $next", text.bottom <= next.top && next.bottom <= 542.dp - TvSizes.SafeY)
@@ -334,6 +357,7 @@ class SourcesStepTest {
         listOf(ALLOW, REPO, PICK).forEach {
             row(it).assertIsFocused()
             assertTrue(row(it).getBoundsInRoot().bottom <= 542.dp - TvSizes.SafeY)
+            compose.textsOf(it).forEach { text -> assertFalse(text, compose.isCutOff(text)) }
             compose.press(Key.DirectionDown)
         }
         compose.pressBack()

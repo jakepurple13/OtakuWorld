@@ -78,6 +78,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -574,7 +576,36 @@ class SyncSignInTest {
         val answer = CompletableDeferred<Unit>()
         project.before = { answer.await() }
         assertEquals(emptySet<String>(), app.read())
+        // Its own limit is no trouble with the sync
+        assertNull(app.engine.outcome.value.problem)
         answer.complete(Unit)
+    }
+
+    @Test
+    fun a_restore_says_when_it_waits_for_the_sync() = test {
+        val app = App()
+        var waits = 0
+        app.signIn.withoutSending(onWait = { waits++ }) { }
+        assertEquals(0, waits)
+
+        app.signIn.signIn(sync())
+        val answer = CompletableDeferred<Unit>()
+        val isAsked = CompletableDeferred<Unit>()
+        project.before = {
+            isAsked.complete(Unit)
+            answer.await()
+        }
+        items.insertFavorite(favorite("new", 1, updatedAt = 5, isDirty = true))
+        val syncing = launch { app.signIn.catchUp() }
+        isAsked.await()
+        val hasWaited = CompletableDeferred<Unit>()
+        var isRestored = false
+        val restoring = launch { app.signIn.withoutSending(onWait = { hasWaited.complete(Unit) }) { isRestored = true } }
+        hasWaited.await()
+        assertFalse(isRestored)
+        answer.complete(Unit)
+        joinAll(syncing, restoring)
+        assertTrue(isRestored)
     }
 
     @Test

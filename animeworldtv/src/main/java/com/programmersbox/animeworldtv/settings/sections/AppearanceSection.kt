@@ -25,6 +25,7 @@ import com.programmersbox.animeworldtv.screensaver.tvScreensaver
 import com.programmersbox.animeworldtv.settings.ChoiceRow
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SectionContent
+import com.programmersbox.animeworldtv.settings.PanelRow
 import com.programmersbox.animeworldtv.settings.SettingsRow
 import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.settings.StepRow
@@ -117,7 +118,7 @@ internal class LookRows(
     val amoled: SettingsRow,
     val coverColors: SettingsRow,
     val cardSize: SettingsRow,
-    val colorVision: List<SettingsRow>,
+    val colorVision: List<PanelRow>,
     val shared: Settings,
     val change: (Settings.() -> Settings) -> Unit,
 )
@@ -187,7 +188,7 @@ private fun Context.openScreensaverSettings(): Boolean = try {
     false
 }
 
-private fun colorVisionRows(shared: Settings, change: (Settings.() -> Settings) -> Unit): List<SettingsRow> = listOfNotNull(
+private fun colorVisionRows(shared: Settings, change: (Settings.() -> Settings) -> Unit): List<PanelRow> = listOfNotNull(
     ChoiceRow(
         key = "colorVision",
         title = "Color vision correction",

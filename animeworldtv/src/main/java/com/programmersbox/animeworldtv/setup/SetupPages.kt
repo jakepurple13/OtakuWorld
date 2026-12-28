@@ -121,7 +121,7 @@ class SetupPages(
                 // Android had ended the process on a step
                 navigation.navBackStack.replaceStack(if (onboarding.goOn()) listOf(WelcomeKey, OnboardingKey) else listOf(WelcomeKey))
                 // Not before Welcome is there: somebody who was let in without it has a TV in use. Nor does Welcome wait for it.
-                scope.launch { settings.tvSetupStarted.set(true) }
+                onboarding.beginFirstRun()
             }
         }
     }

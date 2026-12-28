@@ -1,8 +1,10 @@
 package com.programmersbox.animeworldtv.shell
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -52,6 +54,7 @@ import com.programmersbox.animeworldtv.link.PairPhone
 import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.onboarding.OnboardingKey
 import com.programmersbox.animeworldtv.onboarding.OnboardingScreen
+import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
@@ -76,6 +79,7 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.ignoreHeldOk
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
 import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
@@ -93,10 +97,17 @@ import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 
+/** A second press on the last button of the setup, which Home has replaced by then. */
+private const val IGNORE_OK_MILLIS = 500L
+
 /** The TV's own screens, in place of the phone's `buildKmpGraph()`. */
 @OptIn(KoinExperimentalAPI::class)
 fun tvNavGraph(): Module = module {
-    navigation<TvHome> { HomeScreen() }
+    navigation<TvHome> {
+        val onboarding = koinInject<TvOnboarding>()
+        val isAfterSetup = remember { onboarding.hasLedHome() }
+        Box(if (isAfterSetup) Modifier.ignoreHeldOk(Unit, IGNORE_OK_MILLIS) else Modifier) { HomeScreen() }
+    }
     navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
     navigation<FindTitle> { SearchScreen(koinViewModel { parametersOf(Screen.GlobalSearchScreen(it.title)) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }

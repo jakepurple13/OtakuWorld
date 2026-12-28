@@ -11,6 +11,7 @@ import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.sharedtools.ProcessorResult
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -106,7 +107,14 @@ class TestBackups {
 
     /** How many rows there were when the sync was allowed to send again. */
     var rowsWhenSending = 0
-    private suspend fun withoutSending(restore: suspend (Set<String>) -> Unit) {
+
+    /** While set, a restore waits for it as for a sync that runs. */
+    var syncGate: CompletableDeferred<Unit>? = null
+    private suspend fun withoutSending(onWait: () -> Unit, restore: suspend (Set<String>) -> Unit) {
+        syncGate?.let {
+            onWait()
+            it.await()
+        }
         restore(tablesRead)
         rowsWhenSending = tv.items.getAllFavoritesSync().size
     }
@@ -127,10 +135,20 @@ class TestBackups {
         return file
     }
 
+    /** Only its first part can be read, so a restore of everything has a lot to say. Returns its path, and what that is. */
+    fun writeBroken(): Pair<String, String> {
+        val parts = BackupParts.keys.map { it to "not a list" } - ("favorites.json" to "not a list") +
+            ("favorites.json" to """[{"title":"T","description":"","url":"u","imageUrl":"","source":"s"}]""")
+        return write("broken.zip", *parts.toTypedArray()).path to "Couldn't restore: ${(BackupParts.values - "Favorites").joinToString()}"
+    }
+
     fun close() {
-        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        tv.close()
-        drives.delete()
-        root.deleteRecursively()
+        try {
+            runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+            tv.close()
+        } finally {
+            drives.delete()
+            root.deleteRecursively()
+        }
     }
 }

@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import org.koin.compose.koinInject
 
-private const val RESTORING = "Restoring…"
 private const val INTERRUPTED = "The restore was interrupted. Start it again."
 
 /** What the user has elsewhere. Both go on without this page, so Next doesn't wait for them. */
@@ -109,7 +108,7 @@ private fun restoreSummary(setup: SetupState?, wasRestoring: Boolean): String? {
     val last by work.lastRestore.collectAsState()
     val restore = last
     return when {
-        state.running is BackupTask.Restore -> RESTORING
+        state.running is BackupTask.Restore -> state.restoringText
         restore != null -> listOfNotNull(restore.message.takeUnless { restore.isComplete }, restore.restoredText).joinToString("\n")
         wasRestoring && work.wasCutOff -> INTERRUPTED
         setup?.steps.orEmpty().any { it.kind == SetupKind.Backup && it.status == SetupStatus.Done } -> "From your phone"
@@ -166,7 +165,7 @@ private fun restoreRow(setup: SetupState?, wasRestoring: Boolean, onClick: () ->
             else -> last?.restoredText
         },
         icon = Icons.Default.Restore,
-        value = if (isRestoring) RESTORING else last?.message ?: interrupted,
+        value = if (isRestoring) state.restoringText else last?.message ?: interrupted,
         busy = isRestoring,
         announces = true,
         onBusy = onClick,

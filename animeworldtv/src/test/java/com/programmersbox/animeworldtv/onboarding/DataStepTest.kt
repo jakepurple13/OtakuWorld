@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.SetupStep
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.account.AccountKey
 import com.programmersbox.animeworldtv.account.AccountScreen
 import com.programmersbox.animeworldtv.account.SignInKey
@@ -38,6 +40,7 @@ import com.programmersbox.animeworldtv.account.TestCredentials
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.account.proxy
 import com.programmersbox.animeworldtv.account.startSupabase
+import com.programmersbox.animeworldtv.data.BackupParts
 import com.programmersbox.animeworldtv.data.BackupWork
 import com.programmersbox.animeworldtv.data.RestoreContentsKey
 import com.programmersbox.animeworldtv.data.RestoreContentsScreen
@@ -47,6 +50,7 @@ import com.programmersbox.animeworldtv.data.TV_SETTINGS_KEY
 import com.programmersbox.animeworldtv.data.TestBackups
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -58,6 +62,7 @@ import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupState
 import com.programmersbox.animeworldtv.setup.SyncProblem
 import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.textsOf
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -81,9 +86,13 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.sync.BackupPreferenceRepository
 import com.programmersbox.supabaseintegration.sync.syncprocessor.FavoritesSyncer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -135,6 +144,10 @@ class DataStepTest {
     /** While set, a restore waits for it, and no sync can send anything. */
     private var restoreGate: CompletableDeferred<Unit>? = null
     private val restoreBegan = CompletableDeferred<Unit>()
+
+    /** What the project was asked while the last restore ran. Null before its end. */
+    @Volatile
+    private var requestsDuringRestore: List<String>? = null
     private var beforeSync: () -> Unit = {}
 
     @Volatile
@@ -142,11 +155,13 @@ class DataStepTest {
     private val restores by lazy {
         BackupWork(
             backups.places, backups.restore, File(backups.cache, "step"),
-            withoutSending = { restore ->
-                sync.signIn.withoutSending {
+            withoutSending = { onWait, restore ->
+                sync.signIn.withoutSending(onWait) {
+                    val before = sync.requests.size
                     restoreBegan.complete(Unit)
                     restoreGate?.await()
                     restore(it)
+                    requestsDuringRestore = sync.requests.drop(before)
                 }
             },
             onRestored = {
@@ -175,8 +190,13 @@ class DataStepTest {
     @After
     fun tearDown() {
         restoreGate?.complete(Unit)
-        compose.runUntil { restores.state.value.running == null }
-        backups.close()
+        try {
+            // A restore can wait for the sync, and asks for one at its end
+            sync.close()
+            compose.runUntil { restores.state.value.running == null }
+        } finally {
+            backups.close()
+        }
     }
 
     private fun newOnboarding(arrived: Flow<Boolean> = emptyFlow(), isRestoring: Boolean = false) = TvOnboarding(
@@ -356,14 +376,32 @@ class DataStepTest {
         assertNextGoesOn()
     }
 
+    /** Those of a TV, and those of a phone. Both also have what a TV should keep. */
+    private fun settings(switches: String) = arrayOf(
+        TV_SETTINGS_KEY to """{"switches":$switches,"numbers":{"tvThemeColor":1,"tvCardSize":1}}""",
+        "backupsettings.json" to """{"stringSettings":{"tvThemeColor":"Teal","video_player_style":"Theater"},"intSettings":{},"longSettings":{},
+            "doubleSettings":{},"byteArraySettings":{},"booleanSettings":$switches}""",
+        "settings" to "{}",
+    )
+
+    /** What the user has just chosen on the steps before. */
+    private fun assertLookStayed() = runBlocking {
+        assertEquals(PlayerStyle.Floating, videoPlayerStyle.get())
+        assertFalse(backups.tv.settings.preferences.data.first().amoledMode)
+    }
+
     @Test
     fun a_restore_leaves_settings_out() {
-        write("favorites.json" to "[${favorite("u")}]", TV_SETTINGS_KEY to """{"switches":{"autoplayNextEpisode":false}}""")
-        runBlocking { DataStoreHandling().autoplayNextEpisode.set(true) }
+        write("favorites.json" to "[${favorite("u")}]", *settings("""{"autoplayNextEpisode":false,"amoledMode":true}"""))
+        runBlocking {
+            DataStoreHandling().autoplayNextEpisode.set(true)
+            videoPlayerStyle.set(PlayerStyle.Floating)
+        }
         show()
         restore { row("Settings").assertIsOff() }
         compose.runUntil { shows("Restored") }
         assertTrue(runBlocking { DataStoreHandling().autoplayNextEpisode.get() })
+        assertLookStayed()
         assertEquals(1, runBlocking { backups.tv.items.getAllFavoritesSync().size })
         backToTheStep(RESTORE)
         row(RESTORE).assert(hasText("Favorites"))
@@ -375,11 +413,7 @@ class DataStepTest {
         val all = """{"hasGoneThroughOnboarding":true,"tvSetupStarted":false,"autoplayNextEpisode":false,"amoledMode":true}"""
         write(
             "favorites.json" to "[${favorite("u")}]",
-            TV_SETTINGS_KEY to """{"switches":$all,"numbers":{"tvThemeColor":1,"tvCardSize":1}}""",
-            // Those of a phone
-            "backupsettings.json" to """{"stringSettings":{"tvThemeColor":"Teal"},"intSettings":{},"longSettings":{},"doubleSettings":{},
-                "byteArraySettings":{},"booleanSettings":$all}""",
-            "settings" to "{}",
+            *settings(all),
         )
         val stored = DataStoreHandling()
         runBlocking {
@@ -387,6 +421,7 @@ class DataStepTest {
             stored.autoplayNextEpisode.set(true)
             tvThemeColor.set(TvThemeColor.Magenta)
             tvCardSize.set(TvCardSize.Large)
+            videoPlayerStyle.set(PlayerStyle.Floating)
         }
         show()
         restore {
@@ -405,6 +440,7 @@ class DataStepTest {
             assertEquals(TvThemeColor.Magenta, tvThemeColor.get())
             assertEquals(TvCardSize.Large, tvCardSize.get())
         }
+        assertLookStayed()
         assertNextGoesOn()
     }
 
@@ -434,10 +470,14 @@ class DataStepTest {
         backToTheStep(RESTORE)
         waitForRow(RESTORE, "Restoring…")
         compose.runUntil { restoreBegan.isCompleted }
+        // Nobody is signed in yet, so it would be over at once if it didn't have to wait for the restore
+        val sending = CoroutineScope(Dispatchers.Unconfined).launch { sync.engine.pushLocalChanges() }
+        assertFalse(sending.isCompleted)
         sync.work.signIn(PROJECT, "key", EMAIL, "right")
-        assertEquals(emptyList<String>(), sync.requests)
         restoreGate!!.complete(Unit)
         waitForRow(RESTORE, "Restored")
+        assertEquals(emptyList<String>(), requestsDuringRestore)
+        compose.runUntil { sending.isCompleted }
         compose.runUntil { "POST favorite_items" in sync.requests }
         assertEquals("GET favorite_items", sync.requests.first())
         waitForRow(SYNC, "Last sync at")
@@ -500,7 +540,7 @@ class DataStepTest {
         restore()
         backToTheStep(RESTORE)
         waitForRow(SYNC, "Syncing…")
-        waitForRow(RESTORE, "Restoring…")
+        waitForRow(RESTORE, "Waiting for the sync to finish…")
         // A press leads to the page also now
         ok()
         assertEquals(RestoreKey(isSetup = true), navigation.backStack.last())
@@ -714,6 +754,11 @@ class DataStepTest {
         compose.runUntil { sync.engine.outcome.value.problem != null }
         show(fontScale = 1.3f, TvCardSize.Large)
         waitForRow(SYNC, SyncProblem.NoAnswer.text)
+        compose.textsOf(SYNC).forEach { assertFalse(it, compose.isCutOff(it)) }
+        val (path, missing) = backups.writeBroken()
+        restores.restore(path, BackupParts.keys)
+        waitForRow(RESTORE, missing)
+        compose.textsOf(RESTORE).forEach { assertFalse(it, compose.isCutOff(it)) }
         val next = compose.onNode(hasText("Next") and hasClickAction()).getBoundsInRoot()
         val text = compose.onNodeWithText(DataStep.text).getBoundsInRoot()
         assertTrue("$text $next", text.bottom <= next.top && next.bottom <= 542.dp - TvSizes.SafeY)

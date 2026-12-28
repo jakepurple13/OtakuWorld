@@ -167,11 +167,14 @@ internal fun OnboardingFrame(
     // Before the panels, whose Back comes first
     BackHandler(enabled = isTopPage()) { presses.once(::goBack) }
 
+    // The one that it opened with, so that a way that changes meanwhile isn't said again
+    val position = remember(step, isChanging) { if (isChanging) null else positionOf(step, way) }
     val glow = MaterialTheme.colorScheme.primaryContainer
     Box(
         Modifier
             .fillMaxSize()
-            .semantics { paneTitle = content.title }
+            // Focus stays on Next, so a screen reader would say nothing of the new step
+            .semantics { paneTitle = listOfNotNull(position, content.title, content.text).joinToString(". ") }
             .onPreviewKeyEvent { isEnding() }
             .ignoreHeldOk(step, quietMillis = 0)
             .drawBehind {
@@ -305,13 +308,17 @@ private fun rowsEntrance(step: OnboardingStep): (() -> Float)? {
 internal fun <T> changeSpec(): FiniteAnimationSpec<T> =
     if (onboardingReducedMotion()) snap() else tween(CHANGE_MILLIS, easing = FastOutSlowInEasing)
 
+/** Null for the last page, which isn't on the [way]. */
+private fun positionOf(step: OnboardingStep, way: List<OnboardingStep>) =
+    if (step in way) "Step ${way.indexOf(step) + 1} of ${way.size}" else null
+
 /** A mark for each step of the [way]. That of the current one is longer. */
 @Composable
 private fun StepBar(step: OnboardingStep, way: List<OnboardingStep>) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.height(6.dp).semantics {
-            if (step in way) contentDescription = "Step ${way.indexOf(step) + 1} of ${way.size}"
+            positionOf(step, way)?.let { contentDescription = it }
         },
     ) {
         way.forEach {

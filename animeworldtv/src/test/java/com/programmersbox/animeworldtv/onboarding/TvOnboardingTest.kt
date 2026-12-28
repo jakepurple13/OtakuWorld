@@ -251,8 +251,10 @@ class TvOnboardingTest {
         install("Aniyomi Bridge", UntrustedSource("bridge", "old", canTrust = false), ANIYOMI_BRIDGE)
         install("outdated", UntrustedSource("outdated", "old", canTrust = false))
         install("Example Anime", packageName = "js.example_anime")
-        assertWay(Look, Sources, Player, Data, Updates, Tips)
+        // Without the user's OK there is nothing to watch from it
         install("new", UntrustedSource("new", "unknown", canTrust = true))
+        assertWay(Look, Sources, Player, Data, Updates, Tips)
+        install("a")
         assertWay(Look, Player, Data, Updates, Tips)
     }
 
@@ -481,6 +483,35 @@ class TvOnboardingTest {
         assertWay(Look, Sources, Player, Data, Updates, Tips)
         arrived.value = true
         assertWay(Look, Sources, Player, Updates, Tips)
+    }
+
+    @Test
+    fun a_tv_in_use_collects_nothing_for_the_setup() {
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, arrived.subscriptionCount.value)
+        onboarding.start(withPhone = false)
+        runUntil { arrived.subscriptionCount.value == 1 }
+        // Again, after Home
+        onboarding.skip()
+        runUntil { navigation.backStack.toList() == listOf(TvHome) }
+        navigation.navigate(WelcomeKey)
+        onboarding.start(withPhone = false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, arrived.subscriptionCount.value)
+    }
+
+    @Test
+    fun a_new_process_keeps_what_the_phone_brought_before_its_first_page() {
+        onboarding.start(withPhone = true)
+        assertWay(Look, Sources, Player, Data, Updates, Tips)
+        newProcess(Bundle().also(onboarding::saveTo))
+        setup(SetupKind.Backup to SetupStatus.Done)
+        shadowOf(Looper.getMainLooper()).idle()
+        // The phone sends something else before the page is there
+        setup(SetupKind.Extensions to SetupStatus.Failed, names = listOf("a"))
+        assertTrue(onboarding.goOn())
+        // At once, with the step
+        assertEquals(listOf(Look, Sources, Player, Updates, Tips), onboarding.way.value)
     }
 
     @Test

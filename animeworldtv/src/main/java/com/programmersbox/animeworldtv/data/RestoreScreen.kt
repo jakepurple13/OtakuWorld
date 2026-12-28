@@ -117,7 +117,7 @@ fun RestoreContentsScreen(
                         detail = state.messageFor(task)
                             ?: if (keys.isEmpty()) "Turn on what to restore first" else "Adds what isn't on this TV",
                         icon = Icons.Default.Restore,
-                        value = "Restoring…".takeIf { state.running == task },
+                        value = state.restoringText.takeIf { state.running == task },
                         busy = state.running != null,
                         announces = true,
                     ) {

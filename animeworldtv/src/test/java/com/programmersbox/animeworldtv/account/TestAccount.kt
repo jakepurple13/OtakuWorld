@@ -44,12 +44,16 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
@@ -93,15 +97,27 @@ internal class TestSync(
     /** The rows that it was sent. */
     val sent = CopyOnWriteArrayList<String>()
 
+    private val closed = CompletableDeferred<Unit>()
+
+    /** What a test wanted to wait for doesn't come anymore once it has ended. */
+    private suspend fun untilClosed(wait: suspend () -> Unit) = coroutineScope {
+        val waiting = async { wait() }
+        select {
+            waiting.onAwait {}
+            closed.onAwait {}
+        }
+        waiting.cancel()
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val project = SupabaseClientEngine(MockEngine { request ->
         if ("/rest/v1/" in request.url.encodedPath) {
             requests += "${request.method.value} ${request.url.encodedPath.substringAfterLast('/')}"
-            beforeRows()
+            untilClosed(beforeRows)
             if (request.method != HttpMethod.Get) sent += request.body.toByteArray().decodeToString()
             return@MockEngine respond(if (request.method == HttpMethod.Get) rows else "[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
-        beforeSignIn()
+        untilClosed(beforeSignIn)
         val body = request.body.toByteArray().decodeToString()
         val answer = if ("\"right\"" in body) {
             """{"access_token":"a","refresh_token":"b","expires_in":3600,"token_type":"bearer",
@@ -133,6 +149,20 @@ internal class TestSync(
     )
     val notifier = DefaultInAppNotifier()
     val work = AccountWork(signIn, manager, online, notifier, emptyFlow())
+
+    /** Afterwards nothing uses the databases of [tables] anymore. Nothing may ask for a sync meanwhile but what runs already. */
+    fun close() {
+        closed.complete(Unit)
+        manager.stop()
+        runBlocking {
+            withTimeout(10_000) {
+                work.state.first { it.running == null }
+                // Without a client the engine leaves the tables alone, also if something asks for a sync later
+                clients.close()
+                engine.withoutSending { }
+            }
+        }
+    }
 
     /** For a TV that is signed in. */
     fun loseNetwork() {

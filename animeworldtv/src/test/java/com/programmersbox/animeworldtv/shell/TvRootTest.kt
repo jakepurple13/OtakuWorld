@@ -2157,6 +2157,46 @@ class TvRootTest {
         waitForHome()
     }
 
+    // Or the next start would show Home to somebody who has seen one step
+    @Test
+    fun the_mark_of_a_first_run_is_tried_again() {
+        newTv()
+        val stored = otakuDataStore
+        var failures = 2
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                if (failures-- > 0) throw IOException("full") else stored.updateData(transform)
+        }
+        assertEquals(WelcomeKey, nextStart())
+        compose.runUntil {
+            // The clock of the test, past both waits
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+            isMarked()
+        }
+    }
+
+    // The button goes away at the first press, but not the thumb
+    @Test
+    fun a_second_press_on_the_last_button_opens_nothing_on_home() {
+        continuing.value = listOf(watching("Lantern"))
+        toTheLastStep()
+        // Or the animations of Home take longer than somebody who presses twice
+        compose.mainClock.autoAdvance = false
+        ok()
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(isFocused() and hasText("Lantern")).fetchSemanticsNodes().isNotEmpty()
+        }
+        ok()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("The extension for Lantern isn't installed").assertDoesNotExist()
+        compose.onNode(isFocused() and hasText("Lantern")).assertExists()
+        compose.passTime(500)
+        ok()
+        waitForFocus("Get extensions")
+    }
+
     /** What the user does, or gets to see, before the end of the first run is stored. */
     private fun whileItIsStored(meanwhile: () -> Unit): List<NavKey> {
         val disk = CompletableDeferred<Unit>()

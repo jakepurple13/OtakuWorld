@@ -28,6 +28,8 @@ import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -202,11 +205,15 @@ class SyncSignIn(
     }
 
     /** See [PullFirstEngine.withoutSending]. Reads the account first, as far as that doesn't take long. */
-    suspend fun withoutSending(restore: suspend (tablesRead: Set<String>) -> Unit) {
+    suspend fun withoutSending(onWait: () -> Unit = {}, restore: suspend (tablesRead: Set<String>) -> Unit) {
         // Forgets what was read, or it would only read the tables that it never has. Another device can have changed them since.
-        engine.withoutSending { }
-        withTimeoutOrNull(READ_TIME) { catchUp() }
-        engine.withoutSending(restore)
+        engine.withoutSending(onWait) { }
+        coroutineScope {
+            val reading = launch { catchUp() }
+            // Not a limit around it, which the engine would take for a project that doesn't answer
+            withTimeoutOrNull(READ_TIME) { reading.join() } ?: reading.cancelAndJoin()
+        }
+        engine.withoutSending(onWait, restore)
     }
 
     /** After a restore without a sign in. Does nothing if nobody is signed in. */

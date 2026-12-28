@@ -21,10 +21,19 @@ sealed interface BackupTask {
 
 /**
  * @param running what is being done now
+ * @param isWaiting whether a restore can't begin yet, because a sync still runs
  * @param last what was done before that
  * @param message how [last] ended, for the user
  */
-data class BackupWorkState(val running: BackupTask? = null, val last: BackupTask? = null, val message: String? = null) {
+data class BackupWorkState(
+    val running: BackupTask? = null,
+    val isWaiting: Boolean = false,
+    val last: BackupTask? = null,
+    val message: String? = null,
+) {
+    /** For the user, while a restore is [running]. */
+    val restoringText get() = if (isWaiting) "Waiting for the sync to finish…" else "Restoring…"
+
     fun messageFor(task: BackupTask) = message.takeIf { last == task }
 }
 
@@ -42,13 +51,13 @@ data class BackupResult(val message: String, val restored: List<String> = emptyL
  * the TV with half of it.
  *
  * @param work for what isn't finished. It is only there while a restore runs, or if the app ended during one.
- * @param withoutSending runs the restore while no sync sends anything
+ * @param withoutSending runs the restore while no sync sends anything, and `onWait` before that if it has to wait for one
  */
 class BackupWork(
     private val places: BackupPlaces,
     private val restore: SetupRestore,
     private val work: File,
-    private val withoutSending: suspend (suspend (tablesRead: Set<String>) -> Unit) -> Unit,
+    private val withoutSending: suspend (onWait: () -> Unit, restore: suspend (tablesRead: Set<String>) -> Unit) -> Unit,
     private val onRestored: () -> Unit,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
@@ -76,7 +85,10 @@ class BackupWork(
             // What was left when the app ended in the middle
             work.deleteRecursively()
             work.mkdirs()
-            withoutSending { tablesRead -> failed = restore.backup(file, keys, work, onPurpose = true, tablesRead) }
+            withoutSending({ _state.update { it.copy(isWaiting = true) } }) { tablesRead ->
+                _state.update { it.copy(isWaiting = false) }
+                failed = restore.backup(file, keys, work, onPurpose = true, tablesRead)
+            }
         } finally {
             work.deleteRecursively()
             // Part of it may be here
@@ -99,7 +111,7 @@ class BackupWork(
     }
 
     /** The user has changed something, so the last answer is out of date. */
-    fun forgetLast() = _state.update { BackupWorkState(running = it.running) }
+    fun forgetLast() = _state.update { BackupWorkState(it.running, it.isWaiting) }
 
     private fun start(task: BackupTask, block: suspend () -> BackupResult) {
         val before = _state.value

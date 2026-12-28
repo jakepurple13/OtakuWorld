@@ -18,6 +18,7 @@ import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -110,6 +111,23 @@ class RestoreScreenTest {
         assertEquals(0, runBlocking { test.tv.lists.getAllListsSync().size })
         assertEquals(1, test.synced)
         assertEquals(1, test.rowsWhenSending)
+    }
+
+    @Test
+    fun a_restore_that_waits_for_the_sync_says_so() {
+        test.write("a.zip", "favorites.json" to favorite)
+        val sync = CompletableDeferred<Unit>().also { test.syncGate = it }
+        showContents("a.zip")
+        page.waitForFocus("Restore")
+        page.ok()
+        page.waitForFocus("Cancel")
+        compose.press(Key.DirectionDown)
+        page.ok()
+        page.waitFor("Waiting for the sync to finish…")
+        assertEquals(0, runBlocking { test.tv.items.getAllFavoritesSync().size })
+        sync.complete(Unit)
+        page.waitFor("Restored")
+        assertFalse(page.isShown("Waiting for the sync"))
     }
 
     @Test

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.graphics.shapes.RoundedPolygon
 import org.koin.compose.koinInject
 
-/** What a step shows. A step that isn't in [OnboardingSteps] is left out. */
+/** What a step shows. [OnboardingSteps] has one for each. */
 internal interface StepContent {
     val title: String
     val text: String

@@ -15,7 +15,8 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
@@ -28,7 +29,6 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -36,6 +36,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.isCutOff
 import com.programmersbox.animeworldtv.onboarding.OnboardingStep.Look
 import com.programmersbox.animeworldtv.onboarding.OnboardingStep.Player
 import com.programmersbox.animeworldtv.onboarding.OnboardingStep.Sources
@@ -370,6 +371,18 @@ class OnboardingScreenTest {
         assertFocused("Next")
     }
 
+    /** Focus stays on Next, so nothing else would say that there is a new step. */
+    @Test
+    fun a_screen_reader_says_each_step() {
+        fun said() = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+            .fetchSemanticsNode().config[SemanticsProperties.PaneTitle]
+        show()
+        assertEquals("Step 1 of 6. Step Look. About Look", said())
+        ok()
+        assertStep(Sources)
+        assertEquals("Step 2 of 6. Step Sources. About Sources", said())
+    }
+
     /** What a step does before it lets the user go on, such as asking for something. */
     @Test
     fun a_step_can_hold_next() {
@@ -454,8 +467,8 @@ class OnboardingScreenTest {
         assertTrue("$next", next.bottom <= 542.dp - TvSizes.SafeY && next.left >= TvSizes.SafeX - 4.dp)
         val row = compose.onNodeWithText("Row number 0").getBoundsInRoot()
         assertTrue("$skip $row", skip.right < row.left && text.right < row.left)
-        assertFalse(isCutOff(long.trim()))
-        assertFalse(isCutOff("Skip setup"))
+        assertFalse(compose.isCutOff(long.trim()))
+        assertFalse(compose.isCutOff("Skip setup"))
 
         compose.press(Key.DirectionUp)
         rows.forEachIndexed { index, it ->
@@ -464,12 +477,5 @@ class OnboardingScreenTest {
             val bounds = compose.onNode(hasText(it) and hasClickAction()).getBoundsInRoot()
             assertTrue("$it $bounds", bounds.top >= 0.dp && bounds.bottom <= 540.dp && bounds.height > 0.dp && bounds.right <= 960.dp - TvSizes.SafeX + 8.dp)
         }
-    }
-
-    private fun isCutOff(text: String): Boolean {
-        val results = mutableListOf<TextLayoutResult>()
-        val node = compose.onNode(hasText(text) and !hasClickAction(), useUnmergedTree = true).fetchSemanticsNode()
-        assertTrue(checkNotNull(node.config[SemanticsActions.GetTextLayoutResult].action).invoke(results))
-        return results.single().run { hasVisualOverflow || (0 until lineCount).any(::isLineEllipsized) }
     }
 }
