@@ -21,28 +21,11 @@
 		07A000000000000000000201 /* OtakuWorldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OtakuWorldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		07A000000000000000000102 /* Exceptions for "MangaWorld" folder in "MangaWorld" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 07A000000000000000000100 /* MangaWorld */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		07A000000000000000000010 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Config; sourceTree = "<group>"; };
 		07A000000000000000000011 /* Scripts */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Scripts; sourceTree = "<group>"; };
 		07A000000000000000000012 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
-		07A000000000000000000103 /* MangaWorld */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				07A000000000000000000102 /* Exceptions for "MangaWorld" folder in "MangaWorld" target */,
-			);
-			path = MangaWorld;
-			sourceTree = "<group>";
-		};
+		07A000000000000000000103 /* MangaWorld */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MangaWorld; sourceTree = "<group>"; };
 		07A000000000000000000203 /* OtakuWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OtakuWorldUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 

@@ -25,9 +25,11 @@ final class SmokeTests: XCTestCase {
         let chapter = element("chapter_row")
         XCTAssertTrue(chapter.waitForExistence(timeout: 20), "Details has no chapters")
         // The app may have run here before.
-        let favorite = app.buttons["Add to Favorites"]
-        if favorite.exists { favorite.tap() }
-        XCTAssertTrue(app.buttons["Remove from Favorites"].waitForExistence(timeout: 5), "The item isn't a favorite")
+        let removeFavorite = app.buttons["Remove from Favorites"]
+        if !removeFavorite.waitForExistence(timeout: 3) {
+            app.buttons["Add to Favorites"].tap()
+        }
+        XCTAssertTrue(removeFavorite.waitForExistence(timeout: 5), "The item isn't a favorite")
         screenshot("Details")
 
         // Reader
@@ -52,7 +54,10 @@ final class SmokeTests: XCTestCase {
     /// Only a fresh install shows it.
     private func finishOnboarding() {
         let next = app.buttons["onb_next"]
-        guard next.waitForExistence(timeout: 10) else { return }
+        guard next.waitForExistence(timeout: 10) else {
+            XCTAssertTrue(app.buttons["Favorites"].exists, "Neither onboarding nor the home screen appeared")
+            return
+        }
         for step in 1...10 where next.exists {
             screenshot("Onboarding \(step)")
             next.tap()

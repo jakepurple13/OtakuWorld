@@ -32,6 +32,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import platform.Foundation.NSBundle
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
 import platform.Foundation.NSURL
@@ -169,9 +170,13 @@ actual fun rememberCustomUriHandler(): CustomUriHandler = remember { CustomUriHa
 actual fun versionCode(): String = BuildKonfig.VERSION_CODE_KMP
 
 @Composable
-actual fun appVersion(): String = BuildKonfig.VERSION_NAME_KMP
+actual fun appVersion(): String = currentAppVersion()
 
-actual fun currentAppVersion(): String = BuildKonfig.VERSION_NAME_KMP
+actual fun currentAppVersion(): String = versionOf(NSBundle.mainBundle)
+
+/** The version the app was packaged with. A unit test's bundle has none. */
+internal fun versionOf(bundle: NSBundle): String =
+    bundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: BuildKonfig.VERSION_NAME_KMP
 
 actual fun selfUpdateSupported(): Boolean = false
 

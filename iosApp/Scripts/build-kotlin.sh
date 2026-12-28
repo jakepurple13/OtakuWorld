@@ -7,14 +7,19 @@ set -e
 if [ "$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED" = "YES" ]; then
     echo "Skipping Gradle because OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED is YES."
 else
-    # Xcode opened from the Dock doesn't have the shell's JAVA_HOME.
-    if [ ! -x "$JAVA_HOME/bin/java" ]; then
+    is_jdk_21() {
+        [ -x "$1/bin/java" ] || return 1
+        major=$("$1/bin/java" -version 2>&1 | sed -n 's/.* version "\([0-9]*\).*/\1/p' | head -n 1)
+        [ "${major:-0}" -ge 21 ]
+    }
+
+    # Xcode opened from the Dock doesn't have the shell's JAVA_HOME, and the shell's may be too old.
+    if ! is_jdk_21 "$JAVA_HOME"; then
         JAVA_HOME=$(/usr/libexec/java_home -v 21+ 2>/dev/null || true)
-        studio="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-        if [ ! -x "$JAVA_HOME/bin/java" ] && [ -x "$studio/bin/java" ]; then
-            JAVA_HOME=$studio
+        if ! is_jdk_21 "$JAVA_HOME"; then
+            JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
         fi
-        if [ ! -x "$JAVA_HOME/bin/java" ]; then
+        if ! is_jdk_21 "$JAVA_HOME"; then
             echo "error: No JDK 21 or newer was found. Install one, or set JAVA_HOME."
             exit 1
         fi
@@ -25,9 +30,11 @@ else
     ./gradlew ":$OTAKU_APP:ios:embedAndSignAppleFrameworkForXcode" -Potaku.includeIos=true
 fi
 
+# A debug build may have left its example in the same folder, and a release must not ship it.
+scripts="${TARGET_BUILD_DIR:?}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:?}/js_extensions"
+rm -rf "$scripts"
 if [ "$CONFIGURATION" = "Debug" ]; then
-    # mangaworld's example is example_manga.js, and so on.
-    scripts="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/js_extensions"
     mkdir -p "$scripts"
+    # mangaworld's example is example_manga.js, and so on.
     cp "$SRCROOT/../sharedutils/jsextensionloader/src/androidMain/res/raw/example_${OTAKU_APP%world}.js" "$scripts/"
 fi

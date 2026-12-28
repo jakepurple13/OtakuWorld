@@ -31,6 +31,8 @@ class KtorHostBridge(private val client: HttpClient) : HostBridge {
             response.bodyAsText()
         } catch (_: MalformedInputException) {
             // Only iOS throws for bytes that aren't text, such as an image. Android and desktop replace them.
+            // The limit: one invalid byte makes the whole body decode as UTF-8, which garbles a page in
+            // another charset.
             response.bodyAsBytes().decodeToString()
         }
     }

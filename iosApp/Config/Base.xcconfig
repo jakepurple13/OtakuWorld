@@ -8,7 +8,8 @@ OTAKU_BUILD = 2
 
 PRODUCT_NAME = $(TARGET_NAME)
 PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.$(OTAKU_APP)$(OTAKU_BUNDLE_ID_SUFFIX)
-INFOPLIST_FILE = $(TARGET_NAME)/Info.plist
+// Every app shares this file. An app that needs keys of its own sets INFOPLIST_FILE in its target.
+INFOPLIST_FILE = Config/Info.plist
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 
 SDKROOT = iphoneos

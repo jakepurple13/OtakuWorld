@@ -150,7 +150,7 @@ class OtakuIosApp(private val setup: IosAppSetup) {
     }
 
     /** Lets a test start another app in the same process. */
-    internal fun stop() {
+    fun stop() {
         scope.cancel()
         stopKoin()
     }
