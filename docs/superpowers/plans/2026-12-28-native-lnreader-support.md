@@ -359,3 +359,18 @@ Base: `https://raw.githubusercontent.com/LNReader/lnreader-plugins/fc1190c49c642
 | `freeWebNovel` | `english/FreeWebNovel[readnovelfull].js` | `8ede8365b67c6d448a16172907c2fd610313ae195ae3e1d4fa0fb2ee2b78322b` |
 | `lightNovelCave` | `english/LightNovelCave[webnovelworld].js` | `05ba585aca07290d6af0f4cdeaded29ce540be5d4a37de62982fdd9759b196d4` |
 | `komga` | `multi/komga.js` | `058e8151483fe6843b895656ccc91fbf1bec06ffecf0cdeab4067aedb6c8d2e9` |
+
+## Approved screens (Task 7)
+
+Approved by the user on 2026-12-28: https://claude.ai/artifact/PXZbQbKfCQPspFvpJgUAmK
+
+Additions to Tasks 8 and 9 from the preview:
+
+- **Task 8:** on wide windows, formatted (`Html`) chapters sit in a centred column of at most 720 dp.
+  Plain chapters keep the full width. Loading, empty and error states swap with a fade and a small
+  rise; images fade in and the text below glides down.
+- **Task 9:** tapping Trust on an LNReader plugin asks first: title `Trust <owner/repo>?`, text
+  "This allows every plugin from this repo, now and later, to run its code in NovelWorld. Only trust
+  repos you know.", buttons Cancel and Trust. Other catalogs and apps keep the one-tap button.
+- **Task 9:** select and checkbox settings open a dialog; the row shows the current choice. Password
+  fields have an eye button.
