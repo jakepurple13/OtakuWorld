@@ -371,6 +371,22 @@ class TvOnboardingTest {
     }
 
     @Test
+    fun what_was_tried_lasts_as_long_as_the_setup() {
+        onboarding.start(withPhone = false)
+        onboarding.onTried(Tip.Jump)
+        onboarding.next()
+        onboarding.back()
+        assertEquals(setOf(Tip.Jump), onboarding.triedTips.value)
+        newProcess(Bundle().also(onboarding::saveTo))
+        assertEquals(emptySet<Tip>(), onboarding.triedTips.value)
+        assertTrue(onboarding.goOn())
+        assertEquals(setOf(Tip.Jump), onboarding.triedTips.value)
+        navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+        onboarding.start(withPhone = false)
+        assertEquals(emptySet<Tip>(), onboarding.triedTips.value)
+    }
+
+    @Test
     fun only_a_new_process_goes_on_and_only_with_a_step() {
         assertFalse(onboarding.goOn())
         val none = Bundle().also(onboarding::saveTo)

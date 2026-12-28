@@ -268,7 +268,7 @@ private fun rowsEntrance(step: OnboardingStep): (() -> Float)? {
 }
 
 @Composable
-private fun <T> changeSpec(): FiniteAnimationSpec<T> =
+internal fun <T> changeSpec(): FiniteAnimationSpec<T> =
     if (onboardingReducedMotion()) snap() else tween(CHANGE_MILLIS, easing = FastOutSlowInEasing)
 
 /** A mark for each step of the [way]. That of the current one is longer. */

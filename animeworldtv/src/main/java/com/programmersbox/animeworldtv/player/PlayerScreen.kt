@@ -445,23 +445,9 @@ internal fun PlayerContent(
     }
 
     fun onKey(event: KeyEvent): Boolean {
-        // Back only arrives here on some Android versions, so BackHandler does it
-        if (event.key == Key.Back) return false
-        if (event.type == KeyEventType.KeyUp) return heldKey.release(event.key)
-        if (event.type != KeyEventType.KeyDown) return false
-        presses.intValue++
-        val repeated = event.nativeKeyEvent.repeatCount > 0
-        // The first press can show the bars, but holding it doesn't become something else then
-        val action = if (repeated && event.key == heldKey.key) {
-            heldKey.action
-        } else {
-            // A panel and the card get the same keys as the bars
-            playerAction(event.key, barsVisible || panelOpen || cardVisible)
-        }
-        heldKey.press(event.key, action, repeated)
-        if (action == null) return false
-        if (!repeated || action in Repeats) act(action, event.nativeKeyEvent.eventTime, repeated)
-        return true
+        if (event.key != Key.Back && event.type == KeyEventType.KeyDown) presses.intValue++
+        // A panel and the card get the same keys as the bars
+        return heldKey.onKey(event, barsVisible || panelOpen || cardVisible, ::act)
     }
 
     BackHandler { if (cardVisible) onStay() else playerAction(Key.Back, barsVisible)?.let { act(it) } }
@@ -576,6 +562,25 @@ internal class HeldKey {
         presses.value = 0
         if (this.key != key) return false
         this.key = null
+        return true
+    }
+
+    /**
+     * Does what [playerAction] says about a key, and returns whether that was anything.
+     *
+     * @param act also gets the time of the press, and whether it is a repeat
+     */
+    fun onKey(event: KeyEvent, barsVisible: Boolean, act: (action: PlayerAction, nowMs: Long, held: Boolean) -> Unit): Boolean {
+        // Back only arrives here on some Android versions, so BackHandler does it
+        if (event.key == Key.Back) return false
+        if (event.type == KeyEventType.KeyUp) return release(event.key)
+        if (event.type != KeyEventType.KeyDown) return false
+        val repeated = event.nativeKeyEvent.repeatCount > 0
+        // The first press can show the bars, but holding it doesn't become something else then
+        val action = if (repeated && event.key == key) this.action else playerAction(event.key, barsVisible)
+        press(event.key, action, repeated)
+        if (action == null) return false
+        if (!repeated || action in Repeats) act(action, event.nativeKeyEvent.eventTime, repeated)
         return true
     }
 }

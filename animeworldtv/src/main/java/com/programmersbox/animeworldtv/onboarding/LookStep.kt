@@ -206,7 +206,7 @@ private fun SampleCovers() {
 
 /** A moon over hills, in the colors of the theme. */
 @Composable
-private fun SampleCover(index: Int, modifier: Modifier) {
+internal fun SampleCover(index: Int, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val (sky, light, hill) = when (index % 3) {
         0 -> Triple(colors.primaryContainer, colors.secondary, colors.primary)

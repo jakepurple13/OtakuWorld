@@ -203,7 +203,7 @@ private fun Preview(style: PlayerStyle, focused: Boolean, modifier: Modifier) {
 }
 
 /** A road at dusk. */
-private fun DrawScope.drawPicture() {
+internal fun DrawScope.drawPicture() {
     drawRect(Brush.verticalGradient(listOf(Color(0xFF3D3568), Color(0xFFC46A7C), Color(0xFFF2B27A))))
     drawCircle(Color(0xFFFFE9C4), radius = size.height * .11f, center = Offset(size.width * .7f, size.height * .42f))
     drawOval(Color(0xFF6B4567), Offset(-size.width * .2f, size.height * .58f), Size(size.width * .9f, size.height * .9f))

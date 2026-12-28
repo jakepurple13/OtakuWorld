@@ -46,25 +46,42 @@ internal fun TitlePanel(
         visible = card != null,
         title = card?.title.orEmpty(),
         subtitle = card?.detail,
-        items = if (card == null) emptyList() else listOfNotNull(
-            TvPanelItem("resume", "Resume episode", icon = Icons.Default.PlayArrow) { actions.resume(card) }
-                .takeIf { card.resume != null },
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
+        items = if (card == null) emptyList() else titleItems(
+            favorite = favorite,
+            onResume = { actions.resume(card) }.takeIf { card.resume != null },
+            onDetails = {
                 handoff?.handOff()
                 actions.open(card)
             },
-            TvPanelItem(
-                key = "favorite",
-                title = if (favorite) "Remove from favorites" else "Add to favorites",
-                icon = if (favorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-            ) { actions.setFavorite(card, !favorite) },
-            TvPanelItem("list", "Add to list", icon = Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToList),
-            TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode) { onPhone = card },
+            onFavorite = { actions.setFavorite(card, !favorite) },
+            onAddToList = onAddToList,
+            onPhone = { onPhone = card },
         ) + extra,
         onDismiss = onDismiss,
     )
     TitleQrPanel(shownOnPhone, onDismiss = { onPhone = null })
 }
+
+/** @param onResume null when there is no episode to go on with */
+internal fun titleItems(
+    favorite: Boolean,
+    onResume: (() -> Unit)?,
+    onDetails: () -> Unit,
+    onFavorite: () -> Unit,
+    onAddToList: () -> Unit,
+    onPhone: () -> Unit,
+) = listOfNotNull(
+    onResume?.let { TvPanelItem("resume", "Resume episode", icon = Icons.Default.PlayArrow, onClick = it) },
+    TvPanelItem("details", "Details", icon = Icons.Default.Info, onClick = onDetails),
+    TvPanelItem(
+        key = "favorite",
+        title = if (favorite) "Remove from favorites" else "Add to favorites",
+        icon = if (favorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
+        onClick = onFavorite,
+    ),
+    TvPanelItem("list", "Add to list", icon = Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToList),
+    TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode, onClick = onPhone),
+)
 
 /** The same menu for a title that a source just gave, on pages that open and save those themselves. */
 @Composable

@@ -107,6 +107,7 @@ class OpenRow(
     override val enabled: Boolean = true,
     val busy: Boolean = false,
     val announces: Boolean = false,
+    override val image: (@Composable () -> Unit)? = null,
     val onBusy: () -> Unit = {},
     val onClick: () -> Unit,
 ) : SettingsRow

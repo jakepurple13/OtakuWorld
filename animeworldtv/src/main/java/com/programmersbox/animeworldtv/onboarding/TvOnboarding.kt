@@ -58,6 +58,9 @@ data object OnboardingKey : NavKey
 /** In the order of the way. */
 enum class OnboardingStep { Look, Sources, Player, Data, Updates, Tips, Done }
 
+/** What the user can try on [OnboardingStep.Tips]. */
+enum class Tip { Hold, Jump, Episodes }
+
 /** What Android keeps of the way when it ends the process. */
 @Serializable
 private data class SavedWay(
@@ -67,6 +70,7 @@ private data class SavedWay(
     val hasData: Boolean,
     val isRestoring: Boolean = false,
     val hasAskedToNotify: Boolean = false,
+    val triedTips: Set<Tip> = emptySet(),
 )
 
 /** Those that are being installed, and those that don't go on before the user allows installs. */
@@ -123,6 +127,10 @@ class TvOnboarding(
     var hasAskedToNotify = false
         private set
 
+    /** What the user has tried during this setup. */
+    private val _triedTips = MutableStateFlow(emptySet<Tip>())
+    val triedTips: StateFlow<Set<Tip>> = _triedTips.asStateFlow()
+
     private var isRestored = false
     private var saved: SavedWay? = null
 
@@ -163,6 +171,7 @@ class TvOnboarding(
         this.withPhone.value = withPhone
         wasRestoring = false
         hasAskedToNotify = false
+        _triedTips.value = emptySet()
         reached.value = emptySet()
         val first = nextStep(after = null) ?: return finish()
         go(first)
@@ -193,6 +202,10 @@ class TvOnboarding(
     /** Call it before the question opens, because Android can end the app during it. */
     fun askedToNotify() {
         hasAskedToNotify = true
+    }
+
+    fun onTried(tip: Tip) {
+        _triedTips.value += tip
     }
 
     /** What the user hasn't chosen keeps its default. */
@@ -243,7 +256,9 @@ class TvOnboarding(
     /** For [restoreFrom]. Nothing while the user isn't on the way. */
     fun saveTo(state: Bundle) {
         if (OnboardingKey !in navigation.backStack) return
-        val way = SavedWay(step.value, reached.value, withPhone.value, hasArrived, isRestoring() || wasRestoring, hasAskedToNotify)
+        val way = SavedWay(
+            step.value, reached.value, withPhone.value, hasArrived, isRestoring() || wasRestoring, hasAskedToNotify, triedTips.value,
+        )
         state.putString(SAVED_WAY, Json.encodeToString(way))
     }
 
@@ -266,6 +281,7 @@ class TvOnboarding(
         hasData.value = way.hasData
         wasRestoring = way.isRestoring
         hasAskedToNotify = way.hasAskedToNotify
+        _triedTips.value = way.triedTips
         _step.value = way.step
         return true
     }
