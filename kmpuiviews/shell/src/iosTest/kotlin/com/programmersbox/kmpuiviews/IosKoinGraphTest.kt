@@ -34,6 +34,7 @@ import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateV
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListViewModel
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.PrereleaseRepository
@@ -231,6 +232,13 @@ class IosKoinGraphTest {
             }
         }
         assertTrue(failures.isEmpty(), "${failures.size} of ${definitions.size} failed:\n${failures.joinToString("\n")}")
+    }
+
+    // iosTest/Info.plist gives the test's bundle a version that the build doesn't have.
+    @Test
+    fun releaseNotesUseTheVersionTheAppReports() {
+        assertEquals("99.1.2", currentAppVersion())
+        assertEquals(currentAppVersion(), start().koin.get<ReleaseNotesBuildInfo>().version)
     }
 
     @Test

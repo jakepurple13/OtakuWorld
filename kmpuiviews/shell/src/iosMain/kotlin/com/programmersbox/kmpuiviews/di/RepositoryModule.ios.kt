@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.di
 
 import com.programmersbox.datastore.IosPaths
 import com.programmersbox.kmpuiviews.BuildKonfig
+import com.programmersbox.kmpuiviews.currentAppVersion
 import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import com.programmersbox.kmpuiviews.releasenotes.FileReleaseNotesStore
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
@@ -28,7 +29,7 @@ actual fun platformRepositories(): Module = module {
     single {
         ReleaseNotesBuildInfo(
             appName = get<AppConfig>().appName,
-            version = BuildKonfig.VERSION_NAME_KMP,
+            version = currentAppVersion(),
             isPrerelease = BuildKonfig.IS_PRERELEASE,
         )
     }

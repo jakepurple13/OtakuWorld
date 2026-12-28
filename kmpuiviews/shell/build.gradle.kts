@@ -160,15 +160,18 @@ kotlin {
                 implementation(commonLibs.ktorMock)
             }
 
-            // The test program's folder is its bundle, so this gives the tests a bundled example script.
+            // The test program's folder is its bundle, so this gives the tests a bundled example script and an app version.
             // The root build disables every task with "iosTest" in its name.
-            val copyBundledExampleForTests by tasks.registering(Copy::class) {
-                from("$rootDir/sharedutils/jsextensionloader/src/androidMain/res/raw/example_manga.js")
-                into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/js_extensions"))
+            val copyBundleFilesForTests by tasks.registering(Copy::class) {
+                from("$rootDir/sharedutils/jsextensionloader/src/androidMain/res/raw/example_manga.js") {
+                    into("js_extensions")
+                }
+                from("src/iosTest/Info.plist")
+                into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest"))
                 mustRunAfter("linkDebugTestIosSimulatorArm64")
             }
             tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
-                dependsOn(copyBundledExampleForTests)
+                dependsOn(copyBundleFilesForTests)
             }
         }
 
