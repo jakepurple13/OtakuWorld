@@ -269,7 +269,7 @@ private fun LazyListScope.extensionRows(
 private fun SetupProgressInfo.whatItDoes(steps: List<SetupStep>): String {
     fun isAt(kind: SetupKind, vararg status: SetupStatus) = steps.any { it.kind == kind && it.status in status }
     return when {
-        state == null -> "If your phone shows nothing, open Link a TV in its settings and press \"Set up this TV\"."
+        state == null -> "If your phone shows nothing, open TV in its settings and press \"Set up this TV\"."
         state.problem != null -> "What was on this TV is still there."
         needsPermission -> "Android wants you to allow AnimeWorldTV to install extensions first."
         rows.any { it.status == InstallStatus.Confirm } -> ANDROID_ASKS

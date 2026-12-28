@@ -308,7 +308,7 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
         TvPanel(
             visible = asksPhone,
             title = "Sign in with ${ui.phone ?: "your phone"}",
-            subtitle = "On the phone, open AnimeWorld's settings and “Link a TV”. Choose “Set up this TV”, and leave “Your sync account” " +
+            subtitle = "On the phone, open AnimeWorld's settings and choose “TV”. Choose “Set up this TV”, and leave “Your sync account” " +
                 "on. You can turn the rest off.",
             items = listOf(
                 TvPanelItem("done", "OK") {},

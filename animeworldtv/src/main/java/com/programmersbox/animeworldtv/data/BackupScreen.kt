@@ -60,7 +60,7 @@ fun BackupScreen(places: BackupPlaces = koinInject(), work: BackupWork = koinInj
                 InfoRow(
                     key = "phone",
                     title = "On your phone",
-                    detail = "Open AnimeWorld on a linked phone. To link one, choose “Link a TV” in its settings.",
+                    detail = "Open AnimeWorld on a linked phone. To link one, choose “TV” in its settings.",
                     icon = Icons.Default.Smartphone,
                 )
             )

@@ -220,7 +220,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   and why. **Yesterday** shows what you watched the day before
 - **Downloads** saves episodes on the TV or on a USB drive and plays them without internet. **Free up
   space** picks the episodes you've already watched
-- **Link your phone with the TV:** in AnimeWorld on your phone, open **Link a TV** in Settings and
+- **Link your phone with the TV:** in AnimeWorld on your phone, open **Settings › TV** and
   scan the code on the TV. It works while AnimeWorld is open on both and they're on the same network
   - **Set up the TV from your phone:** it can send your extensions and repo links, favorites, lists
     and history, where you stopped in each show, and your sync account. You choose what to send
