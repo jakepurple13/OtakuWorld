@@ -31,6 +31,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
@@ -2178,6 +2179,38 @@ class TvRootTest {
         compose.pressBack()
         compose.pressBack()
         waitForSources()
+        ok()
+        waitForHome()
+    }
+
+    @Test
+    fun a_page_over_the_sample_player_leads_back_to_its_step() {
+        steps = setOf(OnboardingStep.Tips)
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Three things to try")
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionDown, times = 2)
+        ok()
+        compose.press(Key.DirectionRight)
+        waitFor(isFocused() and hasContentDescription("Sample player", substring = true))
+        compose.runOnIdle { actions.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")) }
+        compose.runUntil { compose.onAllNodes(hasContentDescription("Sample player", substring = true)).fetchSemanticsNodes().isEmpty() }
+        compose.pressBack()
+        compose.pressBack()
+        waitForFocus("Left and Right in the player")
+        assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
+        compose.onNode(hasText("Left and Right in the player") and hasStateDescription("Tried")).assertExists()
+        // It opens again, and the step goes on
+        ok()
+        waitFor(isFocused() and hasContentDescription("Sample player", substring = true))
+        compose.pressBack()
+        waitForFocus("Left and Right in the player")
+        compose.press(Key.DirectionLeft)
+        waitForFocus("Next")
+        compose.passTime(500)
         ok()
         waitForHome()
     }

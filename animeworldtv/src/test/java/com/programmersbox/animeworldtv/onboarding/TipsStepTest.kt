@@ -23,10 +23,13 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
@@ -487,6 +490,99 @@ class TipsStepTest {
         assertTried(HOLD, JUMP, EPISODES)
     }
 
+    /** What is under the player must not get the clicks that the player has no use for. */
+    @Test
+    fun a_mouse_stays_in_the_player() {
+        show()
+        val places = listOf(line("Skip setup"), line("Next"), cover, line(HOLD)).map { it.fetchSemanticsNode().boundsInRoot.center }
+        fun clickAll() = places.forEach { place ->
+            listOf(false, true).forEach { isLong ->
+                compose.onNode(isRoot()).performMouseInput { if (isLong) longClick(place) else click(place) }
+                compose.waitForIdle()
+                assertTrue("$place", isPlayerOpen() && !isMenuOpen())
+                assertEquals(0, count(hasText("Skip the setup?")))
+                assertEquals(OnboardingStep.Tips, onboarding.step.value)
+            }
+        }
+        openPlayer()
+        clickAll()
+        if (!isListOpen()) compose.press(Key.DirectionDown)
+        assertTrue(isListOpen())
+        clickAll()
+        if (isListOpen()) compose.pressBack()
+        video.assertIsFocused()
+        assertTrue(Tip.Hold !in onboarding.triedTips.value)
+
+        val played = isPlaying()
+        compose.onNodeWithContentDescription(if (played) "Pause" else "Play").performMouseInput { click() }
+        compose.waitForIdle()
+        assertEquals(!played, isPlaying())
+        compose.onNodeWithContentDescription("Episodes").performMouseInput { click() }
+        compose.waitForIdle()
+        assertTrue(isListOpen())
+    }
+
+    @Test
+    fun the_first_line_pressed_before_the_rows_had_focus() {
+        show()
+        line(HOLD).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        cover.assertIsFocused()
+        compose.hold(Key.DirectionCenter)
+        assertTried(HOLD)
+    }
+
+    @Test
+    fun only_a_jump_of_ten_seconds_counts() {
+        show()
+        openPlayer()
+        fun clickOn(name: SemanticsMatcher) {
+            compose.onNode(name).performMouseInput { click() }
+            compose.waitForIdle()
+        }
+        compose.press(Key.MediaPause)
+        val start = seconds()
+        clickOn(hasText("Skip +1:30"))
+        assertEquals(start + 90, seconds())
+        clickOn(hasContentDescription("Timeline"))
+        assertEquals(emptySet<Tip>(), onboarding.triedTips.value)
+
+        val jumps = listOf(Key.DirectionLeft, Key.DirectionRight, Key.MediaRewind, Key.MediaFastForward).map { { compose.press(it) } } +
+                listOf("Back 10 seconds", "Forward 10 seconds").map { { clickOn(hasContentDescription(it)) } }
+        jumps.forEachIndexed { index, jump ->
+            compose.pressBack()
+            compose.runOnIdle {
+                navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+                onboarding.start(withPhone = false)
+                onboarding.next()
+            }
+            compose.passTime(500)
+            line(JUMP).performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            video.assertIsFocused()
+            assertEquals(emptySet<Tip>(), onboarding.triedTips.value)
+            jump()
+            assertEquals("$index", setOf(Tip.Jump), onboarding.triedTips.value)
+        }
+    }
+
+    @Test
+    fun buttons_without_a_function_say_so() {
+        show()
+        openPlayer()
+        val hint = hasText("Only a sample", substring = true) and hasText("does nothing", substring = true)
+        listOf("Subtitles", "Picture and speed").forEach {
+            assertEquals(0, count(hint))
+            compose.onNodeWithContentDescription(it).performMouseInput { click() }
+            compose.waitForIdle()
+            compose.onNode(hint).assertIsDisplayed()
+            assertTrue(!isListOpen())
+            // Then it says again what the keys do
+            compose.passTime(4_000)
+            compose.onNodeWithText("Back closes", substring = true).assertIsDisplayed()
+        }
+    }
+
     @Test
     fun large_text_and_large_cards() {
         show(fontScale = 1.3f, cardSize = TvCardSize.Large)
@@ -506,8 +602,21 @@ class TipsStepTest {
             assertTrue("$it $bounds", bounds.top >= TvSizes.SafeY && bounds.bottom <= bottom)
         }
         ok()
-        val controls = compose.onNodeWithTag(CONTROLS_TAG).getBoundsInRoot()
-        val help = compose.onNodeWithText("Back closes", substring = true).getBoundsInRoot()
-        assertTrue("$help $controls", help.bottom <= controls.top)
+        PlayerStyle.entries.forEach {
+            compose.pressBack()
+            runBlocking { videoPlayerStyle.set(it) }
+            ok()
+            val controls = compose.onNodeWithTag(CONTROLS_TAG).assertIsDisplayed().getBoundsInRoot()
+            val help = compose.onNodeWithText("Back closes", substring = true).getBoundsInRoot()
+            val name = compose.onNodeWithText("Episode 3").getBoundsInRoot()
+            assertTrue("$it $name $help $controls", name.top >= TvSizes.SafeY && name.bottom <= help.top && help.bottom <= controls.top)
+            listOf("Pause", "Episodes", "Picture and speed").forEach { button ->
+                val bounds = compose.onNodeWithContentDescription(button).getBoundsInRoot()
+                assertTrue(
+                    "$it $button $bounds",
+                    bounds.left >= TvSizes.SafeX && bounds.right <= 960.dp - TvSizes.SafeX && bounds.bottom <= bottom,
+                )
+            }
+        }
     }
 }

@@ -387,6 +387,21 @@ class TvOnboardingTest {
     }
 
     @Test
+    fun a_way_saved_before_there_were_tips_goes_on() {
+        onboarding.start(withPhone = false)
+        onboarding.next()
+        onboarding.onTried(Tip.Jump)
+        val state = Bundle().also(onboarding::saveTo)
+        val key = state.keySet().single()
+        val old = state.getString(key)!!.replace(",\"triedTips\":[\"Jump\"]", "")
+        assertFalse(old, "triedTips" in old)
+        newProcess(Bundle().apply { putString(key, old) })
+        assertTrue(onboarding.goOn())
+        assertEquals(Sources, onboarding.step.value)
+        assertEquals(emptySet<Tip>(), onboarding.triedTips.value)
+    }
+
+    @Test
     fun only_a_new_process_goes_on_and_only_with_a_step() {
         assertFalse(onboarding.goOn())
         val none = Bundle().also(onboarding::saveTo)

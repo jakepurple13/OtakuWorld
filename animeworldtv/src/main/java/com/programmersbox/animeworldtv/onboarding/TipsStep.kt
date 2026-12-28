@@ -23,7 +23,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,6 +54,7 @@ import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.cardBorder
 import com.programmersbox.animeworldtv.ui.focusScale
 import com.programmersbox.animeworldtv.ui.remoteClickable
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 private const val COVER = "cover"
@@ -69,10 +72,19 @@ internal object TipsStep : StepContent {
     override fun Rows(modifier: Modifier) {
         val onboarding = koinInject<TvOnboarding>()
         val tried by onboarding.triedTips.collectAsState()
+        val scope = rememberCoroutineScope()
         val cover = remember { FocusRequester() }
         var wasShort by remember { mutableStateOf(false) }
         var showsMenu by remember { mutableStateOf(false) }
         var showsPlayer by remember { mutableStateOf(false) }
+        fun goToCover() {
+            scope.launch {
+                // A mouse can press the line before the rows ever had focus. They give it to the line first.
+                repeat(2) { withFrameNanos { } }
+                cover.requestFocus()
+            }
+        }
+
         fun line(tip: Tip, title: String, detail: String, icon: ImageVector, onClick: () -> Unit) =
             OpenRow(tip.name, title, detail, image = { TipIcon(icon, tip in tried) }, onClick = onClick)
 
@@ -100,7 +112,7 @@ internal object TipsStep : StepContent {
                         CoverText(wasShort)
                     }
                 },
-                line(Tip.Hold, "Hold OK on a title", "Opens its menu", Icons.Default.TouchApp) { cover.requestFocus() },
+                line(Tip.Hold, "Hold OK on a title", "Opens its menu", Icons.Default.TouchApp, ::goToCover),
                 line(Tip.Jump, "Left and Right in the player", "Jump 10 seconds", Icons.Default.Forward10) { showsPlayer = true },
                 line(Tip.Episodes, "Down in the player", "Opens the episodes", Icons.AutoMirrored.Filled.PlaylistPlay) { showsPlayer = true },
             ),

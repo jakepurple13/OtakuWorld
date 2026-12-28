@@ -34,7 +34,11 @@ class PendingJump {
     }
 }
 
-/** What the player page shows about [player], and what its keys and buttons do to it. Nothing works while that is null. */
+/**
+ * What the player page shows about [player], and what its keys and buttons do to it. Nothing works while that is null.
+ *
+ * @param onJump runs for each jump of 10 seconds
+ */
 @Stable
 @OptIn(UnstableApi::class)
 internal class PlayerUiState(
@@ -42,6 +46,7 @@ internal class PlayerUiState(
     private val pending: PendingJump,
     private val heldKey: HeldKey,
     private val scope: CoroutineScope,
+    private val onJump: () -> Unit = {},
 ) {
     /** Whether the button in the middle offers to pause. Also true while it loads and will play after that. */
     var wantsToPlay by mutableStateOf(true)
@@ -140,7 +145,10 @@ internal class PlayerUiState(
      * @param direction -1 or 1
      * @param held the key is held down, so this is one of many
      */
-    fun jump(direction: Int, nowMs: Long, held: Boolean = false) = jump(tenSeconds, direction, nowMs, held)
+    fun jump(direction: Int, nowMs: Long, held: Boolean = false) {
+        jump(tenSeconds, direction, nowMs, held)
+        onJump()
+    }
 
     fun skip(nowMs: Long) = jump(skip, direction = 1, nowMs, held = false)
 

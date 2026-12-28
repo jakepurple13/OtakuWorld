@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -28,8 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -69,6 +73,8 @@ private const val START_MS = 8 * 60_000L
 
 private const val VIDEO = "video"
 private const val HELP = "Left and Right jump 10 seconds. Down opens the episodes. Back closes the player."
+private const val EMPTY = "Only a sample. This button does nothing here."
+private const val EMPTY_MILLIS = 3_000L
 
 /**
  * A picture with the bars of the real player. The keys do what they do there while the bars are hidden. Here they stay, to show
@@ -83,14 +89,23 @@ internal fun SamplePlayer(onTried: (Tip) -> Unit, onLeave: () -> Unit) {
     val style = videoPlayerStyle.stored { asFlow().orClassic() }
     val scope = rememberCoroutineScope()
     val heldKey = remember { HeldKey() }
-    val video = remember(episode) { SampleVideo(onSeek = { onTried(Tip.Jump) }) }
-    val state = remember(video) { PlayerUiState(video, PendingJump(), heldKey, scope) }
+    val video = remember(episode) { SampleVideo() }
+    val state = remember(video) { PlayerUiState(video, PendingJump(), heldKey, scope, onJump = { onTried(Tip.Jump) }) }
     DisposableEffect(state) { onDispose(state.observe()) }
     LaunchedEffect(state, state.isPlaying) {
         while (state.isPlaying) {
             state.updatePosition()
             delay(500)
         }
+    }
+    // How often a button was pressed that has no function here
+    var emptyPresses by remember { mutableIntStateOf(0) }
+    var showsEmpty by remember { mutableStateOf(false) }
+    LaunchedEffect(emptyPresses) {
+        if (emptyPresses == 0) return@LaunchedEffect
+        showsEmpty = true
+        delay(EMPTY_MILLIS)
+        showsEmpty = false
     }
     LifecycleStartEffect(state) { onStopOrDispose { state.pause() } }
 
@@ -127,6 +142,8 @@ internal fun SamplePlayer(onTried: (Tip) -> Unit, onLeave: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
+            // An air mouse could click the step underneath
+            .pointerInput(Unit) { detectTapGestures { } }
             // The list gets the arrows and OK, as in the real player
             .onPreviewKeyEvent { heldKey.onKey(it, barsVisible = showsEpisodes, ::act) }
     ) {
@@ -141,7 +158,7 @@ internal fun SamplePlayer(onTried: (Tip) -> Unit, onLeave: () -> Unit) {
                 .focusable()
         ) { drawPicture() }
         Text(
-            HELP,
+            if (showsEmpty) EMPTY else HELP,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -149,8 +166,8 @@ internal fun SamplePlayer(onTried: (Tip) -> Unit, onLeave: () -> Unit) {
                 .widthIn(max = 420.dp)
                 .background(Color.Black.copy(alpha = .67f), RoundedCornerShape(20.dp))
                 .padding(horizontal = 22.dp, vertical = 14.dp)
-                // The video says it
-                .semantics { hideFromAccessibility() },
+                // The video says what the keys do
+                .semantics { if (showsEmpty) liveRegion = LiveRegionMode.Polite else hideFromAccessibility() },
         )
         if (style != null) PlayerBars(
             style = style,
@@ -159,7 +176,7 @@ internal fun SamplePlayer(onTried: (Tip) -> Unit, onLeave: () -> Unit) {
             episode = "Episode $episode",
             show = "Only a sample",
             memory = memory,
-            onOpenPanel = { if (it == PlayerPanel.Episodes) openEpisodes() },
+            onOpenPanel = { if (it == PlayerPanel.Episodes) openEpisodes() else emptyPresses++ },
             onPrevious = { change(to = episode - 1) }.takeIf { episode > 1 },
             onNext = { change(to = episode + 1) }.takeIf { episode < EPISODES },
         )
@@ -186,7 +203,7 @@ internal fun SamplePlayer(onTried: (Tip) -> Unit, onLeave: () -> Unit) {
 
 /** Has a time that goes on, and nothing to play. So the bars and the jumps are those of the real player. */
 @OptIn(UnstableApi::class)
-private class SampleVideo(private val onSeek: () -> Unit) : SimpleBasePlayer(Looper.getMainLooper()) {
+private class SampleVideo : SimpleBasePlayer(Looper.getMainLooper()) {
     private var plays = true
 
     /** The position at the time [since]. */
@@ -216,7 +233,6 @@ private class SampleVideo(private val onSeek: () -> Unit) : SimpleBasePlayer(Loo
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         startAt(positionMs)
-        onSeek()
         return Futures.immediateVoidFuture()
     }
 }
