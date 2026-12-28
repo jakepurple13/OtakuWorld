@@ -14,6 +14,7 @@ import com.programmersbox.anime.shared.downloads.QueuedDownloadState
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.episodeDownloadsDir
+import com.programmersbox.anime.shared.downloads.readRequestFile
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.hold
@@ -41,7 +42,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -136,8 +136,8 @@ class StartDownloadTest {
         withTimeout(5_000) { notifier.banners.first { it.isNotEmpty() } }.first().let { it.title to it.subtitle }
     }
 
-    private fun requests() = episodeDownloadsDir(drives.context).listFiles().orEmpty()
-        .map { Json.decodeFromString<EpisodeDownloadRequest>(it.readText()) }
+    /** Without one that is written or deleted at this moment. */
+    private fun requests() = episodeDownloadsDir(drives.context).listFiles().orEmpty().mapNotNull(::readRequestFile)
 
     @Test
     fun it_goes_to_the_tv_unless_a_drive_is_chosen() {
@@ -147,6 +147,7 @@ class StartDownloadTest {
         val own = episodeDownloadRequest(storage, episodes[0], show, "${drives.own}/Episodes/")
         assertEquals(listOf(own), requests())
 
+        waitUntilFree()
         notifier.dismissAll()
         runBlocking { settings.tvDownloadDrive.set(TestDrives.USB) }
         download()
@@ -200,6 +201,9 @@ class StartDownloadTest {
         }
     }
 
+    /** The banner of a download comes a moment before the loader takes the next one. Its state is gone before both. */
+    private fun waitUntilFree() = waitUntil { !tv.episodeLoader.isBusy }
+
     @Test
     fun a_failure_is_a_banner() {
         broken = true
@@ -230,16 +234,10 @@ class StartDownloadTest {
         )
         dash.forEachIndexed { index, storage ->
             streams = CompletableDeferred(listOf(storage))
+            download()
+            assertEquals(if (index < dash.lastIndex) "This source can't be downloaded" else "Download started", nextBanner().first)
+            waitUntilFree()
             notifier.dismissAll()
-            waitUntil { tv.episodeLoader.state == null }
-            var banner = ""
-            // The loader is free a moment after its state is gone
-            waitUntil {
-                download()
-                banner = nextBanner().also { notifier.dismissAll() }.first
-                banner != "Another download is still starting"
-            }
-            assertEquals(if (index < dash.lastIndex) "This source can't be downloaded" else "Download started", banner)
             assertEquals(if (index < dash.lastIndex) 0 else 1, requests().size)
         }
     }
