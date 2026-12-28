@@ -1,5 +1,6 @@
 package com.programmersbox.anime.shared.cast
 
+import com.programmersbox.anime.shared.downloads.SubtitleFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -62,13 +63,6 @@ class SubtitleVttTest {
     fun vttPassthrough_unchanged() {
         val vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n"
         assertEquals(vtt, toWebVtt(vtt, SubtitleFormat.Vtt))
-    }
-
-    @Test
-    fun formatFromUrl() {
-        assertEquals(SubtitleFormat.Srt, SubtitleFormat.fromUrl("https://a/b.srt?x=1"))
-        assertEquals(SubtitleFormat.Ass, SubtitleFormat.fromUrl("https://a/b.ass"))
-        assertEquals(SubtitleFormat.Vtt, SubtitleFormat.fromUrl("https://a/b"))
     }
 
     @Test

@@ -34,7 +34,6 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.updatecheck.DataStoreUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
-import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accountstats.CollectionStatisticsProvider
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accountstats.DiscoveryStatisticsProvider
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accountstats.SystemStatisticsProvider
@@ -174,7 +173,7 @@ val appModule = module {
     }
 
     // Keeps each app's Supabase rows separate when apps share an account
-    single { SupabaseAppId(get<AppConfig>().appName.lowercase()) }
+    single { SupabaseAppId(get<AppConfig>().syncAppId) }
 
     viewModel { SettingsSearchViewModel(getAll()) }
     single { DefaultSettingsItems(hasDownloads = get<KmpGenericInfo>().sourceType in setOf("manga", "anime")) } bind SearchRegistryItem::class
@@ -186,8 +185,7 @@ val appModule = module {
 
     includes(
         supabaseModule(),
-        qrCodeModule(),
-        buildKmpGraph()
+        qrCodeModule()
     )
 }
 

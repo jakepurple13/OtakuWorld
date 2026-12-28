@@ -29,6 +29,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
+import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.AndroidLogger
@@ -178,7 +179,7 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
             workManagerFactory()
             loadKoinModules(
                 module {
-                    includes(buildModules, kmpModule)
+                    includes(buildModules, kmpModule, navigationGraph)
                     models()
                 }
             )
@@ -216,10 +217,14 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
 
     abstract val buildModules: Module
 
+    /** The screens this app registers. An app with its own UI overrides this. */
+    protected open val navigationGraph: Module get() = buildKmpGraph()
+
     protected open fun shortcuts(): List<ShortcutInfo> = emptyList()
 
     private fun shortcutSetup() {
-        val manager = getSystemService(ShortcutManager::class.java)
+        // Null on devices without launcher shortcuts, such as TVs
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
         if (manager.dynamicShortcuts.isEmpty()) {
             // Application restored. Need to re-publish dynamic shortcuts.
             if (manager.pinnedShortcuts.isNotEmpty()) {

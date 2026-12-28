@@ -103,7 +103,7 @@ internal fun InstalledIcon(iconLoader: IconLoader, info: KmpSourceInformation, s
     }
 }
 
-internal fun statusText(status: DownloadAndInstallStatus): String = when (status) {
+fun statusText(status: DownloadAndInstallStatus): String = when (status) {
     is DownloadAndInstallStatus.Downloading -> "Downloading ${(status.progress * 100).toInt()}%"
     DownloadAndInstallStatus.Downloaded -> "Downloaded"
     DownloadAndInstallStatus.Installing -> "Installing"

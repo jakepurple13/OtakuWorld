@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import com.programmersbox.anime.shared.downloads.subtitleFormat
 import com.programmersbox.kmpmodels.KmpSubtitle
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CancellationException
@@ -111,7 +112,7 @@ class CastMediaServer(
                         .use { if (it.isSuccessful) it.body.string() else null }
                 }
             } ?: return null
-            val vtt = toWebVtt(text, SubtitleFormat.fromUrl(sub.url))
+            val vtt = toWebVtt(text, subtitleFormat(sub.url, text))
             val id = nextId.incrementAndGet()
             subtitles[id] = vtt
             RegisteredSubtitle(id, "$base/sub/$id.vtt", parseVttCues(vtt))

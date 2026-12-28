@@ -36,6 +36,7 @@ pagingVersion = "3.5.3"
 piasy = "1.8.1"
 profileinstaller = "1.4.1"
 protobufVersion = "4.37.0"
+robolectric = "4.18.1"
 runner = "1.7.0"
 scenecore = "1.0.1"
 securityCrypto = "1.1.0"
@@ -154,7 +155,7 @@ exoplayerdatabase = { module = "androidx.media3:media3-database", version.ref = 
 exoplayerdecoder = { module = "androidx.media3:media3-decoder", version.ref = "media3Version" }
 exoplayerdatasource = { module = "androidx.media3:media3-datasource", version.ref = "media3Version" }
 exoplayercommon = { module = "androidx.media3:media3-common", version.ref = "media3Version" }
-exoplayerleanback = { module = "androidx.media3:media3-ui-leanback", version.ref = "media3Version" }
+exoplayeruicompose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3Version" }
 
 # Firebase
 analytics = { group = "com.google.firebase", name = "firebase-analytics" }
@@ -197,10 +198,7 @@ landscapistGlide = { group = "com.github.skydoves", name = "landscapist-glide" }
 landscapistPalette = { group = "com.github.skydoves", name = "landscapist-palette" }
 landscapistPlaceholder = { group = "com.github.skydoves", name = "landscapist-placeholder" }
 
-# Leanback / TV
-leanback = "androidx.leanback:leanback:1.2.0"
-leanbackPreference = "androidx.leanback:leanback-preference:1.2.0"
-tv-foundation = { module = "androidx.tv:tv-foundation", version = "1.0.0" }
+# TV
 tv-material = { module = "androidx.tv:tv-material", version = "1.1.0" }
 
 # Lifecycle Android
@@ -267,6 +265,9 @@ benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso-core" }
 junit = { group = "androidx.test.ext", name = "junit", version.ref = "junit" }
 profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+uiTestJunit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+uiTestManifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 
 # WorkManager
@@ -316,13 +317,11 @@ composeTv = [
     "composeAnimation",
     "composeActivity", "composeLifecycle", "composeLifecycleRuntime",
     "composeRuntimeLivedata",
-    "landscapist-bom", "landscapistGlide", "landscapistPalette", "landscapistPlaceholder",
     "composeConstraintLayout",
     "drawablePainter", "uiUtil",
 ]
 firebaseCrashLibs = ["crashlytics", "analytics", "firebase-perf"]
 koinLibs = ["koin-android", "koin-workmanager", "koinCompose"]
-leanbackLibs = ["leanback", "leanbackPreference"]
 media3 = [
     "exoplayer",
     "exoplayerDash", "exoplayerHls", "exoplayerRtsp", "exoplayerIma",

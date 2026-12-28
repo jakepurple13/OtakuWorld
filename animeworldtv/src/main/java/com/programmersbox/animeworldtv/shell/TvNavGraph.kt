@@ -1,0 +1,68 @@
+package com.programmersbox.animeworldtv.shell
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.browse.BrowseScreen
+import com.programmersbox.animeworldtv.details.DetailsScreen
+import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
+import com.programmersbox.animeworldtv.player.PlayerScreen
+import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.annotation.KoinExperimentalAPI
+import org.koin.core.module.Module
+import org.koin.core.parameter.parametersOf
+import org.koin.dsl.module
+import org.koin.dsl.navigation3.navigation
+
+/** The TV's own screens, in place of the phone's `buildKmpGraph()`. */
+@OptIn(KoinExperimentalAPI::class)
+fun tvNavGraph(): Module = module {
+    navigation<Screen.RecentScreen> { BrowseScreen() }
+    navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
+    navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
+        DetailsScreen(koinViewModel { parametersOf(it) })
+    }
+    navigation<VideoScreen>(metadata = FullScreenMetadata) {
+        val anime = koinInject<GenericAnimeTv>()
+        val navActions = LocalNavActions.current
+        PlayerScreen(
+            videoScreen = it,
+            viewModel = koinViewModel { parametersOf(it) },
+            episodeLoader = anime.episodeLoader,
+            loadEpisode = { episode, show -> anime.chapterOnClick(episode, show.chapters, show, navActions) },
+        )
+    }
+}
+
+/** Shown instead of crashing for a page without an entry in [tvNavGraph]. */
+internal fun missingPageEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) {
+    GoBackMessage("This page isn't on TV yet")
+}
+
+/** A page with nothing but [title] and a way back. */
+@Composable
+internal fun GoBackMessage(title: String) {
+    val navActions = LocalNavActions.current
+    val memory = rememberTvFocusMemory()
+    TvMessage(
+        title = title,
+        text = null,
+        modifier = Modifier.padding(start = TvSizes.ContentStart),
+    ) {
+        TvButton("Go back", onClick = { navActions.popBackStack() }, modifier = Modifier.focusMemory(memory, "back"))
+    }
+    RestoreFocus(memory, listOf("back"), "back")
+}

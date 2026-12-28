@@ -499,6 +499,19 @@
                 }
             }
         },
+        ":animeworldtv": {
+            "dir": "animeworldtv",
+            "kind": "android",
+            "sourceSets": {
+                
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                
+            }
+        },
         ":datastore": {
             "dir": "datastore",
             "kind": "kmp",

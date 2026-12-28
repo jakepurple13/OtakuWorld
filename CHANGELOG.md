@@ -6,6 +6,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 ### Highlights
 
+- **AnimeWorld is back on Android TV.** Browse a source, install extensions, and watch episodes
+  using only the remote
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -151,6 +153,31 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - Settings › About › **Check for updates** checks in place and shows whether it's checking, up to
   date, or couldn't check
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+---
+
+## AnimeWorld
+
+### All Platforms
+
+#### Bug Fixes
+
+- Subtitles whose link has no file extension now show, including ASS and SRT ones, in the player and
+  when casting. Before, they were always read as WebVTT
+
+### Android TV
+
+#### New Features
+
+- **AnimeWorld TV is back**, rebuilt for the TV remote:
+  - A side menu switches between **Browse** and **Extensions**
+  - **Browse** shows a source's recent and popular titles
+  - **Extensions** installs, updates, trusts, and uninstalls extensions, and adds repo links
+  - A show's page has its episodes, **Play** or **Resume**, and watched marks. Hold OK on an episode
+    to mark it, or all the episodes before it. If a title fails to load, you can search other sources
+  - Pick a server when there are several, and the episode carries on from where you stopped
+  - In the player, Left and Right jump 10 seconds, and you can change episode, subtitles and their
+    style, speed, picture size, audio track, and server
 
 ---
 

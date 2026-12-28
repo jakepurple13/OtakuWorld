@@ -80,6 +80,7 @@ kotlin {
                 implementation(commonLibs.kotlin.test)
                 implementation(commonLibs.coroutinesTest)
                 implementation(androidLibs.okhttpMockWebServer)
+                implementation(androidLibs.robolectric)
             }
         }
 

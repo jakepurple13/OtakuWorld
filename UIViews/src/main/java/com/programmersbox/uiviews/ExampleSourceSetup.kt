@@ -9,7 +9,7 @@ import com.programmersbox.kmpmodels.SourceRepository
  * [registerJs], and selects it as the current service only when none is stored yet. Selection happens first and a
  * [registerJs] failure goes to [onRegisterFailure], not thrown.
  */
-internal suspend fun setUpExampleSources(
+suspend fun setUpExampleSources(
     sourceType: String,
     sourceRepository: SourceRepository,
     currentService: DataStoreHandlerNullable<String>,

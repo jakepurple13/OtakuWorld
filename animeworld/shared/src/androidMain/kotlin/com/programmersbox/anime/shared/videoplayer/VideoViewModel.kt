@@ -3,7 +3,6 @@ package com.programmersbox.anime.shared.videoplayer
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +20,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
@@ -37,20 +35,14 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.closestSubtitleIndex
-import com.programmersbox.anime.shared.downloads.OfflineSubtitles
+import com.programmersbox.anime.shared.downloads.subtitleFormatFromUrl
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
-import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.helpfulutils.battery
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
-import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
-import com.programmersbox.kmpuiviews.downloads.WatchProgressTracker
 import com.programmersbox.uiviews.utils.BatteryInformation2
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.security.cert.X509Certificate
 import java.util.Formatter
@@ -62,87 +54,40 @@ class VideoViewModel(
     context: Context,
     private val storageHolder: StorageHolder,
     val subtitleSettings: SubtitleSettingsRepository,
-    private val downloadReadMarker: DownloadReadMarker,
+    downloadReadMarker: DownloadReadMarker,
 ) : ViewModel() {
 
-    val showPath = storageHolder.storageModel?.link ?: videoScreen.showPath
+    private val session = PlaybackSession(
+        videoScreen,
+        context,
+        storageHolder.storageModel,
+        subtitleSettings,
+        downloadReadMarker,
+        viewModelScope,
+    )
+
+    val showPath get() = session.showPath
     val showName = videoScreen.showName
-    val downloadOrStream = videoScreen.downloadOrStream
-    val requestHeaders = playerHeaders(storageHolder.storageModel?.headers.orEmpty(), videoScreen.referer)
+    val downloadOrStream get() = session.downloadOrStream
+    val requestHeaders get() = session.requestHeaders
     private val sourceOnlyHeaders = castSourceHeaders(storageHolder.storageModel?.headers.orEmpty(), videoScreen.referer)
-    private val localFile = if (downloadOrStream) OfflineSubtitles.resolveVideoFile(context, showPath) else null
-    val subtitles = if (downloadOrStream) {
-        localFile?.let(OfflineSubtitles::find).orEmpty()
-    } else {
-        storageHolder.storageModel?.subtitles.orEmpty()
-    }
-    val mimeType = storageHolder.storageModel?.let(::streamMime)
-
-    // Sidecar is read off the main thread; until it resolves the tracker's mark is a no-op.
-    @Volatile
-    private var watchTarget: DownloadSidecar? = null
-
-    init {
-        viewModelScope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
-    }
-
-    // Marks the episode watched once, at 90%. Fed from the main thread only.
-    private val watchTracker = WatchProgressTracker {
-        val target = watchTarget ?: return@WatchProgressTracker
-        // Own scope: leaving the player clears the ViewModel and must not cancel the write.
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching { downloadReadMarker.onFinishedReading(target) }
-                .onFailure { if (it is CancellationException) throw it }
-        }
-    }
-
-    fun onPlaybackProgress(positionMs: Long, durationMs: Long) {
-        watchTracker.onProgress(positionMs, durationMs)
-    }
-
-    /** Where the resume position is kept: the episode URL for streams, since the resolved link is often signed and expires. */
-    val resumeKey = if (downloadOrStream) showPath else videoScreen.episodeUrl ?: showPath
-
-    /**
-     * Style as of player start, null until DataStore loads it (the player waits for it); later changes arrive
-     * through [subtitleSettings].
-     */
-    var initialSubtitleStyle by mutableStateOf<SubtitleStyle?>(null)
-        private set
-
-    /** Set together with [initialSubtitleStyle]. */
-    var defaultSubtitle: Int? = null
-        private set
-
-    /** Text tracks the player currently exposes; drives the CC sheet. */
-    var textTracks by mutableStateOf<List<TextTrackOption>>(emptyList())
+    private val localFile get() = session.localFile
+    val subtitles get() = session.subtitles
+    val mimeType get() = session.mimeType
+    val resumeKey get() = session.resumeKey
+    val initialSubtitleStyle get() = session.initialSubtitleStyle
+    val defaultSubtitle get() = session.defaultSubtitle
+    val textTracks get() = session.textTracks
     var subtitleSheetOpen by mutableStateOf(false)
 
-    fun updateTextTracks(tracks: Tracks) {
-        textTracks = tracks.groups
-            .filter { it.type == C.TRACK_TYPE_TEXT }
-            .map { group ->
-                val format = group.getTrackFormat(0)
-                TextTrackOption(group, embeddedTrackLabel(format.label, format.language), group.isSelected)
-            }
-        Log.d(TAG, "textTracks=${textTracks.map { "${it.group.getTrackFormat(0).language}|${it.label}|selected=${it.selected}" }}")
-    }
+    fun onPlaybackProgress(positionMs: Long, durationMs: Long) = session.onPlaybackProgress(positionMs, durationMs)
+    fun updateTextTracks(tracks: Tracks) = session.updateTextTracks(tracks)
+    fun selectTextTrack(option: TextTrackOption?) = session.selectTextTrack(option)
+    fun loadPosition(): Long = session.loadPosition()
+    fun savePosition(positionMs: Long) = session.savePosition(positionMs)
+    fun mediaSource(ignoreSsl: Boolean): MediaSource = session.mediaSource(ignoreSsl)
 
-    fun selectTextTrack(option: TextTrackOption?) {
-        val player = exoPlayer ?: return
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .apply {
-                if (option == null) {
-                    setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                } else {
-                    setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, 0))
-                }
-            }
-            .build()
-    }
-
-    var exoPlayer: ExoPlayer? by mutableStateOf(null)
+    var exoPlayer: ExoPlayer? by session::player
 
     /** Whether [exoPlayer] was built with the upscaling effects pipeline; kept with it across a rotation. */
     var exoPlayerHasUpscalingPipeline = false
@@ -227,18 +172,6 @@ class VideoViewModel(
 
     init {
         viewModelScope.launch { pictureZoom.persist() }
-        viewModelScope.launch {
-            val style = subtitleSettings.style.first()
-            defaultSubtitle = defaultSubtitleIndex(
-                subtitles,
-                Locale.getDefault().language,
-                Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
-                style.preferredLanguages,
-                style.skipSignsAndSongs,
-            )
-            initialSubtitleStyle = style
-            Log.d(TAG, "subtitles=${subtitles.map { it.lang + "|" + it.url }} default=$defaultSubtitle")
-        }
         viewModelScope.launch(Dispatchers.IO) {
             batteryInformation.composeSetupFlow(
                 Color.White
@@ -280,6 +213,7 @@ class VideoViewModel(
         storageHolder.showTitle = null
         storageHolder.posterUrl = null
         storageHolder.showUrl = null
+        storageHolder.nowPlaying = null
     }
 }
 
@@ -344,30 +278,8 @@ enum class VideoPlayerVisibility {
 
 data class TextTrackOption(val group: Tracks.Group, val label: String, val selected: Boolean)
 
-private const val TAG = "AnimeWorldPlayer"
-
 /** Resume positions of streams, keyed by episode URL. Downloads keep theirs in the "videos" prefs, keyed by path. */
 fun Context.streamPositions(): SharedPreferences = getSharedPreferences("stream_positions", Context.MODE_PRIVATE)
-
-/** The saved position for [viewModel]'s video: "videos" holds downloads (by path), [streamPositions] holds streams. */
-internal fun Context.loadPosition(viewModel: VideoViewModel): Long {
-    val videos = getSharedPreferences("videos", Context.MODE_PRIVATE)
-    if (viewModel.downloadOrStream) return videos.getLong(viewModel.resumeKey, 0)
-    // Older versions saved stream positions in "videos" under the resolved link.
-    return streamPositions().getLong(viewModel.resumeKey, -1L).takeIf { it >= 0 } ?: videos.getLong(viewModel.showPath, 0)
-}
-
-internal fun Context.savePosition(viewModel: VideoViewModel, positionMs: Long) {
-    val videos = getSharedPreferences("videos", Context.MODE_PRIVATE)
-    if (viewModel.downloadOrStream) {
-        videos.edit().putLong(viewModel.resumeKey, positionMs).apply()
-    } else {
-        streamPositions().edit().putLong(viewModel.resumeKey, positionMs).apply()
-        // Drop the stream positions older versions left in "videos" under resolved, usually expired, links.
-        val stale = videos.all.keys.filter { it.startsWith("http://") || it.startsWith("https://") }
-        if (stale.isNotEmpty()) videos.edit().apply { stale.forEach(::remove) }.apply()
-    }
-}
 
 data class VideoInfo(val currentPosition: Long, val duration: Long, val buffered: Long)
 
@@ -417,7 +329,7 @@ fun Context.getMediaSource(
         .setSubtitleConfigurations(
             subtitles.mapIndexed { index, it ->
                 MediaItem.SubtitleConfiguration.Builder(it.url.toUri())
-                    .setMimeType(subtitleMime(it.url))
+                    .setMimeType(subtitleFormatFromUrl(it.url)?.mime ?: UNKNOWN_SUBTITLE_MIME)
                     .setLanguage(it.lang)
                     .setLabel(it.lang)
                     // Unflagged sidecar tracks whose language doesn't match a preference are never auto-selected.
@@ -427,7 +339,9 @@ fun Context.getMediaSource(
         )
         .build()
     // Only DefaultMediaSourceFactory merges sidecar subtitle configurations.
-    return DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(mediaItem)
+    return DefaultMediaSourceFactory(dataSourceFactory)
+        .setSubtitleParserFactory(SidecarSubtitleParserFactory())
+        .createMediaSource(mediaItem)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

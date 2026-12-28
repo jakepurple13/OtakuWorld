@@ -1,11 +1,6 @@
 <resources>
 
-    <style name="Theme.OtakuWorld" parent="@style/Theme.Leanback" />
-
-    <style name="Theme.OtakuWorld.LeanbackPreferences" parent="Theme.Leanback">
-        <item name="preferenceTheme">@style/PreferenceThemeOverlay.v14.Leanback</item>
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">true</item>
+    <style name="Theme.OtakuWorld" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
     </style>
 </resources>

@@ -28,7 +28,6 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import com.programmersbox.anime.shared.cast.SubtitleFormat as VttSource
 
 @Serializable
 data class EpisodeDownloadRequest(
@@ -358,7 +357,7 @@ class EpisodeDownloader(
                 val bytes = fetchBytes(subtitle.url, request.headers + subtitle.headers)
                 val format = subtitleFormat(subtitle.url, bytes.copyOf(minOf(bytes.size, 64)).decodeToString())
                 val (sidecarFormat, sidecarBytes) =
-                    if (vttSubtitles) SubtitleFormat.Vtt to toWebVtt(bytes.decodeToString(), format.toVttSource()).encodeToByteArray()
+                    if (vttSubtitles) SubtitleFormat.Vtt to toWebVtt(bytes.decodeToString(), format).encodeToByteArray()
                     else format to bytes
                 val name = sidecarName(base, index, subtitle.lang, sidecarFormat)
                 writeAtomically(File(folder, name), sidecarBytes, written)
@@ -379,12 +378,6 @@ class EpisodeDownloader(
         } catch (e: IOException) {
             warn("Failed to write subtitle index for $base", e)
         }
-    }
-
-    private fun SubtitleFormat.toVttSource(): VttSource = when (this) {
-        SubtitleFormat.Vtt -> VttSource.Vtt
-        SubtitleFormat.Srt -> VttSource.Srt
-        SubtitleFormat.Ass -> VttSource.Ass
     }
 
     internal fun writeAtomically(target: File, bytes: ByteArray, written: MutableList<File>) {

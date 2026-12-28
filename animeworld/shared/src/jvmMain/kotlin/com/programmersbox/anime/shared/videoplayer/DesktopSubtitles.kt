@@ -17,11 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.programmersbox.anime.shared.cast.SubtitleFormat
 import com.programmersbox.anime.shared.cast.VttCue
 import com.programmersbox.anime.shared.cast.cueAt
 import com.programmersbox.anime.shared.cast.parseVttCues
 import com.programmersbox.anime.shared.cast.toWebVtt
+import com.programmersbox.anime.shared.downloads.subtitleFormat
 import com.programmersbox.anime.shared.subtitles.CaptionCue
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.subtitles.toCaptionSpec
@@ -108,7 +108,7 @@ class SubtitleCueLoader(private val client: OkHttpClient, private val streamHead
                 response.body.string()
             }
         }
-        parseVttCues(toWebVtt(text, SubtitleFormat.fromUrl(sub.url)))
+        parseVttCues(toWebVtt(text, subtitleFormat(sub.url, text)))
     }
 }
 

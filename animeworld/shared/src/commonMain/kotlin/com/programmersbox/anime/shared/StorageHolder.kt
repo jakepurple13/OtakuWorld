@@ -1,5 +1,7 @@
 package com.programmersbox.anime.shared
 
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 
 class StorageHolder {
@@ -14,4 +16,9 @@ class StorageHolder {
 
     /** The episode's source service name, for analytics (named through TelemetrySourceNamer when sent). */
     var sourceName: String? = null
+
+    /** The show and episode [storageModel] came from, for a player that offers other episodes. */
+    var nowPlaying: NowPlaying? = null
 }
+
+data class NowPlaying(val show: KmpInfoModel, val episode: KmpChapterModel)
