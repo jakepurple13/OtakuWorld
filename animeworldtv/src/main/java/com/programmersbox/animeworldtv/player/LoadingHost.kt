@@ -111,14 +111,18 @@ internal class LoadingHostState(private val loader: EpisodeLoader, private val t
     val load: EpisodeLoadState?
         get() = loader.state?.takeIf { it.action == EpisodeAction.Play && it !== opened && !hasPlayer(it) && loader.loadNumber != cancelled }
 
+    /** The load that waits for the choice of a server, which may also be a download. That is all a download shows. */
+    val choosing: EpisodeLoadState?
+        get() = loader.state?.takeIf { it.step is EpisodeLoadStep.ChooseSource && loader.loadNumber != cancelled }
+
     /** Set by [LoadingHost] once it has drawn its last change. */
     internal var isShown by mutableStateOf(false)
 
     /**
-     * While true the pages refuse focus and the remote. True as soon as there is a [load], but false only after
+     * While true the pages refuse focus and the remote. True as soon as there is a [load] or a choice, but false only after
      * [LoadingHost] has let go of focus, or the page couldn't take it back.
      */
-    val coversPages: Boolean get() = load != null || isShown
+    val coversPages: Boolean get() = load != null || choosing != null || isShown
 
     fun decide(decision: EpisodeLoadDecision) {
         if (decision == EpisodeLoadDecision.Cancel) {
@@ -143,21 +147,26 @@ internal fun rememberLoadingHostState(loader: EpisodeLoader, topPage: () -> NavK
     return state
 }
 
-/** What is between pressing Play and the player: the choice of a server, and a full screen for everything else. */
+/**
+ * What is between pressing Play and the player: the choice of a server, and a full screen for everything else. A download
+ * only asks for the server.
+ */
 @Composable
 internal fun LoadingHost(state: LoadingHostState) {
     val load = state.load
-    val choice = load?.step as? EpisodeLoadStep.ChooseSource
+    val choosing = state.choosing
+    val choice = choosing?.step as? EpisodeLoadStep.ChooseSource
+    val isShown = load != null || choosing != null
     fun cancel() = state.decide(EpisodeLoadDecision.Cancel)
 
     // After the panel's own effects
-    SideEffect { state.isShown = load != null }
+    SideEffect { state.isShown = isShown }
     // Added for each load, so that it comes before the handlers of the page and the side menu
-    if (load != null) BackHandler { cancel() }
+    if (isShown) BackHandler { cancel() }
     LoadingScreen(load.takeIf { choice == null }, state::decide)
     TvPanel(
         visible = choice != null,
-        title = "Play ${load?.episodeName.orEmpty()}",
+        title = "${if (choosing?.action == EpisodeAction.Download) "Download" else "Play"} ${choosing?.episodeName.orEmpty()}",
         subtitle = "Choose a stream",
         items = remember(choice) {
             choice?.sources.orEmpty().toPanelItems { state.decide(EpisodeLoadDecision.Pick(it)) }

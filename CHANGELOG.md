@@ -170,14 +170,25 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 #### New Features
 
 - **AnimeWorld TV is back**, rebuilt for the TV remote:
-  - A side menu switches between **Home**, **Search**, **Browse**, and **Extensions**
+  - A side menu switches between **Home**, **Search**, **Browse**, **Library**, **Updates**,
+    **Downloads**, and **Extensions**
   - **Home** shows what you were watching, new episodes of your favorites, recent titles, and your
     lists. A large panel describes the title you're on. OK on a **Continue watching** card plays it
   - **Search** looks through every source while you type, with the remote, a keyboard, or your voice
   - **Browse** shows a source's recent and popular titles
+  - **Library** has your favorites with filters, sorting and search, your lists, your history, and
+    your bookmarks and notes. You can create, rename, sort and delete lists on the TV. Lists that
+    are locked on your phone never appear
+  - **Updates** shows new episodes by day and checks for more when you ask. It lists which sources
+    failed and why, and **Yesterday** shows what you watched the day before
+  - **Downloads** saves episodes on the TV or on a USB drive and plays them without internet. **Free
+    up space** picks the episodes you've already watched
+  - Hold OK on any title to add it to your favorites or to a list
   - **Extensions** installs, updates, trusts, and uninstalls extensions, and adds repo links
   - A show's page has its episodes, **Play** or **Resume**, and watched marks. Hold OK on an episode
-    to mark it, or all the episodes before it. If a title fails to load, you can search other sources
+    to mark it, or all the episodes before it, to bookmark it, or to download it. If a title fails
+    to load, you can search other sources
+  - Write notes, set moods, and hide a favorite from updates on its page
   - Pick a server when there are several, and the episode carries on from where you stopped
   - Near the end of an episode, a 10 second countdown starts the next one. Press **Stay** to stop it,
     or turn off **Autoplay next episode** in the player

@@ -3,24 +3,48 @@ package com.programmersbox.animeworldtv
 import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.downloads.DownloadQueueSource
+import com.programmersbox.anime.shared.downloads.QueuedDownload
+import com.programmersbox.anime.shared.downloads.QueuedDownloadState
+import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
+import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.episodeVideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.details.TitleEdits
+import com.programmersbox.animeworldtv.downloads.DownloadDrive
+import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
+import com.programmersbox.animeworldtv.downloads.EpisodeFiles
+import com.programmersbox.animeworldtv.downloads.SavedEpisode
+import com.programmersbox.animeworldtv.downloads.isLive
+import com.programmersbox.animeworldtv.downloads.sayNotDeleted
+import com.programmersbox.animeworldtv.downloads.toVideoScreen
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.library.ContinuingViewModel
+import com.programmersbox.animeworldtv.library.SavedViewModel
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
+import com.programmersbox.animeworldtv.player.clear
+import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
+import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
@@ -28,6 +52,8 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
+import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
@@ -35,13 +61,28 @@ import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.telemetry.events.DownloadStarted
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.binds
 import org.koin.dsl.module
+
+/** With less than this, a download doesn't start: a TV with full storage misbehaves. */
+private const val MIN_FREE_BYTES = 500_000_000L
 
 private val tvNavigationModule = module {
     single { Navigation3Actions(TvHome) } binds arrayOf(NavigationActions::class, Navigator::class)
@@ -55,8 +96,17 @@ val tvAppModule = module {
     singleOf(::ContinueWatchingLog)
     viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
+    viewModelOf(::TitlesViewModel)
+    viewModelOf(::ContinuingViewModel)
+    viewModelOf(::SavedViewModel)
+    viewModelOf(::UpdatesViewModel)
+    viewModelOf(::DownloadsViewModel)
+    singleOf(::StartEpisode)
+    singleOf(::TitleEdits)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
-    single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
+    singleOf(::DownloadQueueSource)
+    single { EpisodeFiles(get<Context>(), get<DownloadQueueSource>()::observe) }
+    single { DownloadSidecarRoots { get<EpisodeFiles>().drives().map { it.folder.path } } }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
@@ -68,11 +118,23 @@ val tvAppModule = module {
 }
 
 class GenericAnimeTv(
+    private val context: Context,
     private val storageHolder: StorageHolder,
     private val watchLog: WatchLog,
+    private val episodeFiles: EpisodeFiles,
+    private val downloadQueue: DownloadQueueSource,
+    private val dataStoreHandling: DataStoreHandling,
     private val notifier: InAppNotifier,
     appConfig: AppConfig,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
+
+    // Its own, because the page that started a download may be gone before the source answers
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            Log.e("GenericAnimeTv", "Download not started", error)
+            notifier.error("Couldn't start the download", error.message)
+        }
+    )
 
     private var pagesOpened = 0
 
@@ -96,10 +158,17 @@ class GenericAnimeTv(
     ) {
         val loads = episodeLoader.loadNumber
         super.loadToPlay(model, infoModel, navController, seedColor, preferredStream)
-        // The loader was busy and ignored this one. Mostly it still waits for a source that doesn't notice the cancelling.
-        if (episodeLoader.loadNumber == loads) {
-            notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
-        }
+        if (episodeLoader.loadNumber == loads) sayBusy()
+    }
+
+    /** The loader was busy and ignored an episode. Mostly it still waits for a source that doesn't notice the cancelling. */
+    private fun sayBusy() {
+        val isDownload = episodeLoader.state?.action == EpisodeAction.Download
+        notifier.info(
+            if (isDownload) "Another download is still starting" else "The last episode is still stopping",
+            "Try again in a moment",
+            key = "episodeStopping",
+        )
     }
 
     override fun playOrCast(
@@ -123,19 +192,153 @@ class GenericAnimeTv(
         if (!isReload) watchLog.onEpisodeStarted(infoModel)
     }
 
-    // The TV has no downloads yet
-    override fun canStartDownload(): Boolean = false
+    /** Plays the file without asking any source. */
+    fun playSaved(episode: SavedEpisode, navController: NavigationActions) {
+        // The player would play what is held instead
+        storageHolder.clear()
+        navController.navigate(episode.toVideoScreen().copy(seedColor = ++pagesOpened))
+    }
+
+    /** Where a download of [episode] goes now. Null, after telling the user why, when it can't start. */
+    private suspend fun driveForDownload(episode: KmpChapterModel, show: KmpInfoModel): DownloadDrive? {
+        val chosen = dataStoreHandling.tvDownloadDrive.get()
+        val drive = episodeFiles.drives().find { it.id == chosen }
+        when {
+            drive == null && chosen.isEmpty() -> notifier.error("The TV's storage isn't available")
+            drive == null -> notifier.error("The USB drive isn't connected", "Connect it, or choose where to save in Downloads")
+            drive.freeBytes < MIN_FREE_BYTES -> notifier.error("Not enough space", "Less than 500 MB is free on ${drive.name}")
+            else -> {
+                // The queue knows downloads by folder and title. It would drop this one, or start it in place of the other.
+                val key = "${drive.folder.path}/${downloadTitle(show.title, episode)}"
+                if (episodeFiles.queue().first().none { it.key == key && it.isLive }) return drive
+                val other = episodeFiles.episodeUrl(key)
+                if (other == null || other == episode.url) {
+                    notifier.info("This episode is already downloading")
+                } else {
+                    notifier.error("An episode with the same name is downloading", "Try again when it is done")
+                }
+            }
+        }
+        return null
+    }
 
     override fun downloadChapter(
         model: KmpChapterModel,
         allChapters: List<KmpChapterModel>,
         infoModel: KmpInfoModel,
         navController: NavigationActions,
-    ) = Unit
+    ) {
+        scope.launch {
+            if (driveForDownload(model, infoModel) == null) return@launch
+            val loads = episodeLoader.loadNumber
+            loadForDownload(model, infoModel)
+            if (episodeLoader.loadNumber == loads) sayBusy()
+        }
+    }
 
-    override suspend fun enqueueResolved(storage: KmpStorage, model: KmpChapterModel, infoModel: KmpInfoModel) = Unit
+    override suspend fun enqueueResolved(storage: KmpStorage, model: KmpChapterModel, infoModel: KmpInfoModel) {
+        if (storage.isDash) {
+            notifier.error("This source can't be downloaded")
+            return
+        }
+        // Again, because choosing a server takes time
+        val drive = driveForDownload(model, infoModel) ?: return
+        runCatching { koinAnalytics().log(DownloadStarted(koinSourceName(model.source.serviceName), "anime")) }
+        enqueueEpisodeDownload(context, episodeDownloadRequest(storage, model, infoModel, "${drive.folder.path}/"))
+        notifier.success("Download started")
+    }
 
-    override fun onNoDownloadSources(model: KmpChapterModel) = Unit
+    /** The downloader can't put the pieces of these together. It would save their playlist as the video. */
+    private val KmpStorage.isDash
+        get() = mimeType?.substringBefore(';')?.trim().equals("application/dash+xml", ignoreCase = true) ||
+            link.orEmpty().substringBefore('#').substringBefore('?').endsWith(".mpd", ignoreCase = true)
+
+    /** By the episode's URL. One without an entry has no download. A negative fraction stands for an unknown length. */
+    override fun observeChapterDownloadStates(
+        chapters: List<KmpChapterModel>,
+        mangaTitle: String,
+    ): Flow<Map<String, ChapterDownloadUiState>> {
+        // Only for downloads whose request doesn't say which episode it is
+        val byTitle = chapters.groupBy { downloadTitle(mangaTitle, it) }
+        val urls = chapters.mapTo(HashSet()) { it.url }
+        return combine(
+            super<GenericSharedAnime>.observeChapterDownloadStates(chapters, mangaTitle),
+            episodeFiles.queue(),
+            episodeFiles.observeAll(),
+        ) { starting, now, downloads ->
+            // Only for how far they are. A row leaves it before its file is found, and would leave a gap.
+            val running = now.filter { it.state == QueuedDownloadState.Running }.associateBy { it.key }
+            buildMap {
+                downloads.saved.mapNotNull { it.sidecar?.chapterUrl }.filter { it in urls }.forEach { put(it, ChapterDownloadUiState.Downloaded) }
+                downloads.queue.forEach { row ->
+                    val state = when (row.state) {
+                        QueuedDownloadState.Running -> ChapterDownloadUiState.Downloading(running[row.key]?.progress ?: -1f)
+                        QueuedDownloadState.Waiting -> ChapterDownloadUiState.Queued
+                        QueuedDownloadState.Failed -> return@forEach
+                    }
+                    val url = downloads.episodeUrls[row.key]
+                    val episodes = if (url != null) listOf(url) else byTitle[row.title].orEmpty().map { it.url }
+                    episodes.filter { it in urls }.forEach { put(it, state) }
+                }
+                putAll(starting.filterKeys { it in urls })
+            }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
+    /** The one that [episodeDownloadRequest] gives a download. */
+    private fun downloadTitle(show: String, episode: KmpChapterModel) = "$show - ${episode.name}"
+
+    /** Also while its source is still asked for the link. */
+    fun cancelDownload(episode: KmpChapterModel, show: KmpInfoModel) {
+        val load = episodeLoader.state
+        if (load?.action == EpisodeAction.Download && load.episodeUrl == episode.url) {
+            episodeLoader.decide(EpisodeLoadDecision.Cancel)
+            return
+        }
+        scope.launch {
+            episodeFiles.queue().first()
+                .filter { it.isLive && it.isOf(episode, show) }
+                .forEach { downloadQueue.cancel(it.key) }
+        }
+    }
+
+    private fun QueuedDownload.isOf(episode: KmpChapterModel, show: KmpInfoModel): Boolean {
+        val url = episodeFiles.episodeUrl(key)
+        return if (url != null) url == episode.url else title == downloadTitle(show.title, episode)
+    }
+
+    /** Plays the newest file of [episode]. */
+    fun playDownload(episode: KmpChapterModel, navController: NavigationActions) {
+        scope.launch {
+            val saved = savedFiles(episode).firstOrNull()
+            if (saved == null) {
+                notifier.error("The download isn't there anymore")
+            } else {
+                withContext(Dispatchers.Main) { playSaved(saved, navController) }
+            }
+        }
+    }
+
+    /** Deletes [episode] from every drive that is connected. */
+    fun deleteDownload(episode: KmpChapterModel) {
+        scope.launch {
+            val saved = savedFiles(episode)
+            // None when their drive was pulled out a moment ago
+            if (saved.isEmpty() || episodeFiles.delete(saved).isNotEmpty()) notifier.sayNotDeleted(1)
+        }
+    }
+
+    private suspend fun savedFiles(episode: KmpChapterModel) =
+        episodeFiles.observe().first().filter { it.sidecar?.chapterUrl == episode.url }
+
+    override fun onNoDownloadSources(model: KmpChapterModel) {
+        notifier.error("No sources found for ${model.name}")
+    }
+
+    override fun onResolveFailed(storage: KmpStorage, error: Throwable) {
+        val name = listOfNotNull(storage.source, storage.quality).joinToString(" ").ifBlank { "stream" }
+        notifier.error("Couldn't load $name", error.message ?: error::class.simpleName)
+    }
 
     override fun deepLinkDetails(context: Context, itemModel: KmpItemModel?): PendingIntent? =
         deepLink(context, deepLinkDetailsUri(itemModel))

@@ -147,7 +147,7 @@ fun PlayerScreen(
         if (isStarting || !isTopPage()) return
         // While a cancelled load still blocks the loader, this one is refused. Then the video goes on. One that
         // ended is stopped anyway, because the page closes at the end.
-        if (episodeLoader.state == null || player?.playbackState == Player.STATE_ENDED) {
+        if (!episodeLoader.isBusy || player?.playbackState == Player.STATE_ENDED) {
             // An open panel would keep focus from what comes next
             panel = null
             viewModel.prepareToSwitch(changesServer = episode.url == current.url)

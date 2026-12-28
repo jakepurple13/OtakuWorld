@@ -19,7 +19,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
@@ -118,6 +120,9 @@ class EpisodeLoader(
 
     private val busy = Mutex()
 
+    /** Whether a call of [load] would return at once. Also true for a moment after [state] is gone, until the player has opened. */
+    val isBusy: Boolean get() = busy.isLocked
+
     /**
      * Only one load runs at a time; a call while another is active (including a Play's player hand-off) returns
      * immediately. A Play returns right after [onResolved]; the overlay is held until [finishHandoff] or a timeout.
@@ -147,10 +152,12 @@ class EpisodeLoader(
                 job.join()
             }
         } finally {
-            activeJob = null
-            // After a hand-off, the hand-off job owns the state, the lock and [handoff].
+            // After a hand-off, [holdHandoff] owns all of these. It may have freed the loader by now, for a load with its own job.
             if (!handedOff) {
+                activeJob = null
                 handoff = null
+                // Together, because a load that comes once the state is gone must not be refused
+                state = null
                 busy.unlock()
             }
         }
@@ -158,13 +165,16 @@ class EpisodeLoader(
 
     /** Holds [EpisodeLoadStep.OpeningPlayer] until [finishHandoff] or the timeout, then frees the loader. */
     private fun holdHandoff(wait: CompletableDeferred<Unit>) {
+        // Runs within finishHandoff, so the loader is free as soon as that returns
+        wait.invokeOnCompletion {
+            if (state?.step == EpisodeLoadStep.OpeningPlayer) state = null
+            activeJob = null
+            handoff = null
+            busy.unlock()
+        }
         handoffScope.launch { withTimeoutOrNull(HANDOFF_TIMEOUT_MS) { wait.await() } }
             // Runs even if the scope never starts the job, so the lock is always released.
-            .invokeOnCompletion {
-                if (state?.step == EpisodeLoadStep.OpeningPlayer) state = null
-                handoff = null
-                busy.unlock()
-            }
+            .invokeOnCompletion { wait.complete(Unit) }
     }
 
     private fun drainDecisions() {
@@ -194,13 +204,6 @@ class EpisodeLoader(
             )
         }
 
-        // Once released, a newer load may own the state, so the finally must not touch it.
-        var owned = true
-        fun release() {
-            state = null
-            owned = false
-        }
-
         // Cancel never comes through the channel (it cancels the job), and a decision left over from a
         // double tap on a fading-out button is ignored instead of ending the load.
         suspend fun awaitDecision(accept: (EpisodeLoadDecision) -> Boolean): EpisodeLoadDecision {
@@ -210,91 +213,88 @@ class EpisodeLoader(
             }
         }
 
-        try {
-            var sources: List<KmpStorage>
-            while (true) {
-                show(EpisodeLoadStep.FetchingSources)
-                sources = try {
-                    model.getChapterInfo().firstOrNull().orEmpty()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    emptyList()
+        var sources: List<KmpStorage>
+        while (true) {
+            show(EpisodeLoadStep.FetchingSources)
+            sources = try {
+                model.getChapterInfo().firstOrNull().orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (sources.isNotEmpty()) {
+                if (action == EpisodeAction.Play) {
+                    // Telemetry must never break playback (some sources throw from serviceName)
+                    runCatching { analytics().log(EpisodePlayRequested(sourceName(model.source.serviceName), sources.size)) }
                 }
-                if (sources.isNotEmpty()) {
-                    if (action == EpisodeAction.Play) {
-                        // Telemetry must never break playback (some sources throw from serviceName)
-                        runCatching { analytics().log(EpisodePlayRequested(sourceName(model.source.serviceName), sources.size)) }
-                    }
-                    break
-                }
+                break
+            }
 
-                if (action == EpisodeAction.Download) {
-                    release()
-                    onDownloadFailed(null, null)
-                    return false
-                }
+            if (action == EpisodeAction.Download) {
+                state = null
+                onDownloadFailed(null, null)
+                return false
+            }
+            drainDecisions()
+            show(EpisodeLoadStep.Failed("No sources found for ${model.name}", null, false))
+            awaitDecision { it == EpisodeLoadDecision.Retry }
+        }
+
+        var storage: KmpStorage? = sources.singleOrNull()
+        var label: String? = null
+        // Taken early, as the label is, because a source may change the storage while it resolves it
+        var key = storage?.key()
+        if (storage == null && preferredStream != null) {
+            storage = sources.firstOrNull { it.key() == preferredStream }
+            label = storage?.label()
+            key = storage?.key()
+        }
+        while (true) {
+            val current = storage ?: run {
                 drainDecisions()
-                show(EpisodeLoadStep.Failed("No sources found for ${model.name}", null, false))
-                awaitDecision { it == EpisodeLoadDecision.Retry }
+                show(EpisodeLoadStep.ChooseSource(sources))
+                val picked = (awaitDecision { it is EpisodeLoadDecision.Pick } as EpisodeLoadDecision.Pick).storage
+                label = picked.label()
+                key = picked.key()
+                picked
             }
+            storage = current
 
-            var storage: KmpStorage? = sources.singleOrNull()
-            var label: String? = null
-            // Taken early, as the label is, because a source may change the storage while it resolves it
-            var key = storage?.key()
-            if (storage == null && preferredStream != null) {
-                storage = sources.firstOrNull { it.key() == preferredStream }
-                label = storage?.label()
-                key = storage?.key()
-            }
-            while (true) {
-                val current = storage ?: run {
-                    drainDecisions()
-                    show(EpisodeLoadStep.ChooseSource(sources))
-                    val picked = (awaitDecision { it is EpisodeLoadDecision.Pick } as EpisodeLoadDecision.Pick).storage
-                    label = picked.label()
-                    key = picked.key()
-                    picked
-                }
-                storage = current
-
-                show(EpisodeLoadStep.Resolving(label))
-                val resolved = try {
-                    resolveStream(model, current)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (action == EpisodeAction.Download) {
-                        release()
-                        onDownloadFailed(current, e)
-                        return false
-                    }
-                    val canPickOther = sources.size > 1
-                    drainDecisions()
-                    show(EpisodeLoadStep.Failed("Couldn't load ${model.name}", e.message, canPickOther))
-                    val decision = awaitDecision {
-                        it == EpisodeLoadDecision.Retry || (canPickOther && it == EpisodeLoadDecision.PickOther)
-                    }
-                    if (decision == EpisodeLoadDecision.PickOther) storage = null
-                    continue
-                }
+            show(EpisodeLoadStep.Resolving(label))
+            val resolved = try {
+                resolveStream(model, current)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 if (action == EpisodeAction.Download) {
-                    release()
-                    onResolved(resolved)
+                    state = null
+                    onDownloadFailed(current, e)
                     return false
                 }
-                val wait = CompletableDeferred<Unit>().also { handoff = it }
-                show(EpisodeLoadStep.OpeningPlayer)
-                onResolved(resolved)
-                playedStream = key
-                // No suspension from here on: the hand-off job takes over the state and the lock.
-                owned = false
-                holdHandoff(wait)
-                return true
+                val canPickOther = sources.size > 1
+                drainDecisions()
+                show(EpisodeLoadStep.Failed("Couldn't load ${model.name}", e.message, canPickOther))
+                val decision = awaitDecision {
+                    it == EpisodeLoadDecision.Retry || (canPickOther && it == EpisodeLoadDecision.PickOther)
+                }
+                if (decision == EpisodeLoadDecision.PickOther) storage = null
+                continue
             }
-        } finally {
-            if (owned) state = null
+            if (action == EpisodeAction.Download) {
+                state = null
+                onResolved(resolved)
+                return false
+            }
+            val wait = CompletableDeferred<Unit>().also { handoff = it }
+            show(EpisodeLoadStep.OpeningPlayer)
+            // Before the hand-over, because opening the player can cancel this: the page that started it may be the one replaced
+            // Not for a load that was cancelled while its source blocked the thread: that one opens nothing.
+            if (currentCoroutineContext().isActive) playedStream = key
+            onResolved(resolved)
+            // No suspension from here on: the hand-off takes over the state and the lock.
+            holdHandoff(wait)
+            return true
         }
     }
 }

@@ -31,6 +31,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpmodels.KmpApiService
@@ -96,9 +98,14 @@ class BrowseScreenTest {
         getExtensions = { calls += "extensions" },
     )
 
+    private val lists by lazy { TestLists(compose.activity) }
+
     private fun show(state: BrowseUi = ui) {
         ui = state
-        val koin = koinApplication { modules(module { single { SharedCoverBitmaps() } }) }
+        val koin = koinApplication { modules(module {
+            single { SharedCoverBitmaps() }
+            single { lists.repository }
+        }) }
         compose.setContent { KoinIsolatedContext(koin) { TvTheme { BrowseContent(ui, actions) } } }
     }
 
@@ -454,6 +461,23 @@ class BrowseScreenTest {
         compose.hold(Key.DirectionCenter)
         compose.press(Key.DirectionCenter)
         assertEquals(listOf("favorite Show 0 true", "favorite Show 1 false", "open Show 1"), calls)
+    }
+
+    @Test
+    fun every_cover_has_add_to_list() {
+        lists.put("Rainy days")
+        show()
+        compose.press(Key.DirectionRight)
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Add to list")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Rainy days")
+        compose.press(Key.DirectionCenter)
+        compose.pressBack()
+
+        assertEquals(listOf(cover(1).url), lists.urls("Rainy days"))
+        assertFocused("Show 1")
     }
 
     @Test

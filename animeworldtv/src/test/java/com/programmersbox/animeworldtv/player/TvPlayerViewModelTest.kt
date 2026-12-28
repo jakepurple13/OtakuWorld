@@ -18,6 +18,8 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.animeworldtv.downloads.SavedEpisode
+import com.programmersbox.animeworldtv.downloads.toVideoScreen
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.kmpmodels.KmpApiService
@@ -41,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
@@ -449,5 +452,24 @@ class TvPlayerViewModelTest {
         assertEquals(C.AUDIO_CONTENT_TYPE_MOVIE, player.audioAttributes.contentType)
         assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
         player.release()
+    }
+
+    @Test
+    fun playing_a_file_forgets_the_last_stream() {
+        holder.hold(KmpStorage(link = "https://cdn.example/1.mp4", quality = "1080p"), episodes[0], show)
+        val file = File(context.filesDir, "Tea House - Part 7.mp4").apply { writeText("video") }
+        val screen = SavedEpisode(file, "Tea House", "Part 7", null, 5, 0, "").toVideoScreen()
+
+        holder.clear()
+        val viewModel = TvPlayerViewModel(
+            screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context), testContinueWatchingLog(context),
+            buildPlayer = { TestPlayer().asExoPlayer() },
+        ).also { stores += ViewModelStore().apply { put("player", it) } }
+
+        assertEquals("Tea House - Part 7", screen.showName)
+        assertEquals(file, viewModel.session.localFile)
+        assertTrue(viewModel.session.downloadOrStream)
+        assertNull(viewModel.nowPlaying)
+        assertNull(viewModel.server)
     }
 }

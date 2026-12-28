@@ -14,14 +14,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -46,34 +56,58 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.shell.GoBackMessage
+import com.programmersbox.animeworldtv.shell.goToOtherDetails
+import com.programmersbox.animeworldtv.titles.AddToListPanel
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
 import com.programmersbox.animeworldtv.ui.TvCoverBackground
+import com.programmersbox.animeworldtv.ui.TvFocusMemory
+import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
-import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.presentation.details.DetailState
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 private val AboutWidth = 440.dp
 private val DetailsCoverShape = RoundedCornerShape(12.dp)
@@ -81,6 +115,10 @@ private val DetailsCoverShape = RoundedCornerShape(12.dp)
 // Focus keys. Those of the lists have a prefix, so they can't be one of these.
 private const val PLAY = "play"
 private const val FAVORITE = "favorite"
+private const val LIST = "list"
+private const val FIND = "find"
+private const val NOTES = "notes"
+private const val TRANSLATE = "translate"
 private const val MORE = "more"
 private const val REFRESH = "refresh"
 private const val RETRY = "retry"
@@ -97,6 +135,14 @@ private const val SEARCH = "search"
  * @param refreshing the source is asked again
  * @param failed the source didn't answer, and there is nothing older to show
  * @param otherSources what the search for this title in other sources has so far. Null when there was none.
+ * @param bookmarks the URLs of the bookmarked episodes
+ * @param note null when there is none, and also until [noteLoaded]
+ * @param updatesOff whether its new episodes are left out of the updates. Null when it isn't a favorite.
+ * @param canTranslate whether there is a description, and something to translate it with
+ * @param ownMoods the moods that the user made, those of other titles too
+ * @param downloads the downloads and saved files, by the URL of the episode. It changes several times a second, so read it
+ * where it is shown.
+ * @param startEpisode the URL of the episode that has focus first
  */
 data class DetailsUi(
     val item: KmpItemModel,
@@ -109,6 +155,16 @@ data class DetailsUi(
     val refreshing: Boolean = false,
     val failed: Boolean = false,
     val otherSources: List<OtherSourceRow>? = null,
+    val bookmarks: Set<String> = emptySet(),
+    val note: String? = null,
+    val noteLoaded: Boolean = true,
+    val updatesOff: Boolean? = null,
+    val canTranslate: Boolean = false,
+    val translating: Boolean = false,
+    val moods: List<String> = emptyList(),
+    val ownMoods: List<String> = emptyList(),
+    val downloads: Map<String, ChapterDownloadUiState> = emptyMap(),
+    val startEpisode: String? = null,
 )
 
 class DetailsActions(
@@ -119,6 +175,20 @@ class DetailsActions(
     val refresh: () -> Unit,
     val searchOtherSources: () -> Unit,
     val open: (KmpItemModel) -> Unit,
+    /** Opens Search with this title. [searchOtherSources] stays on the page. */
+    val findInOtherSources: () -> Unit,
+    val translate: () -> Unit,
+    /** A blank text deletes the note. */
+    val saveNote: (String) -> Unit,
+    val setBookmark: (KmpChapterModel, bookmarked: Boolean) -> Unit,
+    val setUpdatesOff: (Boolean) -> Unit,
+    val toggleMood: (String) -> Unit,
+    val createMood: (String) -> Unit,
+    val download: (KmpChapterModel) -> Unit,
+    val cancelDownload: (KmpChapterModel) -> Unit,
+    /** Plays the file. [play] asks the source. */
+    val playDownload: (KmpChapterModel) -> Unit,
+    val deleteDownload: (KmpChapterModel) -> Unit,
 )
 
 /** One title and its episodes. */
@@ -129,15 +199,25 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
         GoBackMessage("The extension for this title isn't installed")
         return
     }
-    val genericInfo = koinInject<KmpGenericInfo>()
-    val navActions = LocalNavActions.current
-    val actions = remember(viewModel, genericInfo, navActions) {
+    val anime = koinInject<GenericAnimeTv>()
+    val navActions = checkNotNull(LocalNav3Actions.current)
+    val edits = koinInject<TitleEdits>()
+    val startEpisodes = koinInject<StartEpisode>()
+    val startEpisode = remember(viewModel) { startEpisodes.take(item.url) }
+    val translatorModels = koinInject<TranslationModelHandler>()
+    val info = viewModel.info
+    // By what the source calls the title, as in the other apps
+    val notes = info?.let { koinViewModel<DetailsNotesViewModel>(key = "notes:${it.url}") { parametersOf(it.url, it.title) } }
+    val notesDao = koinInject<NotesDao>()
+    val savedNote = info?.let { viewModel(key = "note:${it.url}") { SavedNoteText(notesDao, it.url) } }?.state?.collectAsState()?.value
+    val translation = rememberDescriptionTranslation(viewModel)
+    val actions = remember(viewModel, anime, navActions, edits, notes, translation, startEpisodes) {
         DetailsActions(
             play = { episode ->
                 val info = viewModel.info
                 // Not the page's own scope: the page may be gone before the player has everything
                 if (info != null) viewModel.viewModelScope.launch(Dispatchers.IO) {
-                    genericInfo.chapterOnClick(episode, info.chapters, info, navActions)
+                    anime.chapterOnClick(episode, info.chapters, info, navActions)
                 }
             },
             toggleFavorite = {
@@ -147,11 +227,27 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             markAllWatched = { viewModel.markChaptersAs(it, read = true) },
             refresh = viewModel::refresh,
             searchOtherSources = viewModel::searchOtherSources,
-            open = { navActions.replaceDetails(it, OpenedFrom.DETAILS) },
+            open = {
+                startEpisodes.put(it.url, null)
+                navActions.goToOtherDetails(it, OpenedFrom.DETAILS)
+            },
+            findInOtherSources = { navActions.navigate(FindTitle(item.title)) },
+            translate = translation::start,
+            saveNote = { text -> if (notes != null) edits.saveNote(notes, text) },
+            setBookmark = { episode, bookmarked ->
+                if (bookmarked) edits.addBookmark(item, episode) else edits.removeBookmark(episode.url)
+            },
+            setUpdatesOff = { off -> viewModel.dbModel?.let { edits.setUpdatesOff(it, off) } },
+            toggleMood = { edits.toggleMood(item.url, it) },
+            createMood = { edits.createMood(item.url, it) },
+            download = { episode -> viewModel.info?.let { anime.downloadChapter(episode, it.chapters, it, navActions) } },
+            cancelDownload = { episode -> viewModel.info?.let { anime.cancelDownload(episode, it) } },
+            playDownload = { anime.playDownload(it, navActions) },
+            deleteDownload = anime::deleteDownload,
         )
     }
-    val info = viewModel.info
     val watched by remember(viewModel) { derivedStateOf { viewModel.chapters.mapTo(mutableSetOf()) { it.url } } }
+    val bookmarks by remember(viewModel) { derivedStateOf { viewModel.bookmarkedChapterUrls.toSet() } }
     DetailsContent(
         ui = DetailsUi(
             item = item,
@@ -164,9 +260,71 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             refreshing = viewModel.isRefreshing,
             failed = viewModel.currentState is DetailState.Error,
             otherSources = viewModel.otherSources,
+            bookmarks = bookmarks,
+            note = savedNote?.text,
+            noteLoaded = savedNote != null,
+            updatesOff = viewModel.dbModel?.takeIf { viewModel.favoriteListener }?.let { !it.shouldCheckForUpdate },
+            // Not the view model's description, which says so when there is none
+            canTranslate = translatorModels.isAvailable && !info?.description.isNullOrBlank(),
+            translating = translation.isRunning,
+            moods = viewModel.moods.moods.collectAsState().value,
+            ownMoods = viewModel.moods.customMoods.collectAsState().value,
+            downloads = viewModel.downloadStates,
+            startEpisode = startEpisode,
         ),
         actions = actions,
     )
+}
+
+/** The note about the show with [url]. The state of the shared view model is null both while it loads and without a note. */
+private class SavedNoteText(notesDao: NotesDao, url: String) : ViewModel() {
+    class Answer(val text: String?)
+
+    /** Null until the database has answered. */
+    val state: StateFlow<Answer?> = notesDao.getNote(url)
+        .map { Answer(it?.content) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+}
+
+/** The view model can translate too, but takes the app down when that fails, such as while offline. */
+@Stable
+private class DescriptionTranslation(
+    private val viewModel: DetailsViewModel,
+    private val handler: TranslationHandler,
+    private val notifier: InAppNotifier,
+) {
+    var isRunning by mutableStateOf(false)
+        private set
+
+    fun start() {
+        val text = viewModel.info?.description ?: return
+        if (isRunning) return
+        isRunning = true
+        viewModel.viewModelScope.launch {
+            try {
+                val translated = withContext(Dispatchers.IO) { handler.translate(text) }
+                viewModel.description = translated
+                if (translated == text) notifier.info("There was nothing to translate")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notifier.error("Couldn't translate the description", e.message)
+            } finally {
+                isRunning = false
+            }
+        }
+    }
+
+    fun close() = handler.clear()
+}
+
+@Composable
+private fun rememberDescriptionTranslation(viewModel: DetailsViewModel): DescriptionTranslation {
+    val handler = koinInject<TranslationHandler>()
+    val notifier = koinInject<InAppNotifier>()
+    val translation = remember(viewModel, handler, notifier) { DescriptionTranslation(viewModel, handler, notifier) }
+    DisposableEffect(translation) { onDispose(translation::close) }
+    return translation
 }
 
 /** The saved positions of the show's episodes. The player may still save one while this page is already back. */
@@ -185,6 +343,8 @@ private fun rememberPositions(info: KmpInfoModel?): Map<String, Long> {
     }
 }
 
+private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Moods }
+
 private enum class Body { Loading, Episodes, NoEpisodes, Failed }
 
 @Composable
@@ -201,14 +361,27 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
         when (body) {
             // It turns into the real one, so focus has nowhere to go when the episodes arrive
             Body.Loading -> listOf(PLAY)
-            Body.Episodes -> listOf(PLAY, FAVORITE, MORE)
-            Body.NoEpisodes -> listOf(FAVORITE, MORE)
+            Body.Episodes -> listOf(PLAY, FAVORITE)
+            Body.NoEpisodes -> listOf(FAVORITE)
             Body.Failed -> if (ui.otherSources == null) listOf(RETRY, SEARCH) else listOf(RETRY)
         }
     }
-    var moreOpen by remember { mutableStateOf(false) }
-    var descriptionOpen by remember { mutableStateOf(false) }
+    val iconButtons = remember(body, ui.canTranslate) {
+        when (body) {
+            Body.Loading, Body.Failed -> emptyList()
+            Body.Episodes, Body.NoEpisodes -> listOfNotNull(LIST, FIND, NOTES, TRANSLATE.takeIf { ui.canTranslate }, MORE)
+        }
+    }
+    var panel by remember { mutableStateOf<DetailsPanel?>(null) }
+    // An editor that opens without the note would replace it
+    LaunchedEffect(panel, ui.noteLoaded) {
+        if (panel == DetailsPanel.NoteOnceLoaded && ui.noteLoaded) {
+            panel = if (ui.note == null) DetailsPanel.WriteNote else DetailsPanel.Note
+        }
+    }
+    var namingMood by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Int?>(null) }
+    var deletingDownload by remember { mutableStateOf<KmpChapterModel?>(null) }
 
     fun toTheOtherColumn(): Boolean = when (body) {
         Body.Loading -> false
@@ -251,64 +424,73 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ui.note?.let { NoteLine(it) }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
-                        // To the right thing in the other column. Left needs no help: the last button is the nearest.
+                        // To the right thing in the other column. Left needs no help: the last buttons are the nearest.
                         .onKeyEvent {
                             it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight &&
-                                memory.lastKey == buttons.last() && toTheOtherColumn()
+                                (memory.lastKey == buttons.last() || memory.lastKey == iconButtons.lastOrNull()) &&
+                                toTheOtherColumn()
                         }
                         .column(),
                 ) {
-                    if (PLAY in buttons) {
-                        val resume = episodes.resume
-                        TvButton(
-                            text = when {
-                                resume == null -> "Loading episodes"
-                                resume.positionMs > 0 -> "Resume episode ${resume.index + 1}"
-                                else -> "Play episode ${resume.index + 1}"
-                            },
-                            icon = Icons.Default.PlayArrow,
-                            primary = true,
-                            onClick = { resume?.let { actions.play(it.episode) } },
-                            modifier = Modifier.weight(1f, fill = false).focusMemory(memory, PLAY),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (PLAY in buttons) {
+                            val resume = episodes.resume
+                            TvButton(
+                                text = when {
+                                    resume == null -> "Loading episodes"
+                                    resume.positionMs > 0 -> "Resume episode ${resume.index + 1}"
+                                    else -> "Play episode ${resume.index + 1}"
+                                },
+                                icon = Icons.Default.PlayArrow,
+                                primary = true,
+                                onClick = { resume?.let { actions.play(it.episode) } },
+                                modifier = Modifier.weight(1f, fill = false).focusMemory(memory, PLAY),
+                            )
+                        }
+                        if (RETRY in buttons) {
+                            TvButton(
+                                text = if (ui.refreshing) "Trying again…" else "Try again",
+                                icon = Icons.Default.Refresh,
+                                primary = true,
+                                onClick = actions.refresh,
+                                modifier = Modifier.focusMemory(memory, RETRY),
+                            )
+                        }
+                        if (SEARCH in buttons) {
+                            TvButton(
+                                text = "Search other sources",
+                                icon = Icons.Default.Search,
+                                onClick = actions.searchOtherSources,
+                                modifier = Modifier.focusMemory(memory, SEARCH),
+                            )
+                        }
+                        if (FAVORITE in buttons) {
+                            TvButton(
+                                text = if (ui.favorite) "In favorites" else "Favorite",
+                                icon = if (ui.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                onClick = actions.toggleFavorite,
+                                modifier = Modifier.focusMemory(memory, FAVORITE),
+                            )
+                        }
                     }
-                    if (RETRY in buttons) {
-                        TvButton(
-                            text = if (ui.refreshing) "Trying again…" else "Try again",
-                            icon = Icons.Default.Refresh,
-                            primary = true,
-                            onClick = actions.refresh,
-                            modifier = Modifier.focusMemory(memory, RETRY),
-                        )
-                    }
-                    if (SEARCH in buttons) {
-                        TvButton(
-                            text = "Search other sources",
-                            icon = Icons.Default.Search,
-                            onClick = actions.searchOtherSources,
-                            modifier = Modifier.focusMemory(memory, SEARCH),
-                        )
-                    }
-                    if (FAVORITE in buttons) {
-                        TvButton(
-                            text = if (ui.favorite) "In favorites" else "Favorite",
-                            icon = if (ui.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            onClick = actions.toggleFavorite,
-                            modifier = Modifier.focusMemory(memory, FAVORITE),
-                        )
-                    }
-                    if (MORE in buttons) {
-                        TvButton(
-                            text = null,
-                            icon = Icons.Default.MoreHoriz,
-                            onClick = { moreOpen = true },
-                            modifier = Modifier
-                                .focusMemory(memory, MORE)
-                                .semantics { contentDescription = "More" },
-                        )
+                    if (iconButtons.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IconButton(memory, LIST, "Add to list", Icons.AutoMirrored.Filled.PlaylistAdd) { panel = DetailsPanel.AddToList }
+                        IconButton(memory, FIND, "Find in other sources", Icons.Default.TravelExplore, actions.findInOtherSources)
+                        IconButton(memory, NOTES, "Notes", Icons.AutoMirrored.Filled.Notes) { panel = DetailsPanel.NoteOnceLoaded }
+                        if (TRANSLATE in iconButtons) {
+                            IconButton(
+                                memory = memory,
+                                key = TRANSLATE,
+                                label = if (ui.translating) "Translating…" else "Translate",
+                                icon = if (ui.translating) Icons.Default.HourglassEmpty else Icons.Default.Translate,
+                                onClick = actions.translate,
+                            )
+                        }
+                        IconButton(memory, MORE, "More", Icons.Default.MoreHoriz) { panel = DetailsPanel.More }
                     }
                 }
             }
@@ -322,29 +504,66 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             }
         }
 
-        EpisodePanel(held, episodes.episodes, ui, actions, onDismiss = { held = null })
+        EpisodePanel(
+            held = held,
+            episodes = episodes.episodes,
+            ui = ui,
+            actions = actions,
+            onDeleteDownload = { deletingDownload = it },
+            onDismiss = { held = null },
+        )
+        // The panel closes before it deletes
+        val deleting = deletingDownload
+        DeleteDownloadPanel(
+            subtitle = deleting?.name,
+            onDelete = { if (deleting != null) actions.deleteDownload(deleting) },
+            onDismiss = { deletingDownload = null },
+        )
+        val closePanel = { panel = null }
         MorePanel(
-            visible = moreOpen,
+            visible = panel == DetailsPanel.More,
             title = ui.item.title,
+            updatesOff = ui.updatesOff,
             episodes = episodes.episodes,
             actions = actions,
-            onReadDescription = { descriptionOpen = true },
-            onDismiss = { moreOpen = false },
+            onReadDescription = { panel = DetailsPanel.Description },
+            onMoods = { panel = DetailsPanel.Moods },
+            onDismiss = closePanel,
         )
-        DescriptionPanel(descriptionOpen, ui.item.title, ui.description, onDismiss = { descriptionOpen = false })
+        DescriptionPanel(panel == DetailsPanel.Description, ui.item.title, ui.description, closePanel)
+        AddToListPanel(if (panel == DetailsPanel.AddToList) ui.toTitleCard() else null, closePanel)
+        NotePanel(
+            visible = panel == DetailsPanel.Note,
+            title = ui.item.title,
+            note = ui.note.orEmpty(),
+            items = listOf(TvPanelItem("edit", "Edit", icon = Icons.Default.Edit) { panel = DetailsPanel.WriteNote }),
+            onDismiss = closePanel,
+        )
+        WriteNotePanel(panel == DetailsPanel.WriteNote, ui.item.title, ui.note.orEmpty(), actions.saveNote, closePanel)
+        MoodPanel(
+            visible = panel == DetailsPanel.Moods,
+            subtitle = ui.item.title,
+            chosen = ui.moods,
+            custom = ui.ownMoods,
+            onToggle = actions.toggleMood,
+            onDismiss = closePanel,
+            onNew = { namingMood = true },
+        )
+        // Over the panel above, which then shows the new mood
+        NewMoodPanel(namingMood, actions.createMood, onDismiss = { namingMood = false })
     }
 
     RestoreFocus(
         memory = memory,
-        keys = remember(body, buttons, episodes.focusKeys, found) {
-            buttons + when (body) {
+        keys = remember(body, buttons, iconButtons, episodes.focusKeys, found) {
+            buttons + iconButtons + when (body) {
                 Body.Loading -> emptyList()
                 Body.Episodes -> episodes.focusKeys
                 Body.NoEpisodes -> listOf(REFRESH)
                 Body.Failed -> found.map(::foundKey)
             }
         },
-        first = if (body == Body.NoEpisodes) REFRESH else buttons.first(),
+        first = if (body == Body.NoEpisodes) REFRESH else episodes.openedKey ?: buttons.first(),
     )
 }
 
@@ -353,6 +572,41 @@ internal fun foundKey(source: OtherSourceRow) = "found:${source.serviceName}"
 /** The sources that have the title. Two sources with one name are one, because a title is opened by its source's name. */
 private fun foundElsewhere(sources: List<OtherSourceRow>) =
     sources.filter { it.status == OtherSourceStatus.Found && it.items.isNotEmpty() }.distinctBy { it.serviceName }
+
+/** For the lists, by what the source says about it. */
+private fun DetailsUi.toTitleCard(): TitleCard {
+    val card = item.toTitleCard()
+    return if (info == null) card else {
+        card.copy(title = info.title, description = info.description, url = info.url, imageUrl = info.imageUrl)
+    }
+}
+
+@Composable
+private fun IconButton(memory: TvFocusMemory, key: String, label: String, icon: ImageVector, onClick: () -> Unit) = TvButton(
+    text = null,
+    icon = icon,
+    onClick = onClick,
+    modifier = Modifier
+        .focusMemory(memory, key)
+        .semantics { contentDescription = label },
+)
+
+/** The user's note, as much as fits on one line. */
+@Composable
+private fun NoteLine(note: String) = Row(
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    Icon(Icons.AutoMirrored.Filled.Notes, contentDescription = "Your note", tint = dim, modifier = Modifier.size(18.dp))
+    Text(
+        note.onOneLine(),
+        style = MaterialTheme.typography.bodyMedium,
+        color = dim,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** Up and Down don't leave it. They would go to whatever happens to be that high in the other column. */
 private fun Modifier.column() = this

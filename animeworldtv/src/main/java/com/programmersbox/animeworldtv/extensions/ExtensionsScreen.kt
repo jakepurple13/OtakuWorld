@@ -37,15 +37,12 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
@@ -79,7 +76,6 @@ private const val UPDATE_ALL = "update-all"
 /**
  * @param addRepo checks and adds a repo link. Returns what is wrong with it, or null once it is added.
  * @param openInstallPage opens Android's "Install unknown apps" page. False if this TV has none.
- * @param closeKeyboard closes the on-screen keyboard. False if it wasn't open.
  */
 class ExtensionsActions(
     val install: (KmpRemoteSources) -> Unit,
@@ -90,7 +86,6 @@ class ExtensionsActions(
     val addRepo: suspend (String) -> String?,
     val canInstallApks: () -> Boolean,
     val openInstallPage: () -> Boolean,
-    val closeKeyboard: () -> Boolean,
 )
 
 /** What is installed and what the catalogs offer, in one list. */
@@ -98,9 +93,7 @@ class ExtensionsActions(
 fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
     val settings = koinInject<NewSettingsHandling>()
     val context = LocalContext.current
-    val view = LocalView.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val actions = remember(viewModel, settings, context, view, keyboard) {
+    val actions = remember(viewModel, settings, context) {
         ExtensionsActions(
             install = {
                 // Asked here too, because the rows follow a moment later and a second OK can come before them
@@ -121,11 +114,6 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
             },
             canInstallApks = context.packageManager::canRequestPackageInstalls,
             openInstallPage = context::openInstallPage,
-            closeKeyboard = {
-                val open = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-                if (open) keyboard?.hide()
-                open
-            },
         )
     }
     val rows by remember(viewModel) {
@@ -294,7 +282,7 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
             items = listOf(TvPanelItem("close", "Close", icon = Icons.Default.Close) {}),
             onDismiss = { missingInstallPage = false },
         )
-        RepoLinkPanel(addingLink, actions.addRepo, actions.closeKeyboard, onDismiss = { addingLink = false })
+        RepoLinkPanel(addingLink, actions.addRepo, onDismiss = { addingLink = false })
     }
 
     val keys = remember(rows, hasUpdateAll) {
@@ -304,7 +292,7 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
             rows.forEach { if (it !is ExtensionRow.Header) add(it.key) }
         }
     }
-    val fallback = remember { FocusFallback() }
+    val fallback = remember { FocusFallback(whileEmpty = ADD_LINK) }
     RestoreFocus(
         memory = memory,
         keys = keys,
@@ -324,32 +312,6 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
         val index = rows.indexOfFirst { it.key == key }
         if (index < 0 || listState.layoutInfo.visibleItemsInfo.any { it.key == key }) return@LaunchedEffect
         listState.scrollToItem(index + if (hasUpdateAll) 2 else 1)
-    }
-}
-
-/** Decides which row gets focus when the one that had it is gone, or when none had it yet. */
-private class FocusFallback {
-    private var keys = emptyList<String>()
-    private var key = ADD_LINK
-
-    /**
-     * @param last the row that has focus or had it last
-     * @param start the row to begin with. It is only followed until there is an extension, because focus that moves by
-     * itself makes the user press OK on something else.
-     */
-    fun update(newKeys: List<String>, last: String?, start: String): String {
-        if (newKeys === keys) return key
-        val left = newKeys.toSet()
-        val goneFrom = if (last in left) -1 else keys.indexOf(last)
-        if (goneFrom >= 0) {
-            // What took its place: the row after the nearest one above it that is still there
-            val above = (goneFrom - 1 downTo 0).firstOrNull { keys[it] in left }?.let { newKeys.indexOf(keys[it]) } ?: -1
-            key = newKeys[(above + 1).coerceAtMost(newKeys.lastIndex)]
-        } else if (key == ADD_LINK || key !in left) {
-            key = start
-        }
-        keys = newKeys
-        return key
     }
 }
 

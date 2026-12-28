@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +84,8 @@ internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key
  * One row of a [TvPanel].
  *
  * @param header a heading above this row, for the first row of a group
+ * @param checked for a row that is on or off, next to others that can be on too. Unlike [selected] it doesn't decide
+ * where focus starts.
  * @param closes whether choosing this row closes the panel. It closes before [onClick] runs, so [onClick] may open
  * the next one.
  * @param onLeftRight gets -1 for Left and 1 for Right, for a row with a value to change
@@ -90,13 +97,14 @@ data class TvPanelItem(
     val icon: ImageVector? = null,
     val header: String? = null,
     val selected: Boolean = false,
+    val checked: Boolean? = null,
     val closes: Boolean = true,
     val trailing: ImageVector? = null,
     val onLeftRight: ((direction: Int) -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
-/** The right-side panel with a list of choices. Focus starts on the selected one. See [TvPanelFrame]. */
+/** The right-side panel with a list of choices. Focus starts on the selected one, or else on the first. See [TvPanelFrame]. */
 @Composable
 fun TvPanel(
     visible: Boolean,
@@ -107,11 +115,16 @@ fun TvPanel(
     ignoreOkMillis: Long = 0,
     dim: Float = 1f - BEHIND_PANEL_BRIGHTNESS,
 ) {
+    // The caller's rows often go as it closes. If the one with focus went while the page can't take focus back yet, Android
+    // would focus the first item of the page.
+    val shown = rememberWhile(visible, items)
+    val selected = shown.indexOfFirst { it.selected }.coerceAtLeast(0)
+    // New each time it opens, also while it still slides away and when the page was left in between
+    val memory = rememberWhile(visible, remember(visible) { TvFocusMemory(null) })
+    val listState = remember(memory) { LazyListState(firstVisibleItemIndex = selected) }
     TvPanelFrame(visible, title, subtitle, onDismiss, ignoreOkMillis, dim) {
-        val memory = rememberTvFocusMemory()
-        val selected = items.indexOfFirst { it.selected }.coerceAtLeast(0)
         LazyColumn(
-            state = rememberLazyListState(initialFirstVisibleItemIndex = selected),
+            state = listState,
             contentPadding = PaddingValues(start = PanelStart, end = PanelEnd, top = 4.dp, bottom = TvSizes.SafeY),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             // As wide as the panel, or the list would cut the edges off the grown row. It is centered between
@@ -121,7 +134,7 @@ fun TvPanel(
                 .offset(x = (PanelEnd - PanelStart) / 2)
                 .requiredWidth(TvSizes.PanelWidth),
         ) {
-            items(items, key = { it.key }) { item ->
+            items(shown, key = { it.key }) { item ->
                 Column(Modifier.animateItem()) {
                     if (item.header != null) {
                         Text(
@@ -134,20 +147,29 @@ fun TvPanel(
                         title = item.title,
                         detail = item.detail,
                         leading = item.icon,
-                        trailing = item.trailing,
+                        trailing = item.trailing ?: Icons.Default.Check.takeIf { item.checked == true },
                         selected = item.selected,
                         onClick = {
                             if (item.closes) onDismiss()
                             item.onClick()
                         },
-                        modifier = Modifier.leftRight(item.onLeftRight).focusMemory(memory, item.key),
+                        modifier = Modifier.leftRight(item.onLeftRight).checked(item.checked).focusMemory(memory, item.key),
                     )
                 }
             }
         }
-        RestoreFocus(memory, remember(items) { items.map { it.key } }, items.getOrNull(selected)?.key)
+        val keys = remember(shown) { shown.map { it.key } }
+        val fallback = remember(memory) { FocusFallback(whileEmpty = "") }
+        // When the row with focus goes, the one that took its place
+        val neighbor = if (keys.isEmpty()) "" else {
+            fallback.update(keys, last = Snapshot.withoutReadObservation { memory.lastKey }, start = "")
+        }
+        RestoreFocus(memory, keys, neighbor.ifEmpty { shown.getOrNull(selected)?.key })
     }
 }
+
+private fun Modifier.checked(checked: Boolean?) =
+    if (checked == null) this else semantics { toggleableState = ToggleableState(checked) }
 
 private fun Modifier.leftRight(onPress: ((direction: Int) -> Unit)?) = if (onPress == null) this else onKeyEvent {
     val direction = when (it.key) {

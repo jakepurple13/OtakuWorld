@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -30,9 +31,9 @@ import androidx.compose.ui.unit.width
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
-import com.programmersbox.animeworldtv.details.DetailsActions
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
+import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
@@ -40,6 +41,11 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
+import com.programmersbox.animeworldtv.titles.ResumeState
+import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.TitleActions
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.favoritesdatabase.ContinueWatching
@@ -47,6 +53,7 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -84,7 +91,7 @@ class HomeScreenTest {
     }
 
     private fun card(row: String, title: String, source: KmpApiService? = Hoshi) =
-        HomeCard("$row:$title", title, "About $title", "https://hoshi.example/$title", "", "hoshi", source)
+        TitleCard("$row:$title", title, "About $title", "https://hoshi.example/$title", "", "hoshi", source)
 
     private fun watching(n: Int, source: KmpApiService? = Hoshi) = card("continue", "Watching $n", source).copy(
         description = "",
@@ -100,29 +107,37 @@ class HomeScreenTest {
     /** Every action, in order. */
     private val calls = mutableListOf<String>()
     private val navigation = Navigation3Actions(TvHome)
+    private val lists by lazy { TestLists(compose.activity) }
 
     private val actions = HomeActions(
-        open = {
-            calls += "open ${it.title}"
-            ui = ui.copy(resuming = null)
-            navigation.details(KmpItemModel(it.title, "", it.url, "", Hoshi))
-        },
-        resume = { calls += "resume ${it.title}" },
-        cancelResume = {
-            calls += "cancel"
-            ui = ui.copy(resuming = null)
-        },
-        setFavorite = { card, favorite -> calls += "favorite ${card.title} $favorite" },
+        titles = TitleActions(
+            open = {
+                calls += "open ${it.title}"
+                ui = ui.copy(resuming = null)
+                navigation.details(KmpItemModel(it.title, "", it.url, "", Hoshi))
+            },
+            resume = { calls += "resume ${it.title}" },
+            cancel = {
+                calls += "cancel"
+                ui = ui.copy(resuming = null)
+            },
+            setFavorite = { card, favorite -> calls += "favorite ${card.title} $favorite" },
+            getExtensions = { calls += "extensions" },
+        ),
         remove = { calls += "remove ${it.title}" },
         retry = { calls += "retry" },
-        getExtensions = { calls += "extensions" },
+        openList = {
+            calls += "list $it"
+            navigation.navigate(Screen.CustomListScreen.CustomListItem(it))
+        },
     )
 
     private val pages = entryProvider<NavKey> {
         entry<TvHome> { HomeContent(ui, actions) }
+        entry<Screen.CustomListScreen.CustomListItem> { TvButton("List page", onClick = {}) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
             val item = KmpItemModel(it.title, "", "https://hoshi.example/${it.title}", "", Hoshi)
-            DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
+            DetailsContent(DetailsUi(item), IdleDetailsActions)
         }
     }
 
@@ -136,10 +151,11 @@ class HomeScreenTest {
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
+            single { lists.repository }
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
-                CompositionLocalProvider(LocalNavActions provides navigation) {
+                CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
                     TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
@@ -475,7 +491,7 @@ class HomeScreenTest {
                 assertFocused(item)
             }
         }
-        menu("Resume episode", "Details", "Add to favorites", "Remove from Continue watching")
+        menu("Resume episode", "Details", "Add to favorites", "Add to list", "Remove from Continue watching")
         compose.press(Key.DirectionCenter)
         compose.press(Key.DirectionRight)
         menu("Resume episode", "Details", "Remove from favorites")
@@ -484,9 +500,10 @@ class HomeScreenTest {
         compose.press(Key.DirectionCenter)
 
         compose.press(Key.DirectionDown)
-        menu("Details", "Add to favorites")
+        menu("Details", "Add to favorites", "Add to list")
         compose.press(Key.DirectionDown)
-        assertFocused("Add to favorites")
+        assertFocused("Add to list")
+        compose.press(Key.DirectionUp)
         compose.press(Key.DirectionCenter)
         assertFocused("New 0")
         menu("Details")
@@ -496,6 +513,79 @@ class HomeScreenTest {
             listOf("remove Watching 0", "favorite Watching 1 false", "resume Watching 1", "favorite New 0 true", "open New 0"),
             calls,
         )
+    }
+
+    @Test
+    fun every_cover_has_add_to_list() {
+        lists.put("Rainy days")
+        show()
+        fun add(card: String) {
+            compose.hold(Key.DirectionCenter)
+            control("Add to list").requestFocus()
+            compose.press(Key.DirectionCenter)
+            assertFocused("Rainy days")
+            compose.press(Key.DirectionCenter)
+            compose.pressBack()
+            assertFocused(card)
+        }
+        add("Watching 0")
+        compose.press(Key.DirectionDown)
+        add("New 0")
+
+        assertEquals(listOf("Watching 0", "New 0").map { "https://hoshi.example/$it" }, lists.urls("Rainy days"))
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    // Its row on Home is the list
+    @Test
+    fun taking_a_title_off_the_list_it_was_held_in_keeps_the_panel_open() {
+        lists.put("Rainy days", "https://hoshi.example/List 0")
+        show(ui.copy(rows = listOf(row("List", 1), row("New"))))
+        compose.hold(Key.DirectionCenter)
+        control("Add to list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), lists.urls("Rainy days"))
+        updateRows(row("New"))
+
+        assertFocused("Rainy days")
+        compose.pressBack()
+        assertFocused("New 0")
+    }
+
+    @Test
+    fun home_rows_lead_to_the_list() {
+        val showAll = ShowAll("rainy", card("List", "Rainy days", source = null).copy(description = "25 titles"))
+        val list = row("List", 20).copy(showAll = showAll)
+        show(ui.copy(rows = listOf(row("New"), list)))
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 19)
+        assertFocused("List 19")
+
+        compose.press(Key.DirectionRight)
+        assertFocused("Show all")
+        control("Show all").assertIsDisplayed()
+        spotlight("Rainy days").assertIsDisplayed()
+        spotlight("25 titles").assertIsDisplayed()
+        compose.press(Key.DirectionRight)
+        assertFocused("Show all")
+        compose.press(Key.DirectionUp)
+        assertFocused("New 0")
+        compose.press(Key.DirectionDown)
+        assertFocused("Show all")
+
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("list rainy"), calls)
+        control("List page").assertExists()
+        compose.pressBack()
+        assertFocused("Show all")
+
+        // The list got shorter
+        updateRows(row("New"), row("List", 20))
+        assertFocused("List 19")
+        // It got locked
+        updateRows(row("New"))
+        assertFocused("New 0")
     }
 
     @Test
@@ -539,7 +629,7 @@ class HomeScreenTest {
     }
 
     /** Twelve cards to go on with, focus on the one numbered [focused], and then the cards as [change] leaves them. */
-    private fun reorder(focused: Int, change: (List<HomeCard>) -> List<HomeCard>): Pair<DpRect, DpRect> {
+    private fun reorder(focused: Int, change: (List<TitleCard>) -> List<TitleCard>): Pair<DpRect, DpRect> {
         val cards = List(12) { watching(it) }
         show(ui.copy(rows = listOf(HomeRow("continue", "Continue watching", cards), row("New"))))
         compose.press(Key.DirectionRight, times = focused)

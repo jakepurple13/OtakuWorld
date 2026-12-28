@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.detail
+import com.programmersbox.animeworldtv.titles.progress
 import com.programmersbox.animeworldtv.ui.TvCover
 import com.programmersbox.animeworldtv.ui.TvCoverBackground
 import com.programmersbox.animeworldtv.ui.WatchedBar
@@ -56,7 +59,7 @@ private val SlideEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
  * @param fallbackKey the card to show then
  */
 @Composable
-internal fun rememberSpotlight(cards: Map<String, HomeCard>, focusedKey: () -> String?, fallbackKey: String): State<HomeCard> {
+internal fun rememberSpotlight(cards: Map<String, TitleCard>, focusedKey: () -> String?, fallbackKey: String): State<TitleCard> {
     val currentCards by rememberUpdatedState(cards)
     val currentFallback by rememberUpdatedState(fallbackKey)
     fun focused() = currentCards[focusedKey()] ?: currentCards.getValue(currentFallback)
@@ -74,11 +77,11 @@ internal fun rememberSpotlight(cards: Map<String, HomeCard>, focusedKey: () -> S
 
 /** The colors of the card's cover, over the whole page. */
 @Composable
-internal fun SpotlightBackground(card: State<HomeCard>) = TvCoverBackground(card.value.imageUrl, card.value.headers)
+internal fun SpotlightBackground(card: State<TitleCard>) = TvCoverBackground(card.value.imageUrl, card.value.headers)
 
 /** What the card is about, at the top of the page. */
 @Composable
-internal fun Spotlight(card: State<HomeCard>, modifier: Modifier = Modifier) {
+internal fun Spotlight(card: State<TitleCard>, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = card.value,
         transitionSpec = {

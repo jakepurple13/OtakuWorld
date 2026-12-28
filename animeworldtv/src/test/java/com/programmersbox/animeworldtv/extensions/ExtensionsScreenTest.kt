@@ -61,7 +61,6 @@ class ExtensionsScreenTest {
     private var canInstallApks = true
     private var hasInstallPage = true
     private var linkAnswer = CompletableDeferred<String?>()
-    private var keyboardOpen = false
 
     private val actions = ExtensionsActions(
         install = { calls += "install ${it.name}" },
@@ -82,9 +81,6 @@ class ExtensionsScreenTest {
         openInstallPage = {
             calls += "install page"
             hasInstallPage
-        },
-        closeKeyboard = {
-            keyboardOpen.also { if (it) calls += "close keyboard" }.also { keyboardOpen = false }
         },
     )
 
@@ -512,21 +508,6 @@ class ExtensionsScreenTest {
         compose.onNodeWithText("Only https links are supported.").assertDoesNotExist()
         pressDone()
         assertEquals(2, calls.size)
-    }
-
-    @Test
-    fun back_closes_the_keyboard_first_and_then_the_panel() {
-        openLinkPanel()
-        keyboardOpen = true
-
-        compose.pressBack()
-        assertEquals(listOf("close keyboard"), calls)
-        field().assertIsFocused()
-
-        compose.pressBack()
-        assertEquals(listOf("close keyboard"), calls)
-        field().assertDoesNotExist()
-        assertFocused("Add a repo link")
     }
 
     @Test

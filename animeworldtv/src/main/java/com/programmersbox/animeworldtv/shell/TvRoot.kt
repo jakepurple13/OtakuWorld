@@ -47,7 +47,9 @@ import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
@@ -84,6 +86,37 @@ fun tvBackAction(stackSize: Int, atHome: Boolean, menuOpen: Boolean): TvBackActi
     !atHome -> TvBackAction.GoHome
     menuOpen -> TvBackAction.LeaveApp
     else -> TvBackAction.OpenMenu
+}
+
+/** Goes back to [key] if it is on the stack, or else opens it as a menu page, where Back goes home, unless [open] is given. */
+fun Navigation3Actions.goToMenuPage(key: NavKey, open: () -> Unit = { homeScreenNavigate(key) }) {
+    // Never adds it again, because a page may be on the stack only once
+    if (key in backStack) popBackStack(key, inclusive = false) else open()
+}
+
+/** Opens the details of [title] on top. When they are open further down, that page moves up, because it may be there only once. */
+fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) = openOnce { details(title, from) }
+
+/** As `replaceDetails`, but on top as [goToDetails] does. */
+fun Navigation3Actions.goToOtherDetails(title: KmpItemModel, from: String) = openOnce { replaceDetails(title, from) }
+
+/** Opens the list with this [uuid] on top, as [goToDetails] does. */
+fun Navigation3Actions.goToList(uuid: String) = openOnce { navigate(Screen.CustomListScreen.CustomListItem(uuid)) }
+
+/** Opens the errors of the last check on top, as [goToDetails] does. */
+fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateCheckErrors) }
+
+/** Opens the overview of the day before on top, as [goToDetails] does. Always the same key, so it is found again. */
+fun Navigation3Actions.goToDailyOverview() = openOnce { navigate(Screen.DailyOverview()) }
+
+private fun Navigation3Actions.openOnce(open: () -> Unit) {
+    open()
+    val key = backStack.last()
+    if (backStack.indexOf(key) != backStack.lastIndex) {
+        // From every part of the menu. None of them starts with such a page, so none is left empty.
+        remove(key)
+        navigate(key)
+    }
 }
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, KoinExperimentalAPI::class)
@@ -139,13 +172,8 @@ internal fun TvShell(actions: Navigation3Actions, episodeLoader: EpisodeLoader, 
     }
 
     fun choose(destination: TvDestination) {
-        when (destination.key) {
-            // Not `page`: Compose sees every `::choose` as equal, so the menu keeps the first one with its first page
-            backStack.last() -> menu.returnToPage()
-            // Goes back to it instead of adding it again, because a page may be on the stack only once
-            in backStack -> actions.popBackStack(destination.key, inclusive = false)
-            else -> actions.homeScreenNavigate(destination.key)
-        }
+        // Not `page`: Compose sees every `::choose` as equal, so the menu keeps the first one with its first page
+        if (destination.key == backStack.last()) menu.returnToPage() else actions.goToMenuPage(destination.key)
     }
 
     // Only for home. NavDisplay handles Back whenever there is a page below, and a panel comes before both because it is

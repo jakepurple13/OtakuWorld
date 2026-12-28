@@ -197,12 +197,19 @@ class DataStoreHandling {
         defaultValue = true
     )
 
+    /** AnimeWorld TV: the drive that downloads go to, by its UUID. Empty for the TV's own storage. */
+    val tvDownloadDrive = DataStoreHandler(
+        key = stringPreferencesKey(TV_DOWNLOAD_DRIVE),
+        defaultValue = ""
+    )
+
     companion object {
+        private const val TV_DOWNLOAD_DRIVE = "tvDownloadDrive"
         private const val AI_MODEL = "aiModel"
         private const val AI_OWN_MODEL_FILE = "aiOwnModelFile"
         private const val AI_GEMMA_FILES_DELETED = "aiGemmaFilesDeleted"
 
-        /** Settings about the model files on this device. They mean nothing on another one, so backups skip them. */
-        val deviceOnlyKeys = setOf(AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED)
+        /** Settings about the model files and drives of this device. They mean nothing on another one, so backups skip them. */
+        val deviceOnlyKeys = setOf(AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE)
     }
 }

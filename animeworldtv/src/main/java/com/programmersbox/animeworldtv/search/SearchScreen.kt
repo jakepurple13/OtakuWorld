@@ -12,9 +12,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,10 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.titles.AddToListPanel
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitlePanel
+import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
-import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -50,7 +54,7 @@ import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewM
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceSearch
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.delay
@@ -60,7 +64,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
+import java.util.UUID
 
 /** How long nothing may be typed before it is searched. */
 private const val TYPING_PAUSE_MILLIS = 600L
@@ -148,6 +154,15 @@ private fun GlobalSearchUiState.progress(): SearchProgress? = when (this) {
     else -> null
 }
 
+/**
+ * Search, opened from the page of [title] to find it in other sources.
+ *
+ * @param id makes every one a page of its own, so that Back leads to the page it was opened from and nothing that was
+ * typed on an older one is left
+ */
+@Serializable
+data class FindTitle(val title: String, val id: String = UUID.randomUUID().toString()) : NavKey
+
 /** Searches every source, with letters to type on the left. */
 @Composable
 fun SearchScreen(viewModel: GlobalSearchViewModel) {
@@ -155,14 +170,16 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val shownResults = viewModel { ShownResults(session.state) }
     val favoritesRepository = koinInject<FavoritesRepository>()
     val notifier = koinInject<InAppNotifier>()
-    val navActions = LocalNavActions.current
-    val actions = remember(viewModel, shownResults, favoritesRepository, navActions) {
+    val navActions = checkNotNull(LocalNav3Actions.current)
+    val startEpisode = koinInject<StartEpisode>()
+    val actions = remember(viewModel, shownResults, favoritesRepository, navActions, startEpisode) {
         SearchActions(
             searchAgain = { viewModel.submit(it.searchText) },
             removeRecent = viewModel::deleteRecent,
             open = { item ->
                 (shownResults.state.value as? GlobalSearchUiState.Results)?.let { viewModel.addToRecent(it.query) }
-                navActions.details(item, OpenedFrom.SEARCH)
+                startEpisode.put(item.url, null)
+                navActions.goToDetails(item, OpenedFrom.SEARCH)
             },
             setFavorite = { item, favorite ->
                 viewModel.viewModelScope.launch {
@@ -245,14 +262,14 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
         if (noSources) listOf(EXTENSIONS) else keyboardKeys(hasVoice = onVoice != null)
     }
     var heldCover by remember { mutableStateOf<HeldCover?>(null) }
+    var addingToList by remember { mutableStateOf<TitleCard?>(null) }
     var heldRecent by remember { mutableStateOf<HistoryItem?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         if (noSources) {
-            TvMessage(
+            TvPageMessage(
                 title = "Nothing to search yet",
                 text = "Extensions connect the app to sites. Add one to search it.",
-                modifier = Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY),
             ) {
                 TvButton(
                     text = "Get extensions",
@@ -287,7 +304,17 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
                 }
             }
         }
-        CoverPanel(heldCover, ui.favorites, actions, onDismiss = { heldCover = null })
+        val heldItem = heldCover?.result?.item
+        TitlePanel(
+            item = heldItem,
+            favorite = heldItem?.url in ui.favorites,
+            open = actions.open,
+            setFavorite = actions.setFavorite,
+            onAddToList = { addingToList = heldItem?.toTitleCard() },
+            onDismiss = { heldCover = null },
+            handoff = heldCover?.handoff,
+        )
+        AddToListPanel(addingToList, onDismiss = { addingToList = null })
         RecentPanel(heldRecent, actions, onDismiss = { heldRecent = null })
     }
 
@@ -321,30 +348,6 @@ private fun ResultsSide(
 private fun Modifier.side(cameFrom: FocusDirection, onEnter: () -> Unit) = this
     .focusProperties { this.onEnter = { if (requestedFocusDirection == cameFrom) onEnter() } }
     .focusGroup()
-
-/** What holding OK on a cover offers. Open while [cover] isn't null. */
-@Composable
-private fun CoverPanel(cover: HeldCover?, favorites: Set<String>, actions: SearchActions, onDismiss: () -> Unit) {
-    val item = cover?.result?.item
-    val isFavorite = item?.url in favorites
-    TvPanel(
-        visible = item != null,
-        title = item?.title.orEmpty(),
-        subtitle = cover?.result?.source,
-        items = if (item == null) emptyList() else listOf(
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
-                cover.handoff.handOff()
-                actions.open(item)
-            },
-            TvPanelItem(
-                key = "favorite",
-                title = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                icon = if (isFavorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-            ) { actions.setFavorite(item, !isFavorite) },
-        ),
-        onDismiss = onDismiss,
-    )
-}
 
 /** What holding OK on a recent search offers. Open while [recent] isn't null. */
 @Composable

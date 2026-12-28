@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -48,6 +50,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -77,6 +80,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The real loader over a page of episodes with the side menu beside it, which is where Back and Left would open the menu.
@@ -100,17 +104,33 @@ class LoadingHostTest {
         override val baseUrl = "https://hoshi.example"
         override val serviceName = "hoshi"
         /** Holds the thread of whatever is asked for, as a synchronous HTTP call does. Cancelling doesn't reach it. */
+        @Volatile
         var blocked: CountDownLatch? = null
+
+        /** Complete once [blocked] holds a thread. */
+        @Volatile
+        var holds = CountDownLatch(1)
+
+        fun block() {
+            holds = CountDownLatch(1)
+            blocked = CountDownLatch(1)
+        }
+
+        private fun holdThread() {
+            val latch = blocked ?: return
+            holds.countDown()
+            latch.await()
+        }
 
         override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
             val answer = sources.receive()
-            blocked?.await()
+            holdThread()
             return answer
         }
 
         override suspend fun resolve(storage: KmpStorage): KmpStorage {
             val answer = streams.receive()
-            blocked?.await()
+            holdThread()
             return answer.getOrThrow()
         }
     }
@@ -157,29 +177,46 @@ class LoadingHostTest {
         })
     }.also { lastLoad = it }
 
-    private val pages = entryProvider<NavKey> {
-        entry<TvHome> {
-            val memory = rememberTvFocusMemory()
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(start = TvSizes.ContentStart, top = 60.dp).width(300.dp),
-            ) {
-                episodes.forEach { episode ->
-                    TvRow(
-                        title = episode.name,
-                        onClick = {
-                            chosen += episode.name
-                            load(episode)
-                        },
-                        onHold = { held = episode },
-                        modifier = Modifier.focusMemory(memory, episode.url),
-                    )
-                }
+    /** Every failure that a download reported. */
+    private val failures = mutableListOf<String?>()
+
+    private fun download(episode: KmpChapterModel) = scope.launch(Dispatchers.IO) {
+        loader.load(
+            EpisodeAction.Download, episode, show,
+            onResolved = { withContext(Dispatchers.Main) { opened += it } },
+            onDownloadFailed = { _, error -> withContext(Dispatchers.Main) { failures += error?.message } },
+        )
+    }.also { lastLoad = it }
+
+    @Composable
+    private fun EpisodesPage() {
+        val memory = rememberTvFocusMemory()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = TvSizes.ContentStart, top = 60.dp).width(300.dp),
+        ) {
+            TvButton("All 3", onClick = { chosen += "All 3" }, modifier = Modifier.focusMemory(memory, "all"))
+            episodes.forEach { episode ->
+                TvRow(
+                    title = episode.name,
+                    onClick = {
+                        chosen += episode.name
+                        load(episode)
+                    },
+                    onHold = { held = episode },
+                    modifier = Modifier.focusMemory(memory, episode.url),
+                )
             }
-            RestoreFocus(memory, episodes.map { it.url }, episodes.first().url)
-            val play = TvPanelItem("play", "Play") { load(episodes[1]) }
-            TvPanel(held != null, "Episode", null, listOf(play), onDismiss = { held = null })
         }
+        RestoreFocus(memory, listOf("all") + episodes.map { it.url }, episodes.first().url)
+        val play = TvPanelItem("play", "Play") { load(episodes[1]) }
+        TvPanel(held != null, "Episode", null, listOf(play), onDismiss = { held = null })
+    }
+
+    private val pages = entryProvider<NavKey> {
+        entry<TvHome> { EpisodesPage() }
+        // As Details, without the side menu
+        entry<Screen.AboutScreen>(metadata = FullScreenMetadata) { EpisodesPage() }
         entry<VideoScreen> {
             val memory = rememberTvFocusMemory()
             TvButton("Player", onClick = { chosen += "player" }, modifier = Modifier.focusMemory(memory, "player"))
@@ -255,6 +292,9 @@ class LoadingHostTest {
         answer(subbed, subbedSmall, dubbed)
         waitForFocus("1080p")
     }
+
+    /** Until then a cancelled load ends at once, and nothing is blocked. */
+    private fun waitUntilBlocked() = assertTrue(Hoshi.holds.await(5, TimeUnit.SECONDS))
 
     /** The page is back as it was, with nothing over it, and the remote works on it. */
     private fun assertBackOnThePage() {
@@ -550,6 +590,7 @@ class LoadingHostTest {
 
     /** Back while the source holds its thread. The page works at once, and nothing comes of the answer. */
     private fun assertCancelsWhileBlocked() {
+        waitUntilBlocked()
         compose.pressBack()
 
         assertTrue(loader.state != null)
@@ -590,7 +631,7 @@ class LoadingHostTest {
 
     @Test
     fun back_works_at_once_while_a_source_blocks_on_its_streams() {
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         startLoading()
         answer(subbed, dubbed)
         assertCancelsWhileBlocked()
@@ -601,16 +642,17 @@ class LoadingHostTest {
         startLoading()
         answer(subbed)
         waitForStep { it is EpisodeLoadStep.Resolving }
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         resolve(subbed)
         assertCancelsWhileBlocked()
     }
 
     /** Cancels a load that its source holds, lets it end, and gets the next one to a step, all before the UI runs again. */
     private fun replaceBlockedLoad(next: () -> Unit, step: (EpisodeLoadStep?) -> Boolean) {
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         startLoading()
         answer(subbed, dubbed)
+        waitUntilBlocked()
         compose.pressBack()
         assertTrue(loader.state != null)
         assertNothingOverThePage()
@@ -668,9 +710,10 @@ class LoadingHostTest {
         startLoading()
         answer(subbed)
         waitForStep { it is EpisodeLoadStep.Resolving }
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         handOver = CountDownLatch(1)
         resolve(subbed)
+        waitUntilBlocked()
         compose.pressBack()
 
         Hoshi.blocked?.countDown()
@@ -839,5 +882,150 @@ class LoadingHostTest {
         waitForFocus("Cancel")
 
         compose.onNode(hasText("Resuming", substring = true)).assertDoesNotExist()
+    }
+
+    /** Opens the page and downloads the second episode, with the focus on the row of it. */
+    private fun startDownload() {
+        compose.setContent {
+            KoinIsolatedContext(koin) { TvTheme { TvShell(actions, loader, pages) } }
+        }
+        compose.press(Key.DirectionDown)
+        download(episodes[1])
+        waitForStep { it == EpisodeLoadStep.FetchingSources }
+    }
+
+    // The loader forgets a download before it hands it over
+    private fun waitForDownloadEnd() {
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            lastLoad?.isCompleted == true
+        }
+        compose.waitForIdle()
+    }
+
+    /** Focus was on [row], and the remote works there. */
+    private fun assertPageIsUsable(row: String = "Part 2", next: String = "Part 3") {
+        assertNothingOverThePage()
+        assertFocused(row)
+        compose.press(Key.DirectionDown)
+        assertFocused(next)
+        compose.press(Key.DirectionUp)
+        assertFocused(row)
+    }
+
+    @Test
+    fun a_download_with_one_stream_leaves_the_page_alone() {
+        startDownload()
+        assertPageIsUsable()
+
+        answer(subbed)
+        waitForStep { it is EpisodeLoadStep.Resolving }
+        assertPageIsUsable()
+        // Back is the page's too
+        compose.pressBack()
+        compose.onNode(hasText("Home") and isFocused()).assertExists()
+        compose.press(Key.DirectionRight)
+
+        resolve(subbed)
+        waitForDownloadEnd()
+        assertEquals(listOf(subbed), opened)
+        assertPageIsUsable()
+        assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun a_download_with_two_streams_asks_for_the_server() {
+        startDownload()
+        chooseServer()
+
+        compose.onNodeWithText("Download Part 2").assertExists()
+        compose.onNodeWithText("Choose a stream").assertExists()
+        compose.press(Key.DirectionLeft)
+        assertFocused1080pOfTheFirstServer()
+        compose.press(Key.DirectionDown)
+        assertFocused("480p")
+        pressOk()
+
+        waitForStep { it == EpisodeLoadStep.Resolving("480p") }
+        assertPageIsUsable()
+        resolve(subbedSmall)
+        waitForDownloadEnd()
+        assertEquals(listOf(subbedSmall), opened)
+        assertEquals(emptyList<String>(), chosen)
+        assertPageIsUsable()
+    }
+
+    // The page stays usable while the source answers, so a panel may be open on it by then
+    @Test
+    fun the_server_of_a_download_is_asked_over_a_panel_of_the_page() {
+        startDownload()
+        compose.hold(Key.DirectionCenter)
+        assertFocused("Play")
+
+        chooseServer()
+        pressOk()
+        waitForStep { it is EpisodeLoadStep.Resolving }
+        assertFocused("Play")
+        assertEquals(emptyList<String>(), chosen)
+
+        compose.pressBack()
+        assertPageIsUsable()
+        resolve(subbed)
+        waitForDownloadEnd()
+        assertEquals(listOf(subbed), opened)
+    }
+
+    @Test
+    fun back_in_the_panel_of_a_download_cancels_it() {
+        startDownload()
+        chooseServer()
+
+        compose.pressBack()
+
+        waitForDownloadEnd()
+        assertPageIsUsable()
+        assertMenuClosed()
+        assertEquals(emptyList<KmpStorage>(), opened)
+    }
+
+    @Test
+    fun a_download_that_fails_shows_no_loading_screen() {
+        startDownload()
+        answer(subbed)
+        fail()
+
+        waitForDownloadEnd()
+        assertEquals(listOf<String?>("HTTP 503"), failures)
+        assertPageIsUsable()
+    }
+
+    /** When the item with focus goes away, Android focuses the first one on the page by itself. That is "All 3" here. */
+    @Test
+    fun focus_returns_to_the_episode_on_a_page_without_the_menu() {
+        actions.navigate(Screen.AboutScreen)
+        startDownload()
+        // In touch mode, where tests start, Android leaves the focus alone
+        compose.runOnIdle { compose.activity.window.decorView.findFocus().requestFocusFromTouch() }
+        chooseServer()
+        compose.press(Key.DirectionDown)
+        assertFocused("480p")
+        compose.pressBack()
+        waitForDownloadEnd()
+        assertPageIsUsable()
+
+        download(episodes[1])
+        chooseServer()
+        pressOk()
+        waitForStep { it is EpisodeLoadStep.Resolving }
+        assertPageIsUsable()
+        resolve(subbed)
+        waitForDownloadEnd()
+
+        compose.press(Key.DirectionCenter)
+        waitForFocus("Cancel")
+        chooseServer()
+        compose.pressBack()
+        waitForStep { it == null }
+        assertPageIsUsable()
     }
 }

@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.shell
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
@@ -9,17 +8,24 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.browse.BrowseScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
+import com.programmersbox.animeworldtv.downloads.DownloadsScreen
+import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
 import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.library.LibraryScreen
+import com.programmersbox.animeworldtv.library.ListScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
+import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
-import com.programmersbox.animeworldtv.ui.TvMessage
-import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.updates.OverviewScreen
+import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
+import com.programmersbox.animeworldtv.updates.UpdatesScreen
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.koin.compose.koinInject
@@ -35,7 +41,14 @@ import org.koin.dsl.navigation3.navigation
 fun tvNavGraph(): Module = module {
     navigation<TvHome> { HomeScreen() }
     navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
+    navigation<FindTitle> { SearchScreen(koinViewModel { parametersOf(Screen.GlobalSearchScreen(it.title)) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }
+    navigation<Screen.FavoriteScreen> { LibraryScreen() }
+    navigation<Screen.CustomListScreen.CustomListItem> { ListScreen(it.uuid, koinViewModel { parametersOf(it) }) }
+    navigation<Screen.NotificationScreen> { UpdatesScreen() }
+    navigation<TvDownloads> { DownloadsScreen() }
+    navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
+    navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
@@ -68,11 +81,7 @@ internal fun missingPageEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) {
 internal fun GoBackMessage(title: String) {
     val navActions = LocalNavActions.current
     val memory = rememberTvFocusMemory()
-    TvMessage(
-        title = title,
-        text = null,
-        modifier = Modifier.padding(start = TvSizes.ContentStart),
-    ) {
+    TvPageMessage(title, text = null) {
         TvButton("Go back", onClick = { navActions.popBackStack() }, modifier = Modifier.focusMemory(memory, "back"))
     }
     RestoreFocus(memory, listOf("back"), "back")

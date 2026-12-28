@@ -47,3 +47,12 @@ fun ComposeTestRule.passTime(millis: Long) {
     }
     waitForIdle()
 }
+
+/**
+ * Waits for something that isn't on screen, and runs the main thread meanwhile. `waitUntil` alone doesn't, so what comes
+ * back from another thread after the last `waitForIdle` would never go on.
+ */
+fun ComposeTestRule.runUntil(condition: () -> Boolean) = waitUntil(5_000) {
+    waitForIdle()
+    condition()
+}

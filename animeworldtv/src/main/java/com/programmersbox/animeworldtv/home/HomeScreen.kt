@@ -20,12 +20,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -55,12 +52,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.programmersbox.animeworldtv.GenericAnimeTv
-import com.programmersbox.animeworldtv.player.LOADING_FADE_MILLIS
+import com.programmersbox.animeworldtv.shell.goToList
+import com.programmersbox.animeworldtv.titles.AddToListPanel
+import com.programmersbox.animeworldtv.titles.ResumeState
+import com.programmersbox.animeworldtv.titles.TitleActions
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitleHost
+import com.programmersbox.animeworldtv.titles.TitlePanel
+import com.programmersbox.animeworldtv.titles.detail
+import com.programmersbox.animeworldtv.titles.progress
+import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.NoCover
@@ -68,34 +72,21 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
-import com.programmersbox.animeworldtv.ui.TvMessage
-import com.programmersbox.animeworldtv.ui.TvPanel
+import com.programmersbox.animeworldtv.ui.TvMoreCard
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvWideCard
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpmodels.KmpApiService
-import com.programmersbox.kmpmodels.KmpChapterModel
-import com.programmersbox.kmpmodels.KmpInfoModel
-import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
-import com.programmersbox.sharedcomponents.notifier.InAppNotifier
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /** The page the app starts on. */
@@ -139,37 +130,27 @@ data class HomeUi(
 )
 
 class HomeActions(
-    val open: (HomeCard) -> Unit,
-    val resume: (HomeCard) -> Unit,
-    val cancelResume: () -> Unit,
-    val setFavorite: (HomeCard, favorite: Boolean) -> Unit,
-    val remove: (HomeCard) -> Unit,
+    val titles: TitleActions,
+    val remove: (TitleCard) -> Unit,
     val retry: () -> Unit,
-    val getExtensions: () -> Unit,
+    val openList: (uuid: String) -> Unit,
 )
 
 /** What to go on with, what is new, and the lists. */
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: RecentViewModel = koinViewModel()) {
-    val anime = koinInject<GenericAnimeTv>()
-    val notifier = koinInject<InAppNotifier>()
-    val navActions = LocalNavActions.current
-    val actions = remember(viewModel, recentViewModel, anime, notifier, navActions) {
+    val titles = rememberTitleActions(viewModel.opener)
+    val navActions = checkNotNull(LocalNav3Actions.current)
+    val actions = remember(viewModel, recentViewModel, titles, navActions) {
         HomeActions(
-            open = { card -> viewModel.open(card) { navActions.details(it, card.openedFrom) } },
-            resume = { card ->
-                viewModel.resume(card) { episode, show ->
-                    anime.playUnderLoadingScreen(viewModel.viewModelScope, episode, show, navActions, notifier)
-                }
-            },
-            cancelResume = viewModel::cancelResume,
-            setFavorite = viewModel::setFavorite,
+            titles = titles,
             remove = viewModel::remove,
             retry = { recentViewModel.feed.reset() },
-            getExtensions = navActions::extensionList,
+            openList = navActions::goToList,
         )
     }
     val saved by viewModel.saved.collectAsState()
+    val favorites by viewModel.opener.favorites.collectAsState()
     val sources by viewModel.sources.collectAsState()
     val source = recentViewModel.currentSource
     val feed = recentViewModel.feed
@@ -180,67 +161,17 @@ fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: Rece
     HomeContent(
         ui = HomeUi(
             rows = rows,
-            favorites = saved?.favorites.orEmpty(),
+            favorites = favorites,
             source = source,
             sourcesLoaded = recentViewModel.sourcesLoaded,
             hasSources = recentViewModel.sources.isNotEmpty(),
             loading = feed.isRefreshing || !feed.hasStarted,
             failed = feed.lastLoadFailed,
-            resuming = viewModel.resuming,
+            resuming = viewModel.opener.state,
         ),
         actions = actions,
     )
 }
-
-/**
- * Plays [episode] in [scope], and returns once the loading screen covers the page. From then on Cancel is up to that
- * screen, and a source may take minutes to notice it.
- */
-private suspend fun GenericAnimeTv.playUnderLoadingScreen(
-    scope: CoroutineScope,
-    episode: KmpChapterModel,
-    show: KmpInfoModel,
-    navActions: NavigationActions,
-    notifier: InAppNotifier,
-) {
-    val playing = scope.launch(Dispatchers.IO) {
-        try {
-            chapterOnClick(episode, show.chapters, show, navActions)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            // An outdated extension throws errors, not only exceptions
-            notifier.error("Couldn't play ${episode.name}", e.message)
-        }
-    }
-    try {
-        merge(
-            snapshotFlow { episodeLoader.state != null }.filter { it },
-            flow {
-                playing.join()
-                emit(true)
-            },
-        ).first()
-    } catch (e: CancellationException) {
-        playing.cancel()
-        throw e
-    }
-    // It fades in over this page
-    if (playing.isActive) delay(LOADING_FADE_MILLIS.toLong())
-}
-
-/** "Part 3, 14 min left", or the source. Null for a source that isn't installed, because its saved name may be a number. */
-internal val HomeCard.detail: String?
-    get() {
-        if (resume == null) return source?.displayName
-        if (resume.durationMs <= 0) return resume.episodeName
-        val minutes = (resume.durationMs - resume.positionMs + 59_999) / 60_000
-        return "${resume.episodeName}, ${minutes.coerceAtLeast(1)} min left"
-    }
-
-/** How much of the episode was watched, from 0 to 1. Null while unknown. */
-internal val HomeCard.progress: Float?
-    get() = resume?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) }
 
 private class HeldCard(val key: String, val handoff: CoverHandoff?)
 
@@ -262,6 +193,8 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
     val focus = remember(memory) { HomeFocus(memory, places) }
     val firstCard = focus.update(rows)
     var held by remember { mutableStateOf<HeldCard?>(null) }
+    // The card itself, because it may leave the page when it is taken off a list
+    var addingToList by remember { mutableStateOf<TitleCard?>(null) }
     // Otherwise its menu would open by itself once the card is back
     if (held != null && rows.none { row -> row.cards.any { it.key == held?.key } }) SideEffect { held = null }
 
@@ -275,20 +208,33 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
             Box(Modifier.fillMaxSize()) {
                 when (body) {
                     Body.Rows -> {
-                        val cards = remember(rows) { rows.flatMap { it.cards }.associateBy { it.key } }
+                        val cards = remember(rows) { rows.flatMap { it.cards + listOfNotNull(it.showAll?.card) }.associateBy { it.key } }
                         val spotlight = rememberSpotlight(cards, { memory.lastKey }, fallbackKey = firstCard!!)
                         SpotlightBackground(spotlight)
                         Column {
                             Spotlight(spotlight, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY, end = TvSizes.SafeX))
                             CardRows(rows, ui.favorites, focus, actions, onHold = { held = it })
                         }
-                        CardPanel(held, cards, ui.favorites, actions, onDismiss = { held = null })
+                        val heldCard = held?.let { cards[it.key] }
+                        TitlePanel(
+                            card = heldCard,
+                            favorite = heldCard?.url in ui.favorites,
+                            actions = actions.titles,
+                            onAddToList = { addingToList = heldCard },
+                            extra = if (heldCard?.resume == null) emptyList() else listOf(
+                                TvPanelItem("remove", "Remove from Continue watching", icon = Icons.Default.Close) {
+                                    actions.remove(heldCard)
+                                }
+                            ),
+                            onDismiss = { held = null },
+                            handoff = held?.handoff,
+                        )
                     }
 
                     // Reading what is saved takes no time, so nothing is announced for it
                     Body.Loading -> if (ui.rows != null) LoadingCards()
 
-                    Body.NoSources -> HomeMessage(
+                    Body.NoSources -> TvPageMessage(
                         title = "Nothing to watch yet",
                         text = "Extensions connect the app to sites. Add one and its titles fill this page.",
                     ) {
@@ -296,12 +242,12 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                             text = "Get extensions",
                             icon = Icons.Default.Extension,
                             primary = true,
-                            onClick = actions.getExtensions,
+                            onClick = actions.titles.getExtensions,
                             modifier = Modifier.focusMemory(memory, EXTENSIONS),
                         )
                     }
 
-                    Body.Failed, Body.Empty -> HomeMessage(
+                    Body.Failed, Body.Empty -> TvPageMessage(
                         title = ui.source?.displayName.orEmpty().let {
                             if (body == Body.Failed) "Couldn't load $it" else "$it has nothing here"
                         },
@@ -317,11 +263,12 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                     }
                 }
             }
+            AddToListPanel(addingToList, onDismiss = { addingToList = null })
             RestoreFocus(
                 memory = memory,
                 keys = remember(rows, body) {
                     when (body) {
-                        Body.Rows -> rows.flatMap { row -> row.cards.map { it.key } }
+                        Body.Rows -> rows.flatMap { it.keys }
                         Body.NoSources -> listOf(EXTENSIONS)
                         Body.Failed, Body.Empty -> listOf(RETRY)
                         Body.Loading -> emptyList()
@@ -335,13 +282,9 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                 },
             )
         }
-        ResumeHost(ui.resuming, actions)
+        TitleHost(ui.resuming, actions.titles)
     }
 }
-
-@Composable
-private fun HomeMessage(title: String, text: String?, button: @Composable () -> Unit) =
-    TvMessage(title, text, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY), button)
 
 /** Every row in its place, with the one that has focus right under the Spotlight. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -399,10 +342,10 @@ private fun CardRow(
     val focusedIndex = rememberSaveable { mutableIntStateOf(-1) }
     // The list only remembers its position, or follows its first visible card. An episode that was just watched moves to the
     // front of its row.
-    remember(row.cards.map { it.key }) {
+    remember(row.keys) {
         Snapshot.withoutReadObservation {
             val lastKey = focus.memory.lastKey
-            val index = row.cards.indexOfFirst { it.key == lastKey }
+            val index = row.keys.indexOf(lastKey)
             if (index < 0) return@withoutReadObservation
             val layout = listState.layoutInfo
             val shown = layout.visibleItemsInfo.firstOrNull { it.key == lastKey }
@@ -442,12 +385,25 @@ private fun CardRow(
                         imageUrl = card.imageUrl,
                         headers = card.headers,
                         progress = card.progress,
-                        onClick = { actions.resume(card) },
+                        onClick = { actions.titles.resume(card) },
                         onHold = { onHold(HeldCard(card.key, handoff = null)) },
                         modifier = cardModifier,
                     )
                 } else {
                     CoverCard(card, card.url in favorites, focus, actions, onHold, cardModifier)
+                }
+            }
+            row.showAll?.let { showAll ->
+                item(key = showAll.card.key) {
+                    TvMoreCard(
+                        text = "Show all",
+                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                        onClick = { actions.openList(showAll.listUuid) },
+                        modifier = Modifier
+                            .animateItem()
+                            .focusMemory(focus.memory, showAll.card.key)
+                            .onFocusChanged { if (it.hasFocus) focusedIndex.intValue = row.cards.size },
+                    )
                 }
             }
         }
@@ -456,7 +412,7 @@ private fun CardRow(
 
 @Composable
 private fun CoverCard(
-    card: HomeCard,
+    card: TitleCard,
     isFavorite: Boolean,
     focus: HomeFocus,
     actions: HomeActions,
@@ -476,44 +432,10 @@ private fun CoverCard(
         onImage = handoff.onImageSet,
         onClick = {
             handoff.handOff()
-            actions.open(card)
+            actions.titles.open(card)
         },
         onHold = { onHold(HeldCard(card.key, handoff)) },
         modifier = modifier,
-    )
-}
-
-/** What holding OK on a card offers. Open while [held] is one of [cards]. */
-@Composable
-private fun CardPanel(
-    held: HeldCard?,
-    cards: Map<String, HomeCard>,
-    favorites: Set<String>,
-    actions: HomeActions,
-    onDismiss: () -> Unit,
-) {
-    val card = held?.let { cards[it.key] }
-    val isFavorite = card?.url in favorites
-    TvPanel(
-        visible = card != null,
-        title = card?.title.orEmpty(),
-        subtitle = card?.detail,
-        items = if (card == null) emptyList() else listOfNotNull(
-            TvPanelItem("resume", "Resume episode", icon = Icons.Default.PlayArrow) { actions.resume(card) }
-                .takeIf { card.resume != null },
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
-                held.handoff?.handOff()
-                actions.open(card)
-            },
-            TvPanelItem(
-                key = "favorite",
-                title = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                icon = if (isFavorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-            ) { actions.setFavorite(card, !isFavorite) },
-            TvPanelItem("remove", "Remove from Continue watching", icon = Icons.Default.Close) { actions.remove(card) }
-                .takeIf { card.resume != null },
-        ),
-        onDismiss = onDismiss,
     )
 }
 
@@ -555,14 +477,14 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
     /** The card with focus, or the one after it if that is gone. */
     private fun nextTarget(newRows: List<HomeRow>): String? {
         var last = memory.lastKey
-        val left = newRows.flatMapTo(mutableSetOf()) { row -> row.cards.map { it.key } }
+        val left = newRows.flatMapTo(mutableSetOf()) { it.keys }
         // It went earlier, and focus hasn't come back to the rows since
         if (last != null && last !in left && rowOf(last) < 0) last = target
         if (last in left) return last
 
         val oldRow = rowOf(last)
         if (oldRow >= 0) {
-            val cards = rows[oldRow].cards.map { it.key }
+            val cards = rows[oldRow].keys
             val index = cards.indexOf(last)
             (cards.drop(index + 1) + cards.take(index).reversed()).firstOrNull { it in left }?.let { return it }
             // The whole row is gone
@@ -572,9 +494,9 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
         return newRows.firstOrNull()?.cards?.first()?.key
     }
 
-    private fun place(row: HomeRow) = places[row.key]?.takeIf { place -> row.cards.any { it.key == place } } ?: row.cards.first().key
+    private fun place(row: HomeRow) = places[row.key]?.takeIf { it in row.keys } ?: row.cards.first().key
 
-    private fun rowOf(card: String?) = rows.indexOfFirst { row -> row.cards.any { it.key == card } }
+    private fun rowOf(card: String?) = rows.indexOfFirst { card in it.keys }
 
     fun focusedRow() = rowOf(target)
 
@@ -593,10 +515,10 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
         val next = rows.getOrNull(from + by) ?: return true
         memory.lastKey?.let { places[rows[from].key] = it }
         // Scrolls at once until the row is composed. Focus then brings it to its place, animated.
-        while (next.cards.none { memory.isPlaced(it.key) }) {
+        while (next.keys.none(memory::isPlaced)) {
             if (listState.dispatchRawDelta(by * listState.layoutInfo.viewportSize.height / 2f) == 0f) return true
         }
-        memory.moveTo(place(next)) || memory.moveTo(next.cards.first { memory.isPlaced(it.key) }.key)
+        memory.moveTo(place(next)) || memory.moveTo(next.keys.first(memory::isPlaced))
         return true
     }
 }

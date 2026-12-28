@@ -79,10 +79,10 @@ import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.errorMessage
 import com.programmersbox.anime.shared.cast.wifiIpv4
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
-import com.programmersbox.anime.shared.downloads.EpisodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
+import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
@@ -123,7 +123,6 @@ import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
-import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
@@ -404,24 +403,7 @@ class GenericAnime(
 
     override suspend fun enqueueResolved(storage: KmpStorage, model: KmpChapterModel, infoModel: KmpInfoModel) {
         runCatching { koinAnalytics().log(DownloadStarted(koinSourceName(model.source.serviceName), "anime")) }
-        enqueueEpisodeDownload(
-            context,
-            EpisodeDownloadRequest(
-                url = storage.link.orEmpty(),
-                headers = playerHeaders(storage.headers, storage.headers["referer"] ?: storage.source),
-                mimeType = storage.mimeType,
-                qualityHint = storage.quality,
-                subtitles = storage.subtitles,
-                title = "${infoModel.title} - ${model.name}",
-                folder = context.folderLocation,
-                sidecar = DownloadSidecar(
-                    chapterUrl = model.url,
-                    chapterName = model.name,
-                    itemUrl = infoModel.url,
-                    source = model.source.serviceName,
-                ),
-            )
-        )
+        enqueueEpisodeDownload(context, episodeDownloadRequest(storage, model, infoModel, context.folderLocation))
         notifier.success(context.getString(R.string.download_started))
     }
 

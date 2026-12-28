@@ -33,16 +33,19 @@ import androidx.lifecycle.ViewModelStore
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
-import com.programmersbox.animeworldtv.details.DetailsActions
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
+import com.programmersbox.animeworldtv.details.IdleDetailsActions
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
+import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.NewSettingsHandling
@@ -64,7 +67,7 @@ import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiSta
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -154,6 +157,7 @@ class SearchScreenTest {
         FavoritesRepository(itemDao, SystemAlerter(itemDao, compose.activity, "tv"), proxy { name, _ -> error(name) }, sources)
     }
 
+    private val lists by lazy { TestLists(compose.activity) }
     private val viewModelStore = ViewModelStore()
     private lateinit var viewModel: GlobalSearchViewModel
     private val navigation = Navigation3Actions(TvHome)
@@ -164,7 +168,7 @@ class SearchScreenTest {
         entry<Screen.ExtensionListScreen> { }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
             val item = KmpItemModel(it.title, "", "https://hoshi.example/${it.title}", "", hoshi)
-            DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
+            DetailsContent(DetailsUi(item), IdleDetailsActions)
         }
     }
 
@@ -217,12 +221,14 @@ class SearchScreenTest {
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
+            single { StartEpisode() }
             single { PlatformDataStoreHandling() }
             single { favoritesRepository }
+            single { lists.repository }
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
-                CompositionLocalProvider(LocalNavActions provides navigation) {
+                CompositionLocalProvider(LocalNav3Actions provides navigation) {
                     TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
@@ -966,9 +972,29 @@ class SearchScreenTest {
         compose.press(Key.DirectionDown)
         assertFocused("Add to favorites")
         compose.press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { favorites.value.isNotEmpty() }
+        compose.runUntil { favorites.value.isNotEmpty() }
 
         assertEquals(listOf("Show 0" to "hoshi"), favorites.value.map { it.title to it.source })
+        assertFocused("Show 0")
+    }
+
+    @Test
+    fun every_cover_has_add_to_list() {
+        lists.put("Rainy days")
+        kitsune.titles = emptyList()
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Add to list")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Rainy days")
+        compose.press(Key.DirectionCenter)
+        compose.pressBack()
+
+        assertEquals(listOf("https://hoshi.example/Show 0"), lists.urls("Rainy days"))
         assertFocused("Show 0")
     }
 

@@ -4,25 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -39,20 +33,31 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.shell.goToMenuPage
+import com.programmersbox.animeworldtv.titles.AddToListPanel
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitlePanel
+import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
+import com.programmersbox.animeworldtv.ui.CoverColumnGap
+import com.programmersbox.animeworldtv.ui.CoverRowGap
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvCoverCard
+import com.programmersbox.animeworldtv.ui.TvCoverGrid
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
-import com.programmersbox.animeworldtv.ui.keepColumn
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpmodels.KmpApiService
@@ -64,7 +69,6 @@ import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.languageDisplayName
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
@@ -72,11 +76,6 @@ import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-
-private const val COLUMNS = 7
-private val ColumnGap = 21.dp
-private val RowGap = 20.dp
-private val GridWidth = TvSizes.CoverWidth * COLUMNS + ColumnGap * (COLUMNS - 1)
 
 // Focus keys. A cover's is its URL behind a prefix, so it can't be one of these.
 private const val SOURCE = "source"
@@ -124,15 +123,16 @@ class BrowseActions(
 @Composable
 fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     val dataStoreHandling = koinInject<DataStoreHandling>()
-    val navActions = LocalNavActions.current
-    val backStack = LocalNav3Actions.current?.backStack.orEmpty()
+    val navActions = checkNotNull(LocalNav3Actions.current)
+    val startEpisode = koinInject<StartEpisode>()
     val scope = rememberCoroutineScope()
     val favorites by remember(viewModel) { derivedStateOf { viewModel.favoriteList.mapTo(mutableSetOf()) { it.url } } }
-    val actions = remember(viewModel, navActions, backStack, dataStoreHandling) {
+    val actions = remember(viewModel, navActions, dataStoreHandling, startEpisode) {
         BrowseActions(
             open = {
                 val from = if (viewModel.visibleList == BrowseList.Recent) OpenedFrom.RECENT else OpenedFrom.ALL
-                navActions.details(it, from)
+                startEpisode.put(it.url, null)
+                navActions.goToDetails(it, from)
             },
             setFavorite = { item, favorite ->
                 viewModel.favoriteAction(
@@ -142,11 +142,8 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             chooseSource = { scope.launch { dataStoreHandling.currentService.set(it.serviceName) } },
             chooseList = viewModel::selectList,
             loadMore = { viewModel.feed.loadMore() },
-            search = {
-                val search = TvDestination.Search.key
-                // A page may be on the stack only once
-                if (search in backStack) navActions.popBackStack(search, inclusive = false) else navActions.globalSearch()
-            },
+            // Opened above this page, so that Back returns here
+            search = { navActions.goToMenuPage(TvDestination.Search.key) { navActions.globalSearch() } },
             reset = { viewModel.feed.reset() },
             getExtensions = navActions::extensionList,
         )
@@ -194,6 +191,7 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
     val memory = rememberTvFocusMemory()
     var sourcesOpen by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<HeldCover?>(null) }
+    var addingToList by remember { mutableStateOf<TitleCard?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY)) {
@@ -236,18 +234,7 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
 
                 Body.Loading -> LoadingCovers()
 
-                Body.NoSources -> TvMessage(
-                    title = "Nothing to watch yet",
-                    text = "Extensions connect the app to sites. Add one and its titles fill this page.",
-                ) {
-                    TvButton(
-                        text = "Get extensions",
-                        icon = Icons.Default.Extension,
-                        primary = true,
-                        onClick = actions.getExtensions,
-                        modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                    )
-                }
+                Body.NoSources -> Unit
 
                 Body.Failed, Body.Empty -> TvMessage(
                     title = ui.source?.displayName.orEmpty().let {
@@ -266,8 +253,34 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
             }
         }
 
+        // On its own, because there is no top row to be below
+        if (body == Body.NoSources) {
+            TvPageMessage(
+                title = "Nothing to watch yet",
+                text = "Extensions connect the app to sites. Add one and its titles fill this page.",
+            ) {
+                TvButton(
+                    text = "Get extensions",
+                    icon = Icons.Default.Extension,
+                    primary = true,
+                    onClick = actions.getExtensions,
+                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
+                )
+            }
+        }
+
         SourcePanel(sourcesOpen, ui, actions, onDismiss = { sourcesOpen = false })
-        CoverPanel(held, ui, actions, onDismiss = { held = null })
+        val heldItem = held?.item
+        TitlePanel(
+            item = heldItem,
+            favorite = heldItem?.url in ui.favorites,
+            open = actions.open,
+            setFavorite = actions.setFavorite,
+            onAddToList = { addingToList = heldItem?.toTitleCard() },
+            onDismiss = { held = null },
+            handoff = held?.handoff,
+        )
+        AddToListPanel(addingToList, onDismiss = { addingToList = null })
     }
 
     RestoreFocus(
@@ -311,7 +324,7 @@ private fun CoverGrid(
     var leftTheEnd by remember { mutableStateOf(false) }
 
     fun onFocused(index: Int) {
-        val nearEnd = index / COLUMNS >= covers.lastIndex / COLUMNS - 1
+        val nearEnd = index / COVER_COLUMNS >= covers.lastIndex / COVER_COLUMNS - 1
         if (!nearEnd) leftTheEnd = true
         if (!nearEnd || !ui.canLoadMore || ui.loading) return
         // Once per page, or every move at the end of the list would ask again. Going away and coming back retries a page
@@ -323,20 +336,12 @@ private fun CoverGrid(
         actions.loadMore()
     }
 
-    val keys = remember(covers) { covers.map(::coverKey) }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(COLUMNS),
+    TvCoverGrid(
         state = ui.gridState,
-        // The top leaves room for a focused cover to grow
-        contentPadding = PaddingValues(top = 12.dp, bottom = TvSizes.SafeY),
-        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
-        verticalArrangement = Arrangement.spacedBy(RowGap),
-        modifier = Modifier
-            .width(GridWidth)
-            .fillMaxHeight()
-            .keepColumn(ui.gridState, memory, keys, COLUMNS)
-            // In a short list every row is one of the last, so leaving the grid counts too
-            .onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
+        memory = memory,
+        rows = remember(covers) { covers.map(::coverKey).chunked(COVER_COLUMNS) },
+        // In a short list every row is one of the last, so leaving the grid counts too
+        modifier = Modifier.onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
         itemsIndexed(covers, key = { _, item -> coverKey(item) }) { index, item ->
             val handoff = rememberCoverHandoff(item.sharedItemKey())
@@ -365,7 +370,7 @@ private fun CoverGrid(
 @Composable
 private fun LoadingCovers() {
     Column(
-        verticalArrangement = Arrangement.spacedBy(RowGap),
+        verticalArrangement = Arrangement.spacedBy(CoverRowGap),
         modifier = Modifier
             .fillMaxHeight()
             .clipToBounds()
@@ -375,8 +380,8 @@ private fun LoadingCovers() {
             .semantics { contentDescription = "Loading" },
     ) {
         repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
-                repeat(COLUMNS) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CoverColumnGap)) {
+                repeat(COVER_COLUMNS) {
                     // As tall as a cover with its title
                     Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight + 23.dp)) {
                         Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape))
@@ -409,30 +414,6 @@ private fun SourcePanel(visible: Boolean, ui: BrowseUi, actions: BrowseActions, 
             title = "Get more extensions",
             icon = Icons.Default.Add,
             onClick = actions.getExtensions,
-        ),
-        onDismiss = onDismiss,
-    )
-}
-
-/** What holding OK on a cover offers. Open while [cover] isn't null. */
-@Composable
-private fun CoverPanel(cover: HeldCover?, ui: BrowseUi, actions: BrowseActions, onDismiss: () -> Unit) {
-    val item = cover?.item
-    val isFavorite = item?.url in ui.favorites
-    TvPanel(
-        visible = item != null,
-        title = item?.title.orEmpty(),
-        subtitle = ui.source?.displayName,
-        items = if (item == null) emptyList() else listOf(
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
-                cover.handoff.handOff()
-                actions.open(item)
-            },
-            TvPanelItem(
-                key = "favorite",
-                title = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                icon = if (isFavorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-            ) { actions.setFavorite(item, !isFavorite) },
         ),
         onDismiss = onDismiss,
     )

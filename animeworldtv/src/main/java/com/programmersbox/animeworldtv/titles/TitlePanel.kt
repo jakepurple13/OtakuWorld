@@ -1,0 +1,77 @@
+package com.programmersbox.animeworldtv.titles
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.runtime.Composable
+import com.programmersbox.animeworldtv.ui.TvPanel
+import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
+
+/**
+ * What holding OK on a title offers: Resume episode, Details, the favorite row, Add to list, then [extra]. Open while
+ * [card] isn't null.
+ *
+ * @param onAddToList opens [AddToListPanel]. This panel has closed by then.
+ * @param handoff of the cover that was held, so that it flies into Details
+ */
+@Composable
+internal fun TitlePanel(
+    card: TitleCard?,
+    favorite: Boolean,
+    actions: TitleActions,
+    onAddToList: () -> Unit,
+    extra: List<TvPanelItem>,
+    onDismiss: () -> Unit,
+    handoff: CoverHandoff? = null,
+) = TvPanel(
+    visible = card != null,
+    title = card?.title.orEmpty(),
+    subtitle = card?.detail,
+    items = if (card == null) emptyList() else listOfNotNull(
+        TvPanelItem("resume", "Resume episode", icon = Icons.Default.PlayArrow) { actions.resume(card) }
+            .takeIf { card.resume != null },
+        TvPanelItem("details", "Details", icon = Icons.Default.Info) {
+            handoff?.handOff()
+            actions.open(card)
+        },
+        TvPanelItem(
+            key = "favorite",
+            title = if (favorite) "Remove from favorites" else "Add to favorites",
+            icon = if (favorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
+        ) { actions.setFavorite(card, !favorite) },
+        TvPanelItem("list", "Add to list", icon = Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToList),
+    ) + extra,
+    onDismiss = onDismiss,
+)
+
+/** The same menu for a title that a source just gave, on pages that open and save those themselves. */
+@Composable
+internal fun TitlePanel(
+    item: KmpItemModel?,
+    favorite: Boolean,
+    open: (KmpItemModel) -> Unit,
+    setFavorite: (KmpItemModel, favorite: Boolean) -> Unit,
+    onAddToList: () -> Unit,
+    onDismiss: () -> Unit,
+    handoff: CoverHandoff?,
+) = TitlePanel(
+    card = item?.toTitleCard(),
+    favorite = favorite,
+    actions = TitleActions(
+        open = { if (item != null) open(item) },
+        setFavorite = { _, isFavorite -> if (item != null) setFavorite(item, isFavorite) },
+        // This menu never calls the rest: these titles have no saved episode
+        resume = {},
+        cancel = {},
+        getExtensions = {},
+    ),
+    onAddToList = onAddToList,
+    extra = emptyList(),
+    onDismiss = onDismiss,
+    handoff = handoff,
+)

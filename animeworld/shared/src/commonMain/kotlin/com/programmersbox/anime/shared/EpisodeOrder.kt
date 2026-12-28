@@ -32,13 +32,23 @@ fun episodeRanges(count: Int, size: Int = 24): List<IntRange> =
 
 data class ResumeTarget(val index: Int, val episode: KmpChapterModel, val positionMs: Long)
 
-/** [oldestFirst] with the watched URLs and saved positions. Null only when there are no episodes. */
+/**
+ * [oldestFirst] with the watched URLs and saved positions. After the newest episode of a group, such as the dubbed ones,
+ * that group starts over. Null only when there are no episodes.
+ */
 fun resumeTarget(oldestFirst: List<KmpChapterModel>, watched: Set<String>, position: (String) -> Long): ResumeTarget? {
     if (oldestFirst.isEmpty()) return null
     // The furthest episode decides, because people skip episodes they have seen elsewhere
     val furthest = oldestFirst.indexOfLast { it.url in watched || position(it.url) > 0 }
     val started = furthest >= 0 && oldestFirst[furthest].url !in watched
-    val index = if (started) furthest else (furthest + 1) % oldestFirst.size
+    val index = when {
+        started -> furthest
+        oldestFirst.neighbor(furthest, 1) != null -> furthest + 1
+        else -> {
+            val group = oldestFirst[furthest.coerceAtLeast(0)].extras[CHAPTER_GROUP]
+            oldestFirst.indexOfFirst { it.extras[CHAPTER_GROUP] == group }
+        }
+    }
     val episode = oldestFirst[index]
     return ResumeTarget(index, episode, if (started) position(episode.url) else 0)
 }

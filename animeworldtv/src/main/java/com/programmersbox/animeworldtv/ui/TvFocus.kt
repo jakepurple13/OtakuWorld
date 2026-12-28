@@ -1,5 +1,7 @@
 package com.programmersbox.animeworldtv.ui
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -7,6 +9,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,6 +53,9 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     private var keys by mutableStateOf<List<String>?>(null)
     private var first by mutableStateOf<String?>(null)
 
+    /** The [RestoreFocus] that gave them. */
+    private var owner: Any? = null
+
     /** [RestoreFocus] has to focus something. Stays true until there is something to focus. */
     private var pending by mutableStateOf(false)
 
@@ -62,13 +68,17 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     /** Where the last item was in [keys], to find a neighbor once it is gone. */
     private var lastIndex = 0
 
+    /** Which item gets focus when it comes back to the page, given the one that had it last. */
+    internal var onReturn: (String?) -> String? = { it }
+
     internal val hasFocus get() = focusedKey != null
 
     /** Whether a [RestoreFocus] is on screen for this. */
     internal val isRestored get() = keys != null
 
     // Unobserved, or the composition that calls this would run again after its own changes and on every focus move
-    internal fun update(keys: List<String>, first: String?) = Snapshot.withoutReadObservation {
+    internal fun update(owner: Any, keys: List<String>, first: String?) = Snapshot.withoutReadObservation {
+        this.owner = owner
         val oldKeys = this.keys
         val oldFirst = this.first
         if (keys == oldKeys && first == oldFirst) return@withoutReadObservation
@@ -79,7 +89,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         val focused = focusedKey
         when {
             oldKeys == null -> {
-                wanted = lastKey
+                wanted = onReturn(lastKey)
                 pending = true
             }
 
@@ -95,14 +105,16 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         }
     }
 
-    internal fun leave() {
+    /** Does nothing when another [RestoreFocus] took over, such as that of the next tab. It is there before the old one goes. */
+    internal fun leave(owner: Any) {
+        if (this.owner !== owner) return
         keys = null
         first = null
     }
 
     /** For a page that comes back before it was gone, so its composition never ended. */
     internal fun restoreAgain() {
-        wanted = lastKey
+        wanted = onReturn(lastKey)
         pending = true
     }
 
@@ -120,8 +132,11 @@ class TvFocusMemory internal constructor(lastKey: String?) {
 
     /** Focuses the item that had focus last, or the best one left. With none on screen, the next to arrive gets it. */
     internal fun focusAgain(): Boolean {
-        wanted = lastKey
-        return focusBest()
+        wanted = onReturn(lastKey)
+        val focused = focusBest()
+        // What takes the place of a removed item may be new, and laid out only by the next frame
+        if (focused && target() !in placed) pending = true
+        return focused
     }
 
     internal fun isPlaced(key: String) = key in placed
@@ -213,7 +228,8 @@ fun Modifier.focusMemory(memory: TvFocusMemory, key: String): Modifier = this th
 @Composable
 fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
     // Not in an effect: by then a removed item is gone, and with it the knowledge that it had focus
-    memory.update(keys, first)
+    val owner = remember { Any() }
+    memory.update(owner, keys, first)
     val tracker = LocalTvFocusTracker.current
     val isTopPage = LocalIsTopPage.current
     LaunchedEffect(memory, tracker, isTopPage) { memory.restoreWhenNeeded { isTopPage() && !tracker.menuOpen } }
@@ -221,7 +237,112 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
         // The first value is not a return
         snapshotFlow(isTopPage).drop(1).filter { it }.collect { memory.restoreAgain() }
     }
-    DisposableEffect(memory) { onDispose { memory.leave() } }
+    DisposableEffect(memory) { onDispose { memory.leave(owner) } }
+}
+
+/**
+ * Keeps the item that has focus, or had it last, on screen when the items of a list change, also while the page was away.
+ * Put it before the list, and only while the list has its items.
+ *
+ * @param keys the key of every item in the list, in order. Those that can have focus use it for [focusMemory] too.
+ */
+@Composable
+internal fun KeepFocusInView(state: LazyListState, memory: TvFocusMemory, keys: List<String>) {
+    val place = rememberSaveable(saver = FocusPlace.Saver) { FocusPlace(-1) }
+    // While composing, or the list would first follow the item that was at its top
+    remember(keys) {
+        Snapshot.withoutReadObservation {
+            val layout = state.layoutInfo
+            place.update(
+                memory = memory,
+                keys = keys,
+                shown = layout.visibleItemsInfo.firstOrNull { it.key == memory.lastKey }?.let { it.offset to it.size },
+                end = layout.viewportEndOffset - layout.afterContentPadding,
+                scroll = state::requestScrollToItem,
+            )
+        }
+    }
+}
+
+/** As the one for a list. */
+@Composable
+internal fun KeepFocusInView(state: LazyGridState, memory: TvFocusMemory, keys: List<String>) {
+    val place = rememberSaveable(saver = FocusPlace.Saver) { FocusPlace(-1) }
+    remember(keys) {
+        Snapshot.withoutReadObservation {
+            val layout = state.layoutInfo
+            place.update(
+                memory = memory,
+                keys = keys,
+                shown = layout.visibleItemsInfo.firstOrNull { it.key == memory.lastKey }?.let { it.offset.y to it.size.height },
+                end = layout.viewportEndOffset - layout.afterContentPadding,
+                scroll = state::requestScrollToItem,
+            )
+        }
+    }
+}
+
+/** @param restored where the item was when the page was left. The list remembers its own position then. */
+private class FocusPlace(private val restored: Int) {
+    private var index: () -> Int = { -1 }
+
+    /**
+     * @param shown the offset and the size of the item, if it is on screen
+     * @param end where the list ends on screen
+     */
+    fun update(memory: TvFocusMemory, keys: List<String>, shown: Pair<Int, Int>?, end: Int, scroll: (index: Int, offset: Int) -> Unit) {
+        index = { keys.indexOf(memory.lastKey) }
+        val now = index()
+        if (now < 0) return
+        if (shown != null) {
+            // The others move around it
+            val (offset, size) = shown
+            scroll(now, -offset.coerceAtMost(end - size).coerceAtLeast(0))
+        } else if (now != restored) {
+            scroll(now, 0)
+        }
+    }
+
+    companion object {
+        val Saver = Saver<FocusPlace, Int>(save = { it.index() }, restore = ::FocusPlace)
+    }
+}
+
+/**
+ * Decides the `first` of [RestoreFocus] for a page whose items can go: which one gets focus when the one that had it is
+ * gone, or when none had it yet.
+ *
+ * @param whileEmpty the item to begin with while there is nothing better
+ */
+internal class FocusFallback(private val whileEmpty: String) {
+    private var keys = emptyList<String>()
+    private var key = whileEmpty
+
+    /**
+     * @param last the item that has focus or had it last
+     * @param start the item to begin with. It is only followed until it isn't [whileEmpty], because focus that moves by
+     * itself makes the user press OK on something else.
+     * @param instead gets the item that is gone and the one that took its place, and may choose another one
+     */
+    fun update(
+        newKeys: List<String>,
+        last: String?,
+        start: String,
+        instead: (gone: String, next: String) -> String = { _, next -> next },
+    ): String {
+        if (newKeys === keys) return key
+        val left = newKeys.toSet()
+        val goneFrom = if (last in left) -1 else keys.indexOf(last)
+        if (goneFrom >= 0) {
+            // What took its place: the item after the nearest one above it that is still there
+            val above = (goneFrom - 1 downTo 0).firstOrNull { keys[it] in left }?.let { newKeys.indexOf(keys[it]) } ?: -1
+            key = instead(keys[goneFrom], newKeys[(above + 1).coerceAtMost(newKeys.lastIndex)])
+        } else if (key == whileEmpty || key !in left) {
+            key = start
+        }
+        keys = newKeys
+        return key
+    }
 }
 
 /** Knows what has focus, so that a panel can give it back. */

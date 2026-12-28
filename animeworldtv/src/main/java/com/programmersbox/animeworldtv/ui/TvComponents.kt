@@ -207,6 +207,31 @@ fun TvWideCard(
     }
 }
 
+/** The last card of a row of covers, for what the row leaves out. As big as a cover. */
+@Composable
+fun TvMoreCard(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val scale = focusScale(focused, 1.08f)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        modifier = modifier
+            .size(TvSizes.CoverWidth, TvSizes.CoverHeight)
+            .remoteClickable(interactions, onClick, onHold = null)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .cardBorder(focused, CoverShape)
+            .clip(CoverShape)
+            .background(NoCover)
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 /** @param progress from 0 to 1 */
 @Composable
 internal fun WatchedBar(progress: Float, modifier: Modifier = Modifier) {
@@ -267,7 +292,7 @@ fun TvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
         spacing = 6.dp,
         modifier = modifier.semantics { this.selected = selected },
     ) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -290,7 +315,12 @@ fun TvKey(onClick: () -> Unit, modifier: Modifier = Modifier, text: String? = nu
     }
 }
 
-/** One full-width line of a list. [onHold] runs when OK is held. */
+/**
+ * One full-width line of a list.
+ *
+ * @param onHold runs when OK is held
+ * @param end goes before [trailing]
+ */
 @Composable
 fun TvRow(
     title: String,
@@ -301,6 +331,7 @@ fun TvRow(
     trailing: ImageVector? = null,
     selected: Boolean = false,
     onHold: (() -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
 ) {
     FocusSurface(
         onClick = onClick,
@@ -329,6 +360,7 @@ fun TvRow(
                 )
             }
         }
+        if (end != null) end()
         if (trailing != null) Icon(trailing, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
@@ -352,9 +384,14 @@ fun TvMessage(title: String, text: String?, modifier: Modifier = Modifier, butto
     }
 }
 
+/** [TvMessage] in the middle of a page beside the menu. */
+@Composable
+fun TvPageMessage(title: String, text: String?, button: @Composable () -> Unit) =
+    TvMessage(title, text, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY), button)
+
 /** What buttons, chips and rows share: near-white with dark content while focused. */
 @Composable
-private fun FocusSurface(
+internal fun FocusSurface(
     onClick: () -> Unit,
     shape: Shape,
     color: Color,

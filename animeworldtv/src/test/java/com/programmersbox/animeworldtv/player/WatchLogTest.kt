@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.HeatMapDao
@@ -32,6 +34,7 @@ import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -91,8 +94,12 @@ class WatchLogTest {
     private val notifier = DefaultInAppNotifier()
     private val tv by lazy {
         GenericAnimeTv(
+            context = ApplicationProvider.getApplicationContext(),
             storageHolder = StorageHolder(),
             watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
+            episodeFiles = EpisodeFiles(ApplicationProvider.getApplicationContext()) { flowOf(emptyList()) },
+            downloadQueue = DownloadQueueSource(ApplicationProvider.getApplicationContext()),
+            dataStoreHandling = DataStoreHandling(),
             notifier = notifier,
             appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
         )
@@ -145,6 +152,13 @@ class WatchLogTest {
             listOf(recent.title, recent.description, recent.url, recent.imageUrl, recent.source),
         )
         assertEquals("removeOldData 50", written[1])
+    }
+
+    @Test
+    fun a_dash_stream_plays() {
+        play(Source(listOf(stream.copy(link = "https://videos.example/manifest.mpd"))))
+        waitUntil { "upsertHeatMap" in written }
+        assertEquals("https://videos.example/manifest.mpd", (actions.backStack.last() as VideoScreen).showPath)
     }
 
     @Test
