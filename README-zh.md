@@ -10,7 +10,7 @@
 
 <p align="center">
   <b>看漫画、追动漫、读小说。</b><br/>
-  三款免费应用，支持 Android 和桌面端，收藏、历史和列表集中管理。
+  免费应用，支持 Android、Android TV 和桌面端，收藏、历史和列表集中管理。
 </p>
 
 <p align="center">
@@ -169,6 +169,8 @@
 
 ### AnimeWorld TV
 - 只用遥控器就能在 Android TV 和 Google TV 上播放和下载动漫
+- 首次启动时有设置向导，可用手机或只用遥控器完成
+- 用二维码连接手机，在电视上播放剧集并输入文字
 - [安装和使用方法](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)（英文）
 
 ### 小说世界
@@ -196,6 +198,7 @@ GitHub 发布版可以通过 Firebase 发送匿名使用统计和崩溃报告。
 ./gradlew :mangaworld:assembleNoFirebaseDebug
 ./gradlew :animeworld:assembleNoFirebaseDebug
 ./gradlew :novelworld:assembleNoFirebaseDebug
+./gradlew :animeworldtv:assembleNoFirebaseDebug
 ./gradlew test
 ```
 
@@ -217,6 +220,7 @@ GitHub 发布版可以通过 Firebase 发送匿名使用统计和崩溃报告。
 | `kmpuiviews` | 共享的 Compose Multiplatform UI、ViewModel 和导航 |
 | `mihonsupport` | Mihon 扩展运行时和加载器 |
 | `mangaworld`、`animeworld`、`novelworld` | 各个应用，包含 `:shared` 和 `:desktop` 子模块 |
+| `animeworldtv` | Android TV 版 AnimeWorld |
 
 更多信息：[Multiplatform Roadmap](Multiplatform%20Roadmap.md) ·
 [编写 JS/TS 扩展](docs/js_ts_extension.md) ·
