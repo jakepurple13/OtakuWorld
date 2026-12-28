@@ -166,6 +166,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   date, or couldn't check
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
 
+#### Bug Fixes
+
+- MangaWorld, AnimeWorld, and NovelWorld no longer crash when they start. Compose Multiplatform is
+  back on 1.13, because the Desktop window library doesn't work with 1.14 yet
+  ([#2832](https://github.com/jakepurple13/OtakuWorld/issues/2832))
+
 ---
 
 ## AnimeWorld
