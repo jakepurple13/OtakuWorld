@@ -55,9 +55,13 @@ class QuickActionsViewModel(
     private val analytics: Analytics = NoOpAnalytics,
     features: PlatformFeatures = platformFeatures,
 ) : ViewModel() {
-    private val supportedActions =
-        if (features.chapterNotifications) QuickAction.entries
-        else QuickAction.entries - setOf(QuickAction.CheckForUpdates, QuickAction.BackgroundTasks, QuickAction.UpdateErrors)
+    private val supportedActions = QuickAction.entries.filter { action ->
+        when (action) {
+            QuickAction.CheckForUpdates, QuickAction.BackgroundTasks, QuickAction.UpdateErrors -> features.chapterNotifications
+            QuickAction.ScanQrCode -> features.qrScanning
+            else -> true
+        }
+    }
 
     /** Every surface (card, ⌘K, Actions menu) lists these; the Daily overview row leaves when the feature is off. */
     val visibleActions: StateFlow<List<QuickAction>> = dailyOverviewEnabled

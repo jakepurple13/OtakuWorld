@@ -58,7 +58,7 @@ class SyncStepTest {
 
     private fun ComposeUiTest.show(showBiometric: Boolean, features: PlatformFeatures = EveryPlatformFeature) {
         val scope = buildOnboardingScope {
-            syncStep(nav, showBiometric, picker, { { imported += it } }, { signedIn.value }, features)
+            syncStep(nav, features, showBiometric, picker, { { imported += it } }, { signedIn.value })
         }
         setContent {
             MaterialExpressiveTheme {
@@ -97,7 +97,7 @@ class SyncStepTest {
     @Test
     fun summary_reflects_sync_and_restore() = runComposeUiTest {
         val scope = buildOnboardingScope {
-            syncStep(nav, false, picker, { { imported += it } }, { signedIn.value })
+            syncStep(nav, EveryPlatformFeature, false, picker, { { imported += it } }, { signedIn.value })
         }
         setContent { Text(scope[0].spec.summary!!()) }
         onNodeWithText("Nothing turned on").assertExists()
@@ -151,7 +151,7 @@ class SyncStepTest {
     @Test
     fun step_is_left_out_when_it_has_no_rows() {
         fun steps(showBiometric: Boolean) = buildOnboardingScope {
-            syncStep(nav, showBiometric, picker, { {} }, { false }, NoPlatformFeature)
+            syncStep(nav, NoPlatformFeature, showBiometric, picker, { {} }, { false })
         }.size
         assertEquals(0, steps(showBiometric = false))
         assertEquals(1, steps(showBiometric = true))

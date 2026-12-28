@@ -119,6 +119,7 @@ import otakuworld.kmpuiviews.generated.resources.yes
 @Composable
 fun ImportFullListScreen(
     vm: ImportFullListViewModel = koinViewModel(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     HideNavBarWhileOnScreen()
 
@@ -239,6 +240,7 @@ fun ImportFullListScreen(
                                 onUseBiometricAction = { change ->
                                     vm.importingList[index] = it.copy(item = it.item.copy(useBiometric = change))
                                 },
+                                features = features,
                             )
                         }
 
@@ -255,6 +257,7 @@ fun ImportFullListScreen(
                                             .list
                                             .take(3)
                                             .forEach { item -> Text(item.title) }
+                                        ImportedLockNote(it.item, features)
                                     }
                                 }
                             )
@@ -276,7 +279,7 @@ private fun InfoSheet(
     onDeleteListAction: () -> Unit,
     onRemoveItemsAction: () -> Unit,
     onUseBiometricAction: (Boolean) -> Unit,
-    features: PlatformFeatures = platformFeatures,
+    features: PlatformFeatures,
 ) {
     val scope = rememberCoroutineScope()
 

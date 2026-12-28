@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import androidx.compose.ui.platform.testTag
 import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
@@ -92,6 +93,7 @@ abstract class GenericSharedManga(
     val appConfig: AppConfig,
     protected val navigationActions: NavigationActions,
     protected val mangaDownloadManager: MangaDownloadManager,
+    private val features: PlatformFeatures = platformFeatures,
 ) : KmpGenericInfo, KoinComponent {
 
     override val sourceType: String get() = "manga"
@@ -201,7 +203,7 @@ abstract class GenericSharedManga(
         mangaDownloadManager.downloadChapter(model, infoModel.title.ifBlank { infoModel.url }, infoModel.url)
     }
 
-    override val supportsBatchDownload: Boolean get() = platformFeatures.downloads
+    override val supportsBatchDownload: Boolean get() = features.downloads
 
     override fun batchDownloadChapters(
         chapters: List<KmpChapterModel>,
@@ -279,7 +281,7 @@ abstract class GenericSharedManga(
     @OptIn(ExperimentalAnimationApi::class, ExperimentalMaterial3ExpressiveApi::class)
     override fun composeCustomPreferences(): ComposeSettingsDsl.() -> Unit = {
         viewSettings {
-            if (platformFeatures.downloads) {
+            if (features.downloads) {
                 segmentedListItem(
                     content = { Text("Downloads") },
                     leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
@@ -418,7 +420,7 @@ abstract class GenericSharedManga(
                 description = "Opens the chapter list, when edge swipe is turned on in reader settings.",
                 gesture = TipGesture.Swipe,
             )
-            if (platformFeatures.downloads) {
+            if (features.downloads) {
                 tip(
                     title = "Swipe a download",
                     description = "Swipe left on a downloaded chapter to delete it.",

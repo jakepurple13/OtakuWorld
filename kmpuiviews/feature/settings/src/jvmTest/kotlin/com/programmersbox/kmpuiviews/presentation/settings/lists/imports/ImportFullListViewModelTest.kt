@@ -175,4 +175,14 @@ class ImportFullListViewModelTest {
         assertEquals(setOf("Existing", "Imported"), persisted.map { it.item.name }.toSet())
         assertEquals(1, persisted.first { it.item.name == "Imported" }.list.size)
     }
+
+    @Test fun `a locked list stays locked`() = runTest {
+        val locked = CustomList(CustomListItem(uuid = "uuid-1", name = "Private", useBiometric = true), emptyList())
+        val vm = viewModel(writeJsonFile(Json.encodeToString(listOf(locked))).absolutePath)
+        awaitCondition { vm.importStatus !is ImportFullListStatus.Loading }
+
+        vm.importList()
+
+        assertTrue(database.listDao().getAllLists().first().single().item.useBiometric)
+    }
 }

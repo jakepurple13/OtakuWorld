@@ -1,8 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists.imports
 
 import androidx.compose.runtime.getValue
-import com.programmersbox.kmpuiviews.PlatformFeatures
-import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.ListImported
 import com.programmersbox.telemetry.Buckets
 import com.programmersbox.telemetry.NoOpAnalytics
@@ -55,7 +53,7 @@ class ImportFullListViewModel(
                     .let { requireNotNull(it) }
             }.fold(
                 onSuccess = {
-                    importingList.addAll(it.map { list -> list.unlockedWithout(platformFeatures) })
+                    importingList.addAll(it)
                     ImportFullListStatus.Success(it)
                 },
                 onFailure = { ImportFullListStatus.Error(it) }
@@ -79,10 +77,6 @@ class ImportFullListViewModel(
         .onSuccess { printLogs { "Read!" } }
         .onFailure { it.printStackTrace() }
 }
-
-/** A file from another device can hold a locked list, which would never open where nothing can unlock it. */
-internal fun CustomList.unlockedWithout(features: PlatformFeatures): CustomList =
-    if (features.biometrics) this else copy(item = item.copy(useBiometric = false))
 
 sealed class ImportFullListStatus {
     data object Loading : ImportFullListStatus()

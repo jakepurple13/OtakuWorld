@@ -156,4 +156,14 @@ class ImportListViewModelTest {
         assertTrue(persistedList.list.any { it.url == "https://example.com/1" })
         assertTrue(persistedList.list.any { it.url == "https://example.com/2" })
     }
+
+    @Test fun `a locked list stays locked`() = runTest {
+        val locked = CustomList(CustomListItem(uuid = "uuid-1", name = "Private", useBiometric = true), emptyList())
+        val vm = viewModel(writeJsonFile(Json.encodeToString(locked)).absolutePath)
+        awaitCondition { vm.importStatus !is ImportListStatus.Loading }
+
+        vm.importList("New Name")
+
+        assertTrue(database.listDao().getAllLists().first().single().item.useBiometric)
+    }
 }

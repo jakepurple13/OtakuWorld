@@ -105,7 +105,7 @@ class OnboardingScreenTest {
                         appName = "TestApp",
                         handling = handling,
                         catalogs = { emptyList() },
-                        sync = { syncStep(nav, false, { { {} } }, { {} }, { false }, features) },
+                        sync = { syncStep(nav, features, false, { { {} } }, { {} }, { false }) },
                         features = features,
                         tips = emptyList(),
                         analytics = analytics,

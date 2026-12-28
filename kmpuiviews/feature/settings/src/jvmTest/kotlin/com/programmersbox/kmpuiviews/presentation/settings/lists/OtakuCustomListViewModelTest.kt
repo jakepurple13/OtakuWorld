@@ -31,6 +31,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import com.programmersbox.favoritesdatabase.CustomList
+import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -528,6 +531,22 @@ class OtakuCustomListViewModelTest {
         awaitCondition { dao().getCustomListItem(uuid)!!.item.name == "Renamed" }
 
         assertEquals("A description", dao().getCustomListItem(uuid)!!.item.description)
+    }
+
+    @Test fun `editing and exporting keep the lock`() = runTest {
+        val uuid = listWith("A" to "S")
+        dao().updateBiometric(uuid, true)
+        val vm = viewModel(uuid)
+        awaitCondition { vm.customList?.item?.useBiometric == true }
+
+        vm.updateDetails("Renamed", "A description")
+        awaitCondition { vm.customList?.item?.name == "Renamed" }
+        assertTrue(dao().getAllListsSync()[0].item.useBiometric)
+
+        val file = File.createTempFile("locked-list", ".json").also { it.deleteOnExit() }
+        vm.writeToFile(PlatformFile(file))
+        awaitCondition { file.readText().isNotEmpty() }
+        assertTrue(Json.decodeFromString<List<CustomList>>(file.readText()).single().item.useBiometric)
     }
 
     @Test fun `deleteAll removes the whole list`() = runTest {

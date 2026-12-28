@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
@@ -167,6 +168,7 @@ internal fun ListHeroHeader(
     onToggleMood: (String) -> Unit = {},
     onCreateMood: (String) -> Unit = {},
     onSuggestMoods: () -> Unit = {},
+    features: PlatformFeatures = platformFeatures,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         ImageLoaderChoice(
@@ -267,7 +269,7 @@ internal fun ListHeroHeader(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (customList.item.useBiometric) {
+                    if (customList.item.isLocked(features)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -366,6 +368,7 @@ internal fun CollapsedListBar(
     onBack: () -> Unit,
     containerColor: Color,
     modifier: Modifier = Modifier,
+    features: PlatformFeatures = platformFeatures,
     chips: @Composable () -> Unit,
 ) {
     Surface(
@@ -406,7 +409,7 @@ internal fun CollapsedListBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (customList.item.useBiometric) {
+                if (customList.item.isLocked(features)) {
                     Icon(
                         Icons.Default.Lock,
                         null,

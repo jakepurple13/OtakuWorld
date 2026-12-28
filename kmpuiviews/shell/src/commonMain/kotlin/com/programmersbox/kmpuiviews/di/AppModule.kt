@@ -123,7 +123,8 @@ val appModule = module {
     }
     singleOf(::UpdateSummaryCache)
     singleOf(::MoodRepository)
-    singleOf(::ListMoodRepository)
+    // Not singleOf: it would look for the platform features in Koin
+    single { ListMoodRepository(get(), get(), get(), get(), get()) }
     singleOf(::ListSuggester)
     single<AiText> { DefaultAiText(getAll(), getOrNull(), get(), analytics = get()) }
     singleOf(::MediaUpdateChecker)

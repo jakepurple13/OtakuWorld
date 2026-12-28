@@ -91,11 +91,11 @@ private val DefaultSignedIn: @Composable () -> Boolean = {
  */
 fun OnboardingScope.syncStep(
     navController: NavigationActions,
-    showBiometric: Boolean = platform() == "Android" && platformFeatures.biometrics,
+    features: PlatformFeatures = platformFeatures,
+    showBiometric: Boolean = platform() == "Android" && features.biometrics,
     backupPicker: BackupPicker = DefaultBackupPicker,
     backupImporter: @Composable () -> (PlatformFile) -> Unit = DefaultBackupImporter,
     signedIn: @Composable () -> Boolean = DefaultSignedIn,
-    features: PlatformFeatures = platformFeatures,
 ) {
     // With no row to show there is no step.
     if (!features.cloudSync && !features.backup && !showBiometric) return

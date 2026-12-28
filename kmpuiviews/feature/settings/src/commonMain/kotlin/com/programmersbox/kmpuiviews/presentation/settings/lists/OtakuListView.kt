@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -112,18 +113,20 @@ fun OtakuListView(
     OtakuListView(
         customLists = viewModel.customLists,
         moods = moods,
-        navigateDetail = {
-            if (it.item.useBiometric) {
-                biometric.authenticate(
-                    title = "Authentication required",
-                    subtitle = "In order to view ${it.item.name}, please authenticate",
-                    negativeButtonText = "Never Mind",
-                    onAuthenticationSucceeded = { navActions.customList(it) },
-                    onAuthenticationFailed = {}
-                )
-            } else {
-                navActions.customList(it)
-            }
+        navigateDetail = { list ->
+            viewModel.open(
+                list = list,
+                authenticate = { onSuccess ->
+                    biometric.authenticate(
+                        title = "Authentication required",
+                        subtitle = "In order to view ${list.item.name}, please authenticate",
+                        negativeButtonText = "Never Mind",
+                        onAuthenticationSucceeded = onSuccess,
+                        onAuthenticationFailed = {}
+                    )
+                },
+                navigate = { navActions.customList(it) },
+            )
         }
     )
 }
@@ -261,7 +264,7 @@ fun OtakuListView(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 },
-                                leadingContent = if (it.item.useBiometric) {
+                                leadingContent = if (it.item.isLocked(features)) {
                                     null
                                 } else {
                                     {
@@ -375,7 +378,7 @@ fun OtakuListView(
                                 null
                             )
                         }
-                    } else if (it.item.useBiometric) {
+                    } else if (it.item.isLocked(features)) {
                         {
                             Icon(
                                 Icons.Default.NoAdultContent,
@@ -397,7 +400,7 @@ fun OtakuListView(
                             )
                         }
                     },
-                    supportingContent = if (it.item.useBiometric) {
+                    supportingContent = if (it.item.isLocked(features)) {
                         null
                     } else {
                         val listMoods = moods[it.item.uuid]?.all.orEmpty()

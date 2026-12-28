@@ -10,4 +10,5 @@ actual val platformFeatures = PlatformFeatures(
     aiModels = true,
     translation = true,
     cloudSync = true,
+    qrScanning = true,
 )

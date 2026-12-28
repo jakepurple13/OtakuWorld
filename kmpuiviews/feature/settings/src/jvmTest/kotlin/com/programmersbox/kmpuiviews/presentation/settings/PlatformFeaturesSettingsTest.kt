@@ -121,6 +121,11 @@ class PlatformFeaturesSettingsTest {
     }
 
     @Test
+    fun `scan row`() = assertRows(listOf("Scan QR Code"), stays = "Data Management") {
+        SettingScreen(ComposeSettingsDsl(), features = it.copy(cloudSync = false))
+    }
+
+    @Test
     fun `backup row`() = assertRows(listOf("Backup & Restore"), stays = "Account") {
         DataManagementScreen(ComposeSettingsDsl(), features = it)
     }

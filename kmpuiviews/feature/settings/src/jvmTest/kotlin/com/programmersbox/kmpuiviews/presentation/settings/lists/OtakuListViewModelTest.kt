@@ -4,7 +4,12 @@ import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.programmersbox.favoritesdatabase.CustomList
+import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.ListDao
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.favoritesdatabase.MoodTagRow
@@ -52,9 +57,13 @@ class OtakuListViewModelTest {
         return ListMoodRepository(itemDatabase.itemDao(), dao(), ai, MoodRepository(itemDatabase.itemDao(), ai))
     }
 
-    private fun viewModel(listMoods: ListMoodRepository = listMoods()) = OtakuListViewModel(
+    private fun viewModel(
+        listMoods: ListMoodRepository = listMoods(),
+        features: PlatformFeatures = EveryPlatformFeature,
+    ) = OtakuListViewModel(
         listDao = dao(),
         listMoods = listMoods,
+        features = features,
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -103,6 +112,31 @@ class OtakuListViewModelTest {
         awaitCondition { vm.customLists.isEmpty() }
 
         assertTrue(vm.customLists.isEmpty())
+    }
+
+    private val locked = CustomList(CustomListItem(uuid = "1", name = "Private", useBiometric = true), emptyList())
+
+    /** What opening [list] did: "prompt", "open" or both. [unlocks] is the answer to the prompt. */
+    private fun opening(list: CustomList, features: PlatformFeatures, unlocks: Boolean = false) = buildList {
+        viewModel(features = features).open(
+            list = list,
+            authenticate = { onSuccess -> add("prompt"); if (unlocks) onSuccess() },
+            navigate = { assertEquals(list, it); add("open") },
+        )
+    }
+
+    @Test fun `a locked list asks before it opens`() {
+        assertEquals(listOf("prompt"), opening(locked, EveryPlatformFeature))
+        assertEquals(listOf("prompt", "open"), opening(locked, EveryPlatformFeature, unlocks = true))
+    }
+
+    @Test fun `a locked list opens without a prompt where nothing can unlock it`() {
+        assertEquals(listOf("open"), opening(locked, NoPlatformFeature))
+    }
+
+    @Test fun `a list that isn't locked never asks`() {
+        val open = locked.copy(item = locked.item.copy(useBiometric = false))
+        assertEquals(listOf("open"), opening(open, EveryPlatformFeature))
     }
 
     @Test fun `moods map has pinned and from-titles moods per list`() = runTest {

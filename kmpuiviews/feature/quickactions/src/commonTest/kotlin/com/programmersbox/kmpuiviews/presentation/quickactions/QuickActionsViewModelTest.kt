@@ -269,13 +269,14 @@ class QuickActionsViewModelTest {
     private val analytics = FakeAnalytics()
 
     private val viewModelStore = ViewModelStore()
+    private var created = 0
 
     private fun vm(
         work: FakeWork = FakeWork().also { fakeWork = it },
         features: PlatformFeatures = EveryPlatformFeature,
     ) =
         QuickActionsViewModel(controller, work, fakeReports, fakeHandler, nav, counts, dailyOverviewEnabled, analytics, features)
-            .also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
+            .also { viewModelStore.put("vm${created++}", it) }
 
     @Test
     fun runCheckStartsOnceAndCloses() = runTest {
@@ -673,7 +674,7 @@ class QuickActionsViewModelTest {
     @Test
     fun checksForUpdatesAreLeftOutWithoutChapterNotifications() = runTest {
         val checks = setOf(QuickAction.CheckForUpdates, QuickAction.BackgroundTasks, QuickAction.UpdateErrors)
-        val without = vm(features = NoPlatformFeature)
+        val without = vm(features = NoPlatformFeature.copy(qrScanning = true))
         // The list the card opens with, before the Daily overview setting has been read
         assertEquals(emptySet(), without.visibleActions.value intersect checks)
         runCurrent()
@@ -682,5 +683,13 @@ class QuickActionsViewModelTest {
         val with = vm()
         runCurrent()
         assertEquals(QuickAction.entries.toList(), with.visibleActions.value)
+    }
+
+    @Test
+    fun scanningIsLeftOutWithoutIt() = runTest {
+        val without = vm(features = EveryPlatformFeature.copy(qrScanning = false))
+        assertEquals(false, QuickAction.ScanQrCode in without.visibleActions.value)
+        runCurrent()
+        assertEquals(QuickAction.entries - QuickAction.ScanQrCode, without.visibleActions.value)
     }
 }

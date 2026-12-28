@@ -254,6 +254,7 @@
     <string name="custom_list_updated_at">Updated at %1$s</string>
     <string name="importing_import_list">Importing!</string>
     <string name="import_import_list">Import</string>
+    <string name="import_list_lock_unavailable">This list was locked. Lists can't be locked on this device yet, so it opens without asking.</string>
     <string name="export_list">Export</string>
     <string name="edit_import_list">Edit</string>
     <string name="additional_settings">Additional Settings</string>

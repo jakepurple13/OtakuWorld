@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists.imports
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +79,7 @@ import otakuworld.kmpuiviews.generated.resources.something_went_wrong
 fun ImportListScreen(
     listDao: ListRepository = koinInject(),
     vm: ImportListViewModel = koinViewModel(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     HideNavBarWhileOnScreen()
 
@@ -154,6 +157,10 @@ fun ImportListScreen(
                                     isError = lists.any { it.item.name == name },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+
+                            status.customList?.let {
+                                ImportedLockNote(it.item, features, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                             }
                         }
                     },

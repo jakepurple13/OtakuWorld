@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.components
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -164,7 +165,7 @@ fun ListChoiceScreen(
             urls = urls,
             isCurrent = list.item.uuid == currentListUuid,
             checked = list.item.uuid in picked,
-            moods = moodsByList[list.item.uuid]?.takeUnless { it.locked || list.item.useBiometric }?.all.orEmpty(),
+            moods = moodsByList[list.item.uuid]?.takeUnless { it.locked || list.item.isLocked() }?.all.orEmpty(),
             titleMoods = titleMoods,
             lifted = lifted,
             onCheckedChange = { if (it) picked.add(list.item.uuid) else picked.remove(list.item.uuid) },

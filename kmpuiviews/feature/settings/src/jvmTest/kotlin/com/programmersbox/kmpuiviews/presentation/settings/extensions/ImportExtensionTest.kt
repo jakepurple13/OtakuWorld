@@ -77,9 +77,11 @@ import kotlinx.coroutines.withTimeout
 import org.koin.compose.KoinIsolatedContext
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
+import com.programmersbox.datastore.NewSettingsHandling
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URLClassLoader
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -122,7 +124,14 @@ private class ImportFixture {
         JsExtensionSourceBridge(repository, sources, scope)
     }
 
-    fun viewModel() = ExtensionListViewModel(
+    /** Requests for the OtakuWorld catalog. */
+    val catalogRequests = AtomicInteger()
+
+    fun viewModel(
+        features: PlatformFeatures = EveryPlatformFeature,
+        catalogs: List<KmpExternalCustomApiServicesCatalog> = emptyList(),
+        settings: NewSettingsHandling = createTestNewSettingsHandling(),
+    ) = ExtensionListViewModel(
         sourceRepository = sources,
         sourceLoader = SourceLoader(
             extensionsDir = { File(root, "apks").apply { mkdirs() } },
@@ -133,15 +142,16 @@ private class ImportFixture {
                 appAuthor = "jakepurple13"
             },
         ),
-        otakuWorldCatalog = OtakuWorldCatalog("Test", MockEngine { respond("[]") }),
-        settingsHandling = createTestNewSettingsHandling(),
+        otakuWorldCatalog = OtakuWorldCatalog("Test", MockEngine { catalogRequests.incrementAndGet(); respond("[]") }),
+        settingsHandling = settings,
         downloadAndInstaller = DownloadAndInstaller(),
         downloadStateRepository = FakeDownloadStateInterface(),
         extensionShareHandler = ExtensionShareHandler(),
-        nativeCatalogs = NativeCatalogs(emptyList()),
+        nativeCatalogs = NativeCatalogs(catalogs),
         sourceInfoRepository = SourceInfoRepository(),
         jsExtensionImporter = importer,
         notifier = notifier,
+        features = features,
     ).also { viewModelStore.put("extensions", it) }
 
     fun script(version: String = "1.0.0") = buildString {
@@ -411,6 +421,49 @@ class ImportExtensionTest {
         assertFalse(onMain { viewModel.canUninstall(fixture.source("built-in")) })
         assertTrue(onMain { viewModel.canUninstall(fixture.source("example")) })
         assertTrue(onMain { viewModel.canUninstall(sourceIn(RecordingCatalog(), "com.example")) })
+    }
+
+    /** Counts the times its remote list or a custom repo link is read. */
+    private class RemoteCatalog : KmpExternalCustomApiServicesCatalog {
+        val reads = AtomicInteger()
+        override val name = "Remote"
+        override val hasRemoteSources = true
+        override suspend fun initialize() = Unit
+        override fun getSources(): List<KmpSourceInformation> = emptyList()
+        override suspend fun getRemoteSources(customUrls: List<String>): List<KmpRemoteSources> {
+            reads.incrementAndGet()
+            return emptyList()
+        }
+    }
+
+    @Test
+    fun `remote catalogs are only read where packages can be installed`() {
+        fixture.clear()
+        val settings = createTestNewSettingsHandling()
+        runBlocking { settings.addCustomUrl("https://example.com/index.json") }
+        importAndWaitFor(settings, EveryPlatformFeature) { catalog ->
+            // The list and the link check
+            awaitCondition { fixture.catalogRequests.get() > 0 && catalog.reads.get() >= 2 }
+        }
+
+        val before = fixture.catalogRequests.get()
+        importAndWaitFor(settings, NoPlatformFeature) { catalog ->
+            // Nothing says that no request will come, so give one the time to
+            Thread.sleep(500)
+            assertEquals(0, catalog.reads.get())
+            assertEquals(before, fixture.catalogRequests.get())
+            assertEquals(emptyMap(), onMain { viewModel.catalogs })
+        }
+    }
+
+    /** A view model with [features] that has listed an installed source, so its flows have run. */
+    private fun importAndWaitFor(settings: NewSettingsHandling, features: PlatformFeatures, check: (RemoteCatalog) -> Unit) {
+        val catalog = RemoteCatalog()
+        viewModel = onMain { fixture.viewModel(features, listOf(catalog), settings) }
+        fixture.sources.setSources(listOf(sourceIn(RecordingCatalog(), "com.example")))
+        awaitCondition { viewModel.installedPackages == setOf("com.example") }
+        check(catalog)
+        fixture.clear()
     }
 
     @Test

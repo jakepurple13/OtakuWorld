@@ -26,6 +26,8 @@ data class PlatformFeatures(
     val translation: Boolean,
     /** Signing in to an account and syncing with it. */
     val cloudSync: Boolean,
+    /** Reading a QR code with the camera or from a picture. Showing one doesn't need it. */
+    val qrScanning: Boolean,
 )
 
 expect val platformFeatures: PlatformFeatures

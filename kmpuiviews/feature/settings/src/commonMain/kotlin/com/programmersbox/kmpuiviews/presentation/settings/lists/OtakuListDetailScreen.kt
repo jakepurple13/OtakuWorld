@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.AnimatedVisibility
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.compose.animation.Crossfade
@@ -198,7 +199,7 @@ fun OtakuCustomListScreenStandAlone(
     ) { loaded ->
         val target = viewModel.customList
         if (loaded && target != null) {
-            SecureScreenWrapper(target.item.useBiometric) {
+            SecureScreenWrapper(target.item.isLocked()) {
                 OtakuCustomListScreen(
                     viewModel = viewModel,
                     customItem = target,

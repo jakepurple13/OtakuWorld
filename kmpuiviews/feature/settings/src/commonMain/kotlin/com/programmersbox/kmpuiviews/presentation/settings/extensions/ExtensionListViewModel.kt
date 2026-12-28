@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.settings.extensions
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -48,7 +51,7 @@ import kotlin.coroutines.cancellation.CancellationException
 class ExtensionListViewModel(
     private val sourceRepository: SourceRepository,
     private val sourceLoader: SourceLoader,
-    otakuWorldCatalog: OtakuWorldCatalog,
+    private val otakuWorldCatalog: OtakuWorldCatalog,
     private val settingsHandling: NewSettingsHandling,
     val downloadAndInstaller: DownloadAndInstaller,
     private val downloadStateRepository: DownloadStateInterface,
@@ -57,6 +60,7 @@ class ExtensionListViewModel(
     private val sourceInfoRepository: SourceInfoRepository,
     private val jsExtensionImporter: JsExtensionImporter,
     private val notifier: InAppNotifier,
+    features: PlatformFeatures = platformFeatures,
 ) : ViewModel() {
     private val installedSources = mutableStateListOf<KmpSourceInformation>()
     private val downloads = mutableStateListOf<DownloadAndInstallState>()
@@ -277,11 +281,18 @@ class ExtensionListViewModel(
             }
             .launchIn(viewModelScope)
 
-        sourceRepository.sources
+        val installed = sourceRepository.sources
             .onEach {
                 installedSources.clear()
                 installedSources.addAll(it)
             }
+
+        if (features.packageCatalogs) installed.loadingRemoteCatalogs().launchIn(viewModelScope)
+        else installed.launchIn(viewModelScope)
+    }
+
+    private fun Flow<List<KmpSourceInformation>>.loadingRemoteCatalogs(): Flow<Unit> =
+        this
             // Each catalog is fetched once, in parallel; source changes only add new catalogs.
             .onEach { sources ->
                 launchLoad("${otakuWorldCatalog.name}World") { otakuWorldCatalog.getRemoteSources() }
@@ -301,8 +312,6 @@ class ExtensionListViewModel(
                 customRepos.sync(urls)
                 customCatalogs.forEach { c -> launchLoad(c.name, reload = urlsChanged) { c.getRemoteSources(urls) } }
             }
-            .launchIn(viewModelScope)
-    }
 
     private fun launchLoad(name: String, reload: Boolean = false, fetch: suspend () -> List<KmpRemoteSources>) {
         viewModelScope.launch {

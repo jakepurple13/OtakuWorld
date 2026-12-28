@@ -205,11 +205,13 @@ fun SettingScreen(
 
                 // Quick Actions
                 CategoryGroupListItem(Modifier.staggerIn(0, played)) {
-                    segmentedListItem(
-                        content = { Text("Scan QR Code") },
-                        leadingContent = { Icon(Icons.Default.QrCodeScanner, null) },
-                        onClick = navigationActions::scanQrCode,
-                    )
+                    if (features.qrScanning) {
+                        segmentedListItem(
+                            content = { Text("Scan QR Code") },
+                            leadingContent = { Icon(Icons.Default.QrCodeScanner, null) },
+                            onClick = navigationActions::scanQrCode,
+                        )
+                    }
                     segmentedListItem(
                         content = { Text("Favorites") },
                         leadingContent = { Icon(Icons.Default.Star, null) },

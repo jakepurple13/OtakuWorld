@@ -19,6 +19,7 @@ class PlatformFeaturesTest {
                 aiModels = true,
                 translation = true,
                 cloudSync = true,
+                qrScanning = true,
             ),
             platformFeatures,
         )

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.showcase.annotations.ShowcaseComponent
 import io.github.alexzhirkevich.qrose.options.dsl.QrOptionsBuilderScope
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -259,7 +260,9 @@ fun QrShareSheet(
                             onClick = {
                                 analytics.log(ItemShared(ItemShared.CARD))
                                 scope.launch {
-                                    qrCodeRepository.shareImage(graphicsLayer.toImageBitmap(), title)
+                                    snackbarHostState.showFailure("Couldn't share the image") {
+                                        qrCodeRepository.shareImage(graphicsLayer.toImageBitmap(), title)
+                                    }
                                 }
                             }
                         )
@@ -272,7 +275,9 @@ fun QrShareSheet(
                             onClick = {
                                 analytics.log(ItemShared(ItemShared.SAVE))
                                 scope.launch {
-                                    qrCodeRepository.saveImage(graphicsLayer.toImageBitmap(), title)
+                                    snackbarHostState.showFailure("Couldn't save the image") {
+                                        qrCodeRepository.saveImage(graphicsLayer.toImageBitmap(), title)
+                                    }
                                 }
                             }
                         )
@@ -296,7 +301,9 @@ fun QrShareSheet(
                             icon = Icons.Default.Link,
                             onClick = {
                                 analytics.log(ItemShared(ItemShared.LINK))
-                                scope.launch { qrCodeRepository.shareUrl(url, title) }
+                                scope.launch {
+                                    snackbarHostState.showFailure("Couldn't share the link") { qrCodeRepository.shareUrl(url, title) }
+                                }
                             }
                         )
                     }
@@ -309,6 +316,19 @@ fun QrShareSheet(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
+}
+
+/** Runs [block] and shows [message] if it fails. Thrown from a coroutine, the failure would end the app. */
+internal suspend fun SnackbarHostState.showFailure(message: String, block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        e.printStackTrace()
+        currentSnackbarData?.dismiss()
+        showSnackbar(message)
     }
 }
 

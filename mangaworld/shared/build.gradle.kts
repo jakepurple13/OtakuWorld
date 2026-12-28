@@ -61,8 +61,11 @@ kotlin {
             implementation(desktopLibs.kotlinx.coroutines.swing)
         }
 
-        jvmTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
+        }
+
+        jvmTest.dependencies {
             implementation(commonLibs.coroutinesTest)
             implementation(commonLibs.ktorMock)
             implementation(commonLibs.cmp.ui.test)
