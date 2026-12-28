@@ -1436,4 +1436,20 @@
         <item quantity="other">%1$d sources didn't respond.</item>
     </plurals>
     <string name="gs_change_languages">Change languages</string>
+    <string name="ext_import_extension">Import extension</string>
+    <string name="ext_import_from_file">Import from file…</string>
+    <string name="ext_import_from_url">Import from URL…</string>
+    <string name="ext_import_url_title">Import from URL</string>
+    <string name="ext_import_url_label">Link to a .js or .ts file</string>
+    <string name="ext_import_confirm">Import</string>
+    <string name="ext_import_checking">Checking extension…</string>
+    <string name="ext_import_success">Imported %1$s %2$s</string>
+    <string name="ext_import_failed">Couldn't import %1$s</string>
+    <string name="ext_import_pick_one">Pick one .js or .ts file, and its .manifest.json if it has one</string>
+    <string name="ext_import_unreadable">The file couldn't be read</string>
+    <string name="ext_import_not_saved">The extension couldn't be saved</string>
+    <string name="ext_import_replace_title">Replace %1$s?</string>
+    <string name="ext_import_replace_body">Version %1$s is installed. Replace it with %2$s?</string>
+    <string name="ext_import_replace">Replace</string>
+    <string name="ext_import_none_installed">No extensions installed</string>
 </resources>

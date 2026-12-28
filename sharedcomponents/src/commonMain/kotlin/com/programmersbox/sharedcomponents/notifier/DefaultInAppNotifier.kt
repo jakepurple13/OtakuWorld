@@ -95,8 +95,8 @@ class DefaultInAppNotifier(
 
     override fun error(
         title: String, subtitle: String?, icon: ImageVector?, action: String?,
-        key: String?, durationMillis: Long?, onAction: suspend () -> Unit,
-    ) = post(BannerKind.Error, title, subtitle, icon, action, key, durationMillis, onAction)
+        key: String?, durationMillis: Long?, fullText: Boolean, onAction: suspend () -> Unit,
+    ) = post(BannerKind.Error, title, subtitle, icon, action, key, durationMillis, onAction, fullText = fullText)
 
     override fun progress(title: String, subtitle: String?, key: String?): ProgressHandle {
         val id = post(BannerKind.Progress, title, subtitle, null, null, key, null, {})

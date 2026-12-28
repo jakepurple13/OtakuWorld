@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -56,11 +57,17 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
+import io.github.vinceglb.filekit.dialogs.FileKitMode
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.ext_import_extension
 import kotlin.time.Duration.Companion.minutes
 
 @OptIn(
@@ -108,6 +115,24 @@ fun ExtensionList(
         CustomReposSheetHost(onDismissRequest = { showUrlDialog = false }, viewModel = viewModel)
     }
 
+    // Unfiltered: Android filters by MIME type, which .js and .ts files often don't report correctly, so a filter
+    // could hide them. The import checks the names.
+    val pickImport = rememberFilePickerLauncher(
+        type = FileKitType.File(),
+        mode = FileKitMode.Multiple(),
+    ) { files -> files?.let(viewModel::importFiles) }
+
+    var showImportUrl by rememberSaveable { mutableStateOf(false) }
+    if (showImportUrl) {
+        ImportUrlDialog(onImport = viewModel::importUrl, onDismiss = { showImportUrl = false })
+    }
+
+    ImportStateDialogs(
+        state = viewModel.importState,
+        onReplace = viewModel::confirmReplace,
+        onCancel = viewModel::cancelImport,
+    )
+
     val navigator = rememberListDetailPaneScaffoldNavigator<Int>()
     val listVisible = navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Expanded
     val detailVisible = navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Expanded
@@ -128,6 +153,10 @@ fun ExtensionList(
                 actions = {
                     var showDropDown by remember { mutableStateOf(false) }
                     var checked by remember { mutableStateOf(false) }
+
+                    ImportMenu(onImportFile = pickImport::launch, onImportUrl = { showImportUrl = true }) { open ->
+                        IconButton(onClick = open) { Icon(Icons.Default.Add, stringResource(Res.string.ext_import_extension)) }
+                    }
 
                     IconButton(onClick = { showDropDown = true }) { Icon(Icons.Default.MoreVert, null) }
 
@@ -239,7 +268,7 @@ fun ExtensionList(
             },
             listPane = {
                 AnimatedPane(modifier = Modifier.fillMaxSize()) {
-                    Surface { InstalledPane(viewModel) }
+                    Surface { InstalledPane(viewModel, onImportFile = pickImport::launch, onImportUrl = { showImportUrl = true }) }
                 }
             },
             detailPane = {

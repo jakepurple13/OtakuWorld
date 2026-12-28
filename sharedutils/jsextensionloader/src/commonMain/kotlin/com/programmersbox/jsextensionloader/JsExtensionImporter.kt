@@ -228,6 +228,26 @@ class JsExtensionImporter(
     }
 }
 
+/**
+ * What an app runs when it starts: [loadBundled] first, then the saved scripts, so those win. A step that
+ * fails goes to [onFailure] and doesn't stop the other.
+ */
+suspend fun JsExtensionImporter.loadAtStartup(
+    onFailure: (Exception) -> Unit,
+    loadBundled: suspend JsExtensionImporter.() -> Unit,
+) {
+    val steps = listOf(loadBundled, { loadInstalled() })
+    steps.forEach { step ->
+        try {
+            step()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onFailure(e)
+        }
+    }
+}
+
 // A .js and a .ts with one base name share a manifest file.
 private fun DiscoveredExtensionSource.sharesBaseName(fileName: String): Boolean =
     fileName.substringBeforeLast('.').equals(sourceId, ignoreCase = true)

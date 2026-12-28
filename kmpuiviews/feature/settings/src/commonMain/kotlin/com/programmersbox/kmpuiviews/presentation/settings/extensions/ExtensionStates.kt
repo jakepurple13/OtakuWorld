@@ -7,6 +7,8 @@ import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.name
 import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface RemoteItemState {
@@ -47,6 +49,28 @@ sealed interface CatalogUi {
     data class Error(val message: String?) : CatalogUi
     data class Loaded(val items: List<RemoteItem>) : CatalogUi
 }
+
+sealed interface ImportState {
+    data object Idle : ImportState
+    data object Checking : ImportState
+    data class ConfirmReplace(val name: String, val from: String, val to: String) : ImportState
+}
+
+internal data class PickedExtension(val script: PlatformFile, val manifest: PlatformFile?)
+
+/** Null unless these are exactly one script and at most one manifest. */
+internal fun List<PlatformFile>.asPickedExtension(): PickedExtension? {
+    val (manifests, others) = partition { it.name.endsWith(".manifest.json", ignoreCase = true) }
+    val script = others.singleOrNull() ?: return null
+    val isScript = script.name.substringAfterLast('.', "").lowercase() in setOf("js", "ts")
+    return PickedExtension(script, manifests.firstOrNull()).takeIf { isScript && manifests.size <= 1 }
+}
+
+private const val JS_PACKAGE_PREFIX = "js."
+
+/** The id of a JS or TS extension, or null for every other kind of source. */
+internal val KmpSourceInformation.jsExtensionId: String?
+    get() = packageName.takeIf { it.startsWith(JS_PACKAGE_PREFIX) }?.removePrefix(JS_PACKAGE_PREFIX)
 
 /**
  * Package name first; falls back to the legacy rule of a shared source base URL. Blank keys never match.

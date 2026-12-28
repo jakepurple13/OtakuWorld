@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
@@ -49,6 +50,8 @@ import org.koin.compose.koinInject
 @Composable
 internal fun InstalledPane(
     viewModel: ExtensionListViewModel,
+    onImportFile: () -> Unit,
+    onImportUrl: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val iconLoader = koinInject<IconLoader>()
@@ -69,6 +72,24 @@ internal fun InstalledPane(
                 filter = viewModel.filter,
                 onFilter = { viewModel.filter = viewModel.filter.toggle(it) },
             )
+        }
+
+        val failures = viewModel.importFailures
+        itemsIndexed(
+            failures,
+            // A saved and a bundled script can fail under one file name, so the name alone isn't unique.
+            key = { index, failure -> "failure:${failure.fileName}:${failures.take(index).count { it.fileName == failure.fileName }}" },
+            contentType = { _, _ -> "failure" },
+        ) { _, failure ->
+            ImportFailureRow(
+                failure = failure,
+                onRemove = { viewModel.removeFailedImport(failure.fileName) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        if (viewModel.installedItems.isEmpty()) {
+            item(key = "empty") { NoExtensionsInstalled(onImportFile, onImportUrl, Modifier.animateItem()) }
         }
 
         if (viewModel.filter == InstalledFilter.Updates && viewModel.summary.updates > 0) {
@@ -123,7 +144,7 @@ internal fun InstalledPane(
                                         null
                                     },
                                     onSetCurrent = { scope.launch { currentSourceRepository.emit(api) } },
-                                    onUninstall = { viewModel.uninstall(row.info) },
+                                    onUninstall = { viewModel.uninstall(row.info) }.takeIf { viewModel.canUninstall(row.info) },
                                     index = index,
                                     count = rows.size
                                 )

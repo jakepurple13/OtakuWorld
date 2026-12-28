@@ -18,9 +18,8 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.programmersbox.datastore.DataStoreHandling
-import com.programmersbox.jsextensionloader.ExtensionDiscovery
-import com.programmersbox.jsextensionloader.JSExtensionLoader
-import com.programmersbox.jsextensionloader.JsExtensionRepository
+import com.programmersbox.jsextensionloader.JsExtensionImporter
+import com.programmersbox.jsextensionloader.loadAtStartup
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.EXTRA_CANCEL_NOTIFICATION_ID
 import com.programmersbox.kmpuiviews.domain.shouldShowWhatsNew
@@ -48,11 +47,14 @@ abstract class BaseMainActivity : FragmentActivity() {
     private val dataStoreHandling: DataStoreHandling by inject()
     private val setupRepository by inject<SetupRepository>()
     private val sourceRepository by inject<SourceRepository>()
-    private val jsExtensionLoader by inject<JSExtensionLoader>()
-    private val jsExtensionRepository by inject<JsExtensionRepository>()
-    private val jsExtensionDiscovery by inject<ExtensionDiscovery>()
+    private val jsExtensionImporter by inject<JsExtensionImporter>()
     private val jsExtensionSourceBridge by inject<JsExtensionSourceBridge>()
     private val deepLinks by inject<DeepLinks>()
+
+    private companion object {
+        @Volatile
+        var extensionsLoaded = false
+    }
 
     protected open val showExamples: Boolean = false
     protected open val skipOnboarding: Boolean = false
@@ -74,21 +76,22 @@ abstract class BaseMainActivity : FragmentActivity() {
         // by inject<T>() only resolves on first access - it is never referenced elsewhere.
         jsExtensionSourceBridge.let { }
 
-        if (showExamples) {
+        // Once per process: loading again on a rotation would close the extensions that open screens use.
+        if (!extensionsLoaded) {
             lifecycleScope.launch(Dispatchers.Default) {
-                setUpExampleSources(
-                    sourceType = genericInfo.sourceType,
-                    sourceRepository = sourceRepository,
-                    currentService = dataStoreHandling.currentService,
-                    onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
-                ) { sourceId ->
-                    jsExtensionDiscovery.scanBundledResources()
-                        .firstOrNull { it.sourceId == sourceId }
-                        ?.let { source ->
-                            val extension = jsExtensionLoader.load(source.scriptText, source.fileName, source.companionManifestJson)
-                            jsExtensionRepository.register(extension)
-                        }
+                jsExtensionImporter.loadAtStartup(
+                    onFailure = { Log.e("BaseMainActivity", "Failed to load JS extensions", it) },
+                ) {
+                    if (showExamples) {
+                        setUpExampleSources(
+                            sourceType = genericInfo.sourceType,
+                            sourceRepository = sourceRepository,
+                            currentService = dataStoreHandling.currentService,
+                            onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
+                        ) { sourceId -> loadBundled(sourceId) }
+                    }
                 }
+                extensionsLoaded = true
             }
         }
 

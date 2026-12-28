@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -14,6 +15,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -439,5 +441,41 @@ class JsExtensionImporterTest {
 
         assertEquals(listOf("a", "b"), app.registered())
         assertEquals(setOf("a", "b"), app.importer.importedIds.value)
+    }
+
+    @Test
+    fun startupLoadsBundledThenSavedScripts() = runTest {
+        bundle("example.js", script(version = "1.0.0"))
+        val app = app()
+        app.importer.install(app.importer.ready("example.js", script(version = "2.0.0")))
+        val restarted = app()
+
+        restarted.importer.loadAtStartup(onFailure = { throw it }) { loadBundled() }
+
+        assertEquals(listOf("2.0.0"), restarted.repository.extensions.value.map { it.manifest.version })
+    }
+
+    @Test
+    fun startupLoadsSavedScriptsWhenTheBundledStepFails() = runTest {
+        app().importer.apply { install(ready("saved.js")) }
+        val restarted = app()
+        val failures = mutableListOf<String?>()
+
+        restarted.importer.loadAtStartup(onFailure = { failures += it.message }) { error("no bundled scripts") }
+
+        assertEquals(listOf("saved"), restarted.registered())
+        assertEquals(listOf<String?>("no bundled scripts"), failures)
+    }
+
+    @Test
+    fun startupStopsWhenCancelled() = runTest {
+        app().importer.apply { install(ready("saved.js")) }
+        val restarted = app()
+
+        assertFailsWith<CancellationException> {
+            restarted.importer.loadAtStartup(onFailure = {}) { throw CancellationException() }
+        }
+
+        assertEquals(emptyList(), restarted.registered())
     }
 }
