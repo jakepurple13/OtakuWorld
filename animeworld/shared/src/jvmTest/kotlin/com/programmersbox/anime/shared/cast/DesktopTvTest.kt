@@ -52,6 +52,7 @@ import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
@@ -410,9 +411,11 @@ internal class DesktopTvTest : TvLinkPlayerHarness() {
     @Test
     fun quittingDoesNotWaitForAStuckMessage() = test {
         val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        // Nothing else holds it once the TV stops reading, and Java closes a socket that is garbage
+        val accepted = CompletableDeferred<Socket>()
         try {
             scope.launch(Dispatchers.IO) {
-                val transport = RawTransport(server.accept()).also { it.upgrade() }
+                val transport = RawTransport(server.accept().also(accepted::complete)).also { it.upgrade() }
                 val channel = assertIs<OpenResult.Open>(openAsTv(transport) { _, _ -> TvAnswer.Accept(loginKey("secret", "token")) }).channel
                 assertIs<Login>(channel.incoming.first())
                 channel.send(Welcome("Living room"))
@@ -437,6 +440,7 @@ internal class DesktopTvTest : TvLinkPlayerHarness() {
             isStuck.await()
             val took = quit()
             assertTrue(took < 1_300.milliseconds, "$took")
+            accepted.await().close()
         } finally {
             server.close()
         }
