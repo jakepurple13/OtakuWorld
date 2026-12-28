@@ -3,6 +3,7 @@ package com.programmersbox.lnreader
 import com.programmersbox.lnreader.runtime.LnChapter
 import com.programmersbox.lnreader.runtime.LnNovel
 import com.programmersbox.lnreader.runtime.LnPluginCalls
+import com.programmersbox.lnreader.runtime.LnPluginException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -21,11 +22,12 @@ internal class LnChapterLoader(private val calls: LnPluginCalls, private val cac
     /** Oldest first. [path] is the path that [novel] was asked for with. */
     suspend fun load(path: String, novel: LnNovel, hasParsePage: Boolean): List<LnChapter> {
         val given = novel.chapters
-        val total = novel.totalPages
-        val chapters = if (total == null || !hasParsePage || (total <= 1 && given.isNotEmpty())) {
+        // A plugin that gave no chapters has at least one page of them, whatever it says.
+        val total = (novel.totalPages ?: 1).coerceAtLeast(1)
+        val chapters = if (!hasParsePage || (total == 1 && given.isNotEmpty())) {
             given
         } else {
-            check(total <= MAX_PAGES) { "${novel.name} has too many chapter pages: $total" }
+            if (total > MAX_PAGES) throw LnPluginException("${novel.name} has too many chapter pages: $total")
             val pages = pages(path, given, total)
             (1..total).flatMap { pages[it].orEmpty() }
         }
@@ -41,7 +43,7 @@ internal class LnChapterLoader(private val calls: LnPluginCalls, private val cac
 
         val isUnchanged = last == null || last <= total &&
             saved[1]?.let { it.known() == checked[1]?.known() } != false &&
-            checked[last].orEmpty().known().containsAll(saved.getValue(last).known())
+            checked[last].orEmpty().known().startsWith(saved.getValue(last).known())
         if (!isUnchanged) cache.clear(path)
         // New pages are fetched after this. If they were saved first and the load was cut off, the page that used to be
         // the last one would look complete the next time.
@@ -67,6 +69,9 @@ internal class LnChapterLoader(private val calls: LnPluginCalls, private val cac
         if (chapters.isNotEmpty()) cache.save(path, page.toString(), chapters)
     }
 
-    /** What makes a chapter the same one. Release times such as "2 hours ago" differ on each load. */
-    private fun List<LnChapter>.known() = map { Triple(it.path, it.name, it.chapterNumber) }
+    /** What must stay the same in a saved chapter. Release times such as "2 hours ago" differ on each load. */
+    private fun List<LnChapter>.known() = map { it.copy(releaseTime = null) }
+
+    /** Chapters added anywhere but at the end were pushed here from an earlier page, or shift the later ones. */
+    private fun List<LnChapter>.startsWith(other: List<LnChapter>) = take(other.size) == other
 }

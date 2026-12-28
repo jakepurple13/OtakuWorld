@@ -52,13 +52,38 @@ class LnChapterCacheTest {
         cache.save("../../a/b?c", "1", chapters("one"))
 
         assertEquals(listOf("pages"), root.list()!!.toList())
-        assertTrue(Regex("[0-9a-f]{64}\\.json").matches(dir.list()!!.single()))
+        assertTrue(Regex("[0-9a-f]{64}").matches(dir.list()!!.single()))
     }
 
     @Test
-    fun `an unreadable file counts as empty`() = runBlocking {
+    fun `an unreadable page counts as missing`() = runBlocking {
         cache.save("novel/a", "1", chapters("one"))
-        dir.listFiles()!!.single().writeText("""{"1":[{"na""")
+        cache.save("novel/a", "2", chapters("two"))
+        File(dir.listFiles()!!.single(), "1.json").writeText("""[{"na""")
+
+        assertEquals(mapOf("2" to chapters("two")), cache.load("novel/a"))
+        cache.save("novel/a", "1", chapters("new one"))
+        assertEquals(mapOf("1" to chapters("new one"), "2" to chapters("two")), cache.load("novel/a"))
+    }
+
+    @Test
+    fun `saving a page leaves the files of the others alone`() = runBlocking {
+        cache.save("novel/a", "1", chapters("one"))
+        val first = File(dir.listFiles()!!.single(), "1.json").also { it.setLastModified(1000) }
+
+        cache.save("novel/a", "2", chapters("two"))
+
+        assertEquals(1000, first.lastModified())
+        assertEquals(setOf("1.json", "2.json"), first.parentFile!!.list()!!.toSet())
+    }
+
+    @Test
+    fun `a page that cannot be replaced is not used`() = runBlocking {
+        cache.save("novel/a", "1", chapters("one"))
+        // A folder that is not empty can neither be replaced nor deleted like a file.
+        File(dir.listFiles()!!.single(), "2.json/x").mkdirs()
+
+        cache.save("novel/a", "2", chapters("two"))
 
         assertEquals(emptyMap(), cache.load("novel/a"))
         cache.save("novel/a", "2", chapters("two"))
@@ -70,21 +95,37 @@ class LnChapterCacheTest {
         (1..40).map { async(Dispatchers.IO) { cache.save("novel/a", "$it", chapters("$it")) } }.awaitAll()
 
         assertEquals((1..40).associate { "$it" to chapters("$it") }, cache.load("novel/a"))
-        assertEquals(1, dir.list()!!.size)
     }
 
     @Test
     fun `the oldest novels go when the folder is too large`() = runBlocking {
         cache.save("novel/a", "1", chapters("a"))
-        val size = dir.listFiles()!!.single().also { it.setLastModified(1000) }.length()
-        val small = LnChapterCache(dir, maxBytes = size * 2)
+        cache.save("novel/a", "2", chapters("a"))
+        val oldest = dir.listFiles()!!.single()
+        val size = File(oldest, "1.json").length()
+        oldest.setLastModified(1000)
+        // Counts what an earlier run left.
+        val small = LnChapterCache(dir, maxBytes = size * 3)
         small.save("novel/b", "1", chapters("b"))
-        assertEquals(setOf("1"), small.load("novel/a").keys)
+        assertEquals(setOf("1", "2"), small.load("novel/a").keys)
 
         small.save("novel/c", "1", chapters("c"))
 
         assertEquals(emptyMap(), small.load("novel/a"))
         assertEquals(setOf("1"), small.load("novel/b").keys)
         assertEquals(setOf("1"), small.load("novel/c").keys)
+    }
+
+    @Test
+    fun `a novel that is too large keeps the pages that fit`() = runBlocking {
+        cache.save("novel/a", "1", chapters("a"))
+        val size = File(dir.listFiles()!!.single(), "1.json").length()
+        val small = LnChapterCache(dir, maxBytes = size * 2)
+
+        listOf("1", "2", "3", "3").forEach { small.save("novel/b", it, chapters("b")) }
+
+        assertEquals(emptyMap(), small.load("novel/a"))
+        assertEquals(setOf("1", "2"), small.load("novel/b").keys)
+        assertEquals(size * 2, dir.walk().filter { it.isFile }.sumOf { it.length() })
     }
 }

@@ -41,6 +41,7 @@ open class LnReaderApiService(
     override val baseUrl: String = plugin.info?.site?.takeIf(LnUrl::isWebAddress) ?: plugin.entry.site
     override val serviceName: String = "lnreader:${plugin.entry.id}"
     override val canScroll: Boolean = true
+    override val canDownload: Boolean = false
     override val language: String? = LnLanguages.codeFor(plugin.entry.lang)
     override val displayName: String = plugin.entry.name + language?.let { " ($it)" }.orEmpty()
     // Without a latest list, recent() already serves the popular one.

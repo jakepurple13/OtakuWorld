@@ -124,6 +124,7 @@ class LnReaderApiServiceTest {
         assertEquals("en", service.language)
         assertEquals(SITE, service.baseUrl)
         assertTrue(service.canScroll)
+        assertFalse(service.canDownload)
         assertFalse(service is KmpConfigurableApiService)
         assertIs<KmpConfigurableApiService>(ConfigurableLnReaderApiService(plugin(), calls, cache, AGENT))
 
@@ -209,7 +210,7 @@ class LnReaderApiServiceTest {
     @Test
     fun `an opened novel keeps the url it was saved with`() = runBlocking {
         calls.novel = { LnNovel("Foo", "novel/foo/", url = "https://moved.com/foo") }
-        val service = service()
+        val service = service(plugin(hasParsePage = false))
 
         assertEquals(NOVEL_URL, service.itemInfo(service.item()).url)
         assertEquals(NOVEL_URL, service.sourceByUrl(NOVEL_URL).url)
@@ -221,7 +222,7 @@ class LnReaderApiServiceTest {
     @Test
     fun `missing details fall back to the item`() = runBlocking {
         calls.novel = { LnNovel("", PATH) }
-        val service = service()
+        val service = service(plugin(hasParsePage = false))
 
         val info = service.itemInfo(KmpItemModel("Saved title", "", NOVEL_URL, "https://cdn.com/old.jpg", service))
 
@@ -359,6 +360,16 @@ class LnReaderApiServiceTest {
     }
 
     @Test
+    fun `the first page is fetched when a novel has neither chapters nor pages`() = runBlocking {
+        listOf(null, 0).forEach {
+            paged(it)
+            assertEquals(listOf("c/1/b", "c/1/a"), chapterPaths())
+        }
+        assertEquals(listOf("1", "1"), calls.pages.toList())
+        assertEquals(emptyList(), chapterPaths(service(plugin(hasParsePage = false))))
+    }
+
+    @Test
     fun `a first page that came with the novel is not fetched`() = runBlocking {
         paged(5, given = page(1))
         assertEquals(listOf(2, 3, 4, 5), requestedPages())
@@ -375,8 +386,6 @@ class LnReaderApiServiceTest {
         assertEquals(listOf("c/new"), chapterPaths())
         paged(1, given)
         assertEquals(listOf("c/new"), chapterPaths())
-        paged(null)
-        assertEquals(emptyList(), chapterPaths())
         paged(2, given)
         assertEquals(listOf("c/new"), chapterPaths(service(plugin(hasParsePage = false))))
         assertEquals(emptyList(), calls.pages.toList())
@@ -391,7 +400,7 @@ class LnReaderApiServiceTest {
     @Test
     fun `too many pages are an error`() = runBlocking {
         paged(10_001)
-        assertFailsWith<IllegalStateException> { chapterPaths() }
+        assertFailsWith<LnPluginException> { chapterPaths() }
         assertEquals(emptyList(), calls.pages.toList())
     }
 
@@ -463,6 +472,10 @@ class LnReaderApiServiceTest {
             "first page gained a chapter" to (5 to { if (it == 1) page(1) + LnChapter("x", "x") else page(it) }),
             "last page lost a chapter" to (5 to { if (it == 5) page(5).take(1) else page(it) }),
             "last page renamed a chapter" to (5 to { if (it == 5) page(5).map { c -> c.copy(name = "x") } else page(it) }),
+            "a chapter moved to the front of the last page" to
+                (5 to { if (it == 5) listOf(LnChapter("4 b", "c/4/b")) + page(5) else page(it) }),
+            "chapters got another address" to
+                (5 to { page(it).map { c -> c.copy(url = "https://moved.com/${c.path}") } }),
             "fewer pages" to (4 to ::page),
         )
         changes.forEach { (name, change) ->
@@ -475,6 +488,24 @@ class LnReaderApiServiceTest {
             assertEquals((1..total).toList(), requestedPages(), name)
             assertEquals((1..total).associate { "$it" to pages(it) }, cache.load(PATH), name)
         }
+    }
+
+    @Test
+    fun `old pages that cannot be deleted are not used again`() = runBlocking {
+        val stuck = LnChapterCache(dir, Long.MAX_VALUE) { _, _ -> false }
+        val service = LnReaderApiService(plugin(), calls, stuck, AGENT)
+        paged(5)
+        chapterPaths(service)
+
+        fun changed(page: Int) = listOf(LnChapter("new", "new/$page"))
+        paged(5) { changed(it) }
+        repeat(2) {
+            calls.pages.clear()
+            assertEquals(pathsOf(*(1..5).map(::changed).toTypedArray()).reversed(), chapterPaths(service))
+            assertEquals((1..5).toList(), calls.pages.map { it.toInt() }.sorted())
+        }
+        // The files are still the old ones, so the change is seen again after a restart.
+        assertEquals((1..5).toList(), requestedPages())
     }
 
     @Test
