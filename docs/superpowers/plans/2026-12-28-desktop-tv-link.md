@@ -149,13 +149,20 @@ val question: StateFlow<LinkQuestion?>
 ```
 
 The exchange and the `MatchRequest` have to arrive within `patience`; the answer has 60 s. The device is saved with `link(...)` as
-after a QR code, with `LinkMatch.secret`, once both have confirmed. `mayAsk()` false gives `InUse`. A second question, an address
-that has to wait, and three unanswered in a row give `Busy`. Starting the server anew clears these counts.
+after a QR code, with `LinkMatch.secret`, once both have confirmed.
+
+The limits are checked, and the only place for a computer is taken, inside `openAsTv`'s `answer` callback, before
+`TvAnswer.Match` starts the exchange. `mayAsk()` false gives `InUse`. A place that is taken, an address that has to wait (after "Don't
+link" or no answer), and three failures in a row give `Busy`. A failure is every exchange that was started and didn't end in a
+link, whatever ended it and however early. Otherwise somebody in the middle could repeat exchanges, unseen, until the TV's number
+is the one the computer shows. A link sets the count back, and so does starting the server anew.
 
 - [ ] Write the failing tests: `linksWhenBothConfirm` in both orders, then a login with the new secret and token works;
       `notWithoutTheComputersConfirmation`; `notWithoutTheTvs`; `decliningClosesAndSavesNothing`;
       `noAnswerInAMinuteClosesAndSavesNothing`; `theQuestionGoesWhenTheComputerHangsUp`; `aSecondComputerIsBusy`;
-      `theSameAddressWaitsAMinute`; `afterThreeNobodyMayAsk`; `aRestartForgetsThem`; `inUseWhileItMayNotAsk`;
+      `theSameAddressWaitsAMinute`; `afterThreeNobodyMayAsk`; `exchangesThatEndBeforeTheQuestionCount` (hanging up right after the
+      TV's last frame, three times, then `Busy` from any address, and no question was shown); `exchangesAtTheSameTimeCannotPassTheLimit`;
+      `aLinkSetsTheCountBack`; `aRestartForgetsThem`; `inUseWhileItMayNotAsk`;
       `theNameIsCleaned` (control characters, 40 characters at most); `qrCodesStillWork`
 - [ ] Run `./gradlew :animeworldtv:testNoFirebaseDebugUnitTest --tests "*LinkServerTest"`. Expected: FAIL.
 - [ ] Implement, then run it again. Expected: PASS.
@@ -203,7 +210,7 @@ changes there. The texts come from the spec's table; a connection that ends righ
 TV first."
 
 - [ ] Write the failing tests: `matchLinksAndConnects`; `nothingIsSavedWhenTheUserSaysNo`; `nothingIsSavedWhenTheTvDeclines`;
-      `aFakeTvThatWelcomesTooEarlyIsNotSaved`; `cancellingHangsUp`; `anOldTvSaysUpdate`; `inUseSaysBusy`;
+      `aFakeTvThatWelcomesTooEarlyIsNotSaved`; `cancellingHangsUp`; `anOldTvSaysUpdate`; `inUseSaysBusy`; `busySaysToWaitOrReopen`;
       `withoutCollectorsAndLinkedTvsItDoesNotSearch`; `aLinkedTvIsNotInNewTvs`
 - [ ] Run them. Expected: FAIL. Implement. Expected: PASS, with the phone's tests.
 - [ ] Commit: `feat(anime): link a TV by comparing a number`

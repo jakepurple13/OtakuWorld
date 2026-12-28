@@ -60,8 +60,9 @@ Both sides then have:
 - **Secret** that is stored = HKDF(ECDH secret, salt = `transcript`, info = `"animeworld link secret"`) as text. Together with
   the token it gives the key of later logins, as after a QR code.
 
-Step 2 is why six digits are enough. Somebody in the middle has to choose before knowing what the numbers will be, so they
-have one chance in a million, once per attempt, with the user watching.
+Step 2 is why six digits are enough. Somebody in the middle has to choose before knowing what the numbers will be, so each
+exchange gives them one chance in a million. They could still repeat exchanges with the TV, without ever asking the user, until
+its number is the one the computer shows. So the TV limits the exchanges themselves, not only the questions (below).
 
 A public key that isn't a point on the curve ends the connection.
 
@@ -80,9 +81,11 @@ anything, and would then get what the user plays and types.
   something else could let a stranger in. *(The mockup had the focus on Link.)*
 - It never covers a video or an open text field. The desktop then says: "The TV is busy. Go to its home screen, then try
   again."
-- One question at a time. It goes away after 60 seconds, or when the computer hangs up.
-- After **Don't link** or no answer, the same address has to wait a minute. After three in a row, nobody can ask until the TV
-  app is opened again.
+- One computer at a time, from the start of its exchange. The question goes away after 60 seconds, or when the computer hangs
+  up.
+- After **Don't link** or no answer, the same address has to wait a minute.
+- Every exchange that was started and didn't end in a link counts, also one that ended before the question. After three in a
+  row, the TV starts no other until its app is opened again. That makes three chances in a million at most.
 
 The TV's settings list linked computers beside the phones and can remove them. The page is called "Linked devices".
 
@@ -125,6 +128,7 @@ A row "TV" under Videos opens a page with the linked TVs, their state, **Link an
 | No local network | "Connect this computer to the same network as your TV." |
 | The TV app doesn't know this way to link | "Update AnimeWorld on the TV first." |
 | TV plays something or a field is open | "The TV is busy. Go to its home screen, then try again." |
+| Another computer is asking, it has to wait, or three tries failed | "The TV isn't taking a new computer now. Wait a minute, or close and open AnimeWorld on the TV, then try again." |
 | Declined, or no answer | "The TV wasn't linked." |
 | `nT` doesn't fit | "Linking failed. Try again." |
 
