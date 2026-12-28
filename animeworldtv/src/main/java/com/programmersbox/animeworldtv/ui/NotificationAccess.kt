@@ -22,26 +22,34 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.programmersbox.kmpuiviews.utils.NotificationChannels
 
 /**
  * Whether the TV shows notifications of this app, and the way to change it. A page whose [ask] may open the TV's settings
  * needs the [NotificationPagePanel] too.
  *
+ * @param channel the kind of notifications that it is about, which the user can switch off alone. Null for all of them.
  * @param isRefused whether Android may not ask anymore. It says the same when its first question was closed with Back.
  */
 @Stable
-internal class NotificationAccess(private val context: Context, isRefused: MutableState<Boolean>) {
-    var isAllowed by mutableStateOf(areAllowed())
-        private set
+internal class NotificationAccess(
+    private val context: Context,
+    private val channel: NotificationChannels?,
+    isRefused: MutableState<Boolean>,
+) {
+    /** What Android's question is about. */
+    private var isAppAllowed by mutableStateOf(isEnabledForApp())
+    private var isChannelOn by mutableStateOf(isEnabledForChannel())
+    val isAllowed get() = isAppAllowed && isChannelOn
 
-    /** While Android's question is open, or about to be. */
+    /** While Android's question or page is open, or about to be. */
     var isAsking by mutableStateOf(false)
         private set
 
     private var isRefused by isRefused
 
     /** Says what the next [ask] does, for when Android may not have shown its question. */
-    val hint get() = "Android didn't allow it. Press again to open the settings.".takeIf { isRefused && !isAllowed }
+    val hint get() = "Android didn't allow it. Press again to open the settings.".takeIf { isRefused && !isAppAllowed }
 
     var isPageMissing by mutableStateOf(false)
         private set
@@ -50,7 +58,16 @@ internal class NotificationAccess(private val context: Context, isRefused: Mutab
     var question: () -> Unit = {}
     private var onAnswer: (() -> Unit)? = null
 
-    private fun areAllowed() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    private fun isEnabledForApp() = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /** One that the app hasn't made yet will be on. */
+    private fun isEnabledForChannel() = channel == null ||
+        NotificationManagerCompat.from(context).getNotificationChannelCompat(channel.id)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+
+    private fun look() {
+        isAppAllowed = isEnabledForApp()
+        isChannelOn = isEnabledForChannel()
+    }
 
     /**
      * Shows Android's question, or the TV's page for it once that isn't possible anymore.
@@ -60,7 +77,7 @@ internal class NotificationAccess(private val context: Context, isRefused: Mutab
      */
     fun ask(mayOpenPage: Boolean = true, onAnswer: () -> Unit = {}) {
         if (isAsking) return
-        val hasQuestion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isAllowed
+        val hasQuestion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isAppAllowed
         this.onAnswer = onAnswer
         when {
             hasQuestion && !(isRefused && mayOpenPage) -> {
@@ -68,14 +85,18 @@ internal class NotificationAccess(private val context: Context, isRefused: Mutab
                 question()
             }
 
-            mayOpenPage -> isPageMissing = !context.openNotificationPage()
+            mayOpenPage -> {
+                isAsking = context.openNotificationPage()
+                isPageMissing = !isAsking
+            }
+
             else -> answered()
         }
     }
 
     fun onQuestionClosed(canAskAgain: Boolean) {
-        isAllowed = areAllowed()
-        isRefused = !isAllowed && !canAskAgain
+        look()
+        isRefused = !isAppAllowed && !canAskAgain
         answered()
     }
 
@@ -86,7 +107,7 @@ internal class NotificationAccess(private val context: Context, isRefused: Mutab
 
     /** The user is back from wherever they were. */
     fun onResume() {
-        isAllowed = areAllowed()
+        look()
         // Its panel is on this page
         if (!isPageMissing) answered()
     }
@@ -101,11 +122,11 @@ internal class NotificationAccess(private val context: Context, isRefused: Mutab
 
 /** Looks again on every resume. */
 @Composable
-internal fun rememberNotificationAccess(): NotificationAccess {
+internal fun rememberNotificationAccess(channel: NotificationChannels? = null): NotificationAccess {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val isRefused = rememberSaveable { mutableStateOf(false) }
-    val access = remember(context) { NotificationAccess(context, isRefused) }
+    val access = remember(context) { NotificationAccess(context, channel, isRefused) }
     // Only launched where Android knows this permission
     val permission = Manifest.permission.POST_NOTIFICATIONS
     val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

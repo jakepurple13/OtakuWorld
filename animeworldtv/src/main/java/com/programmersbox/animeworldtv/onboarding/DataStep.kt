@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.animeworldtv.account.AccountKey
+import com.programmersbox.animeworldtv.account.AccountUi
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.CHECKING
 import com.programmersbox.animeworldtv.account.OFFLINE
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import org.koin.compose.koinInject
 
+private const val RESTORING = "Restoring…"
 private const val INTERRUPTED = "The restore was interrupted. Start it again."
 
 /** What the user has elsewhere. Both go on without this page, so Next doesn't wait for them. */
@@ -68,19 +70,36 @@ internal object DataStep : StepContent {
         val onboarding = koinInject<TvOnboarding>()
         val setup by onboarding.setup.collectAsState()
         val ui = rememberAccountUi()
-        val account = ui.account ?: return null
-        val sync = when (account) {
+        val fromPhone = setup.syncText()
+        val restore = restoreSummary(setup, onboarding.wasRestoring)
+        val sync = when (val account = ui.account) {
+            null -> return null
             SyncAccount.Checking -> CHECKING
-            SyncAccount.SignedOut -> ui.signInText ?: setup.textOf(SetupKind.Sync)
-            is SyncAccount.Expired -> ui.signInText ?: RAN_OUT
-            is SyncAccount.SignedIn -> listOfNotNull(
-                account.email?.let { "Syncs with $it" } ?: "Syncs with your account",
-                ui.outcome.problem?.text,
-            ).joinToString(". ")
+            SyncAccount.SignedOut -> ui.signInSummary ?: fromPhone
+            is SyncAccount.Expired -> ui.signInSummary ?: RAN_OUT
+            is SyncAccount.SignedIn -> listOfNotNull("Syncs with ${account.email ?: "your account"}", ui.syncProblem).joinToString(". ")
         }
-        return StepSummary(listOfNotNull(sync, restoreSummary(setup, onboarding.wasRestoring)).joinToString("\n").ifEmpty { "Only on this TV" })
+        val lines = listOfNotNull(sync, restore)
+        return StepSummary(lines.firstOrNull() ?: "Only on this TV", detail = lines.getOrNull(1))
     }
 }
+
+/** How the last sign in on this TV goes. Null if there was none, or if it went well. */
+private val AccountUi.signInSummary
+    get() = when {
+        failure == null || running != null -> signInText
+        // The user has to do something first
+        signInText == null -> failure.text
+        else -> "The sign in didn't work. ${failure.text}"
+    }
+
+/** Why the account isn't up to date. Null while it syncs, because that can end well. */
+private val AccountUi.syncProblem
+    get() = when {
+        isSyncing -> null
+        status == SyncConnectedStatus.Offline -> OFFLINE
+        else -> outcome.problem?.text
+    }
 
 /** What has come from a backup, or why it hasn't. Null if there was none. */
 @Composable
@@ -90,22 +109,22 @@ private fun restoreSummary(setup: SetupState?, wasRestoring: Boolean): String? {
     val last by work.lastRestore.collectAsState()
     val restore = last
     return when {
-        state.running is BackupTask.Restore -> "Restoring…"
-        restore?.isComplete == true -> "Restored: ${restore.restored.joinToString()}"
-        restore != null -> restore.message
+        state.running is BackupTask.Restore -> RESTORING
+        restore != null -> listOfNotNull(restore.message.takeUnless { restore.isComplete }, restore.restoredText).joinToString("\n")
         wasRestoring && work.wasCutOff -> INTERRUPTED
         setup?.steps.orEmpty().any { it.kind == SetupKind.Backup && it.status == SetupStatus.Done } -> "From your phone"
         else -> setup.textOf(SetupKind.Backup)
     }
 }
 
+/** What came in, also with the restores before. */
+private val BackupResult.restoredText get() = "Restored: ${restored.joinToString()}".takeIf { restored.isNotEmpty() }
+
 @Composable
 private fun syncRow(setup: SetupState?, onClick: () -> Unit): OpenRow {
     val context = LocalContext.current
     val ui = rememberAccountUi()
-    val work by koinInject<AccountWork>().state.collectAsState()
-    // Once the user has tried it here, the phone's try isn't the last one anymore
-    val fromPhone = setup.textOf(SetupKind.Sync).takeIf { work.running == null && work.last == null }
+    val fromPhone = setup.syncText()
     val (value, detail) = when (val account = ui.account) {
         null -> null to null
         SyncAccount.Checking -> CHECKING to null
@@ -113,11 +132,7 @@ private fun syncRow(setup: SetupState?, onClick: () -> Unit): OpenRow {
             (ui.failure?.text ?: fromPhone ?: "The same on this TV and all of your devices")
 
         is SyncAccount.Expired -> (ui.signInText ?: account.email ?: "Sign in again") to (ui.failure?.text ?: RAN_OUT)
-        is SyncAccount.SignedIn -> (account.email ?: "Signed in") to when {
-            ui.isSyncing -> ui.syncText(context)
-            ui.status == SyncConnectedStatus.Offline -> OFFLINE
-            else -> ui.outcome.problem?.text ?: ui.syncText(context)
-        }
+        is SyncAccount.SignedIn -> (account.email ?: "Signed in") to (ui.syncProblem ?: ui.syncText(context))
     }
     return OpenRow(
         key = "sync",
@@ -139,7 +154,6 @@ private fun restoreRow(setup: SetupState?, wasRestoring: Boolean, onClick: () ->
     val last by work.lastRestore.collectAsState()
     val isRestoring = state.running is BackupTask.Restore
     val interrupted = INTERRUPTED.takeIf { wasRestoring && work.wasCutOff }
-    val restored = last?.restored.orEmpty().joinToString()
     return OpenRow(
         key = "restore",
         title = "Restore a backup",
@@ -147,16 +161,24 @@ private fun restoreRow(setup: SetupState?, wasRestoring: Boolean, onClick: () ->
             isRestoring -> null
             last == null && interrupted != null -> null
             last == null -> setup.textOf(SetupKind.Backup) ?: "From this TV or a USB drive"
-            last?.isComplete == true -> restored
-            else -> "Restored: $restored".takeIf { restored.isNotEmpty() }
+            // The value says that it is restored
+            last?.isComplete == true -> last?.restored.orEmpty().joinToString()
+            else -> last?.restoredText
         },
         icon = Icons.Default.Restore,
-        value = if (isRestoring) "Restoring…" else last?.message ?: interrupted,
+        value = if (isRestoring) RESTORING else last?.message ?: interrupted,
         busy = isRestoring,
         announces = true,
         onBusy = onClick,
         onClick = onClick,
     )
+}
+
+/** [textOf] for the account. Once the user has tried it here, the phone's try isn't the last one anymore. */
+@Composable
+private fun SetupState?.syncText(): String? {
+    val work by koinInject<AccountWork>().state.collectAsState()
+    return textOf(SetupKind.Sync).takeIf { work.running == null && work.last == null }
 }
 
 /** How that part of the phone's setup is going, or why it is missing. Null if it is here, or if the phone didn't send it. */

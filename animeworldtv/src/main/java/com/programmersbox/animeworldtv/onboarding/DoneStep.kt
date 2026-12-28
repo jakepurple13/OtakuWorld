@@ -44,6 +44,7 @@ internal object DoneStep : StepContent {
                 OpenRow(
                     key = step.name,
                     title = content.title,
+                    detail = summary?.detail,
                     icon = content.icon,
                     value = summary?.text,
                     image = if (summary?.isMissing == true) ({ WarningIcon() }) else null,

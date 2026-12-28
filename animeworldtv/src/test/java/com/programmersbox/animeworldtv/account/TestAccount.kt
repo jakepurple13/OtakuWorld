@@ -13,6 +13,7 @@ import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.auth.AuthState
+import com.programmersbox.supabaseintegration.auth.SupabaseUser
 import com.programmersbox.supabaseintegration.client.SupabaseClientEngine
 import com.programmersbox.supabaseintegration.client.SupabaseClientProvider
 import com.programmersbox.supabaseintegration.credentials.CredentialManager
@@ -112,8 +113,9 @@ internal class TestSync(
     private val clients = SupabaseClientProvider(credentials, project)
     private val stored = MutableStateFlow(60_000L)
     val config = SyncConfigRepository(SyncConfigDataStore(stored, flowOf(5), stored, stored, {}, {}, {}, {}))
+    private val authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
     private val online = object : ConnectivityMonitor {
-        override val isOnline = MutableStateFlow(if (isOnline) Connectivity.Status.Connected(metered = true) else Connectivity.Status.Disconnected)
+        override val isOnline = MutableStateFlow<Connectivity.Status>(if (isOnline) Connectivity.Status.Connected(metered = true) else Connectivity.Status.Disconnected)
     }
     val engine = PullFirstEngine(
         proxy<SyncEngine>(), clients, SupabaseAppId("animeworld"), tables,
@@ -126,11 +128,18 @@ internal class TestSync(
     val signIn = SyncSignIn(credentials, clients, config, engine, online, project)
     val manager = SyncManager(
         engine,
-        proxy<AuthManager> { method, _ -> if (method == "getAuthState") MutableStateFlow(AuthState.Unauthenticated) else error(method) },
+        proxy<AuthManager> { method, _ -> if (method == "getAuthState") authState else error(method) },
         online, FullSyncHandler(context), flowOf(SyncConfig(60_000, 1, 1, 1)),
     )
     val notifier = DefaultInAppNotifier()
     val work = AccountWork(signIn, manager, online, notifier, emptyFlow())
+
+    /** For a TV that is signed in. */
+    fun loseNetwork() {
+        online.isOnline.value = Connectivity.Status.Disconnected
+        authState.value = AuthState.Authenticated(SupabaseUser("me", "me@example.com", phone = null, displayName = null))
+        manager.start()
+    }
 
     /** The library only says this once the app is in front, which it never is here. */
     @OptIn(SupabaseInternal::class)

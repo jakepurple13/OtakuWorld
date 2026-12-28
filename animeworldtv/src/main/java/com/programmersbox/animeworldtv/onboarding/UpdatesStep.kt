@@ -16,6 +16,7 @@ import com.programmersbox.animeworldtv.ui.NotificationPagePanel
 import com.programmersbox.animeworldtv.ui.rememberNotificationAccess
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
+import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -32,7 +33,7 @@ internal object UpdatesStep : StepContent {
         val viewModel = koinViewModel<NotificationSettingsViewModel>()
         val onboarding = koinInject<TvOnboarding>()
         val checks = viewModel.mediaCheckerSettings.stored { asFlow() }
-        val access = rememberNotificationAccess()
+        val access = rememberNotificationAccess(NotificationChannels.Otaku)
         SettingsRows(
             if (checks == null) emptyList() else listOfNotNull(
                 checksRow(checks.shouldRun, viewModel::updateShouldCheck),
@@ -50,7 +51,7 @@ internal object UpdatesStep : StepContent {
     @Composable
     override fun summary(): StepSummary? {
         val checks = koinInject<NewSettingsHandling>().mediaCheckerSettings.stored { asFlow() } ?: return null
-        val isSilent = checks.shouldRun && !rememberNotificationAccess().isAllowed
+        val isSilent = checks.shouldRun && !rememberNotificationAccess(NotificationChannels.Otaku).isAllowed
         return StepSummary(if (isSilent) "${checks.summary}. Notifications are off." else checks.summary, isMissing = isSilent)
     }
 

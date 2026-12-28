@@ -78,6 +78,12 @@ private data class SavedWay(
 internal fun List<ExtensionInstall>.open(needsPermission: Boolean) =
     filter { it.isOpen }.partition { !needsPermission || it.status == InstallStatus.Installing }
 
+/** Whether the phone's extensions are still to come, before any of them is being installed. */
+internal fun SetupState?.bringsExtensions(isSkipped: Boolean) = this != null &&
+    // One that ended without the rest of the setup says how
+    !isOver && extensions.isNotEmpty() && !isSkipped &&
+    steps.any { it.kind == SetupKind.Extensions && it.status == SetupStatus.Waiting && it.detail == null }
+
 /** The extensions that the user has: those that run, and those that only wait for the user's trust. */
 internal fun List<KmpSourceInformation>.ofUser() = filter {
     !it.isExample && !isBuiltIn(it.packageName) && (it.apiService as? KmpUntrustedApiService)?.canTrust != false
@@ -340,11 +346,7 @@ class TvOnboarding(
     }
 
     private fun isInstalling(): Boolean {
-        val isComing = setup.value?.let { setup ->
-            // One that ended without the rest of the setup says how
-            !setup.isOver && setup.extensions.isNotEmpty() && !extensions.isSkipped.value &&
-                setup.steps.any { it.kind == SetupKind.Extensions && it.status == SetupStatus.Waiting && it.detail == null }
-        } == true
+        val isComing = setup.value.bringsExtensions(extensions.isSkipped.value)
         val (running, _) = extensions.rows.value.open(extensions.needsPermission.value)
         return isComing || running.isNotEmpty() || installs.states.value.values.any { !it.canStartAgain }
     }

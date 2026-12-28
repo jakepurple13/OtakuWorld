@@ -9,6 +9,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
+import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.SetupStep
@@ -36,6 +39,7 @@ import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsReposit
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.account.OFFLINE
 import com.programmersbox.animeworldtv.account.TestCredentials
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.account.startSupabase
@@ -55,6 +59,7 @@ import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupState
+import com.programmersbox.animeworldtv.setup.SyncProblem
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvCardSize
@@ -62,6 +67,7 @@ import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.animeworldtv.ui.TvThemeColor
+import com.programmersbox.animeworldtv.ui.allowChannel
 import com.programmersbox.animeworldtv.ui.allowNotifications
 import com.programmersbox.animeworldtv.ui.askedForNotifications
 import com.programmersbox.animeworldtv.ui.tvCardSize
@@ -85,6 +91,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.notifications.Notific
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.awaitCancellation
@@ -303,8 +310,68 @@ class DoneStepTest {
         backups.work.restore(File(backups.folder(), "a.zip").path, setOf("favorites.json"))
         waitForLine(DATA, "Restored: Favorites")
         sync.work.signIn("https://project.example", "key", "me@example.com", "right")
-        waitForLine(DATA, "Syncs with me@example.com\nRestored: Favorites")
+        waitForLine(DATA, "Syncs with me@example.com")
+        waitForLine(DATA, "Restored: Favorites")
+        sync.loseNetwork()
+        waitForLine(DATA, "Syncs with me@example.com. $OFFLINE")
         assertFalse(isMissing(DATA))
+    }
+
+    @Test
+    fun the_line_about_data_that_did_not_come() {
+        show()
+        sync.work.signIn("https://project.example", "key", "me@example.com", "wrong")
+        compose.runUntil { sync.work.state.value.last != null }
+        sync.hasNoSession()
+        waitForLine(DATA, "The sign in didn't work. ${SyncProblem.WrongPassword.text}")
+        backups.write("a.zip", "favorites.json" to """[{"title":"T","description":"","url":"u","imageUrl":"","source":"s"}]""")
+        backups.work.restore(File(backups.folder(), "a.zip").path, setOf("favorites.json"))
+        waitForLine(DATA, "Restored: Favorites")
+        waitForLine(DATA, "The sign in didn't work. ${SyncProblem.WrongPassword.text}")
+        backups.work.restore("gone.zip", setOf("favorites.json"))
+        // What came in before is still here
+        waitForLine(DATA, "This backup isn't there any more\nRestored: Favorites")
+        waitForLine(DATA, "The sign in didn't work. ${SyncProblem.WrongPassword.text}")
+    }
+
+    @Test
+    fun the_phones_answer_goes_with_a_sign_in_here() {
+        setups.value = SetupState(
+            "pixel", 1, listOf(SetupStep(SetupKind.Sync, SetupStatus.Failed, "The phone's problem")), emptyList(), isOver = true,
+        )
+        show(withPhone = true)
+        waitForLine(DATA, "From your phone: The phone's problem")
+        sync.work.signIn("https://project.example", "key", "me@example.com", "right")
+        waitForLine(DATA, "Syncs with me@example.com")
+        sync.work.signOut()
+        waitForLine(DATA, "Only on this TV")
+        assertEquals(0, count(hasText("From your phone", substring = true)))
+    }
+
+    @Test
+    fun extensions_that_are_still_to_come() {
+        fun setup(isOver: Boolean) = SetupState(
+            "pixel", 1, listOf(SetupStep(SetupKind.Extensions, SetupStatus.Waiting)),
+            listOf("a", "b").map { LinkExtension("package.$it", it) }, isOver = isOver,
+        )
+        setups.value = setup(isOver = false)
+        show(withPhone = true)
+        waitForLine(SOURCES, "2 to come from your phone")
+        assertFalse(isMissing(SOURCES))
+        // Without them
+        setups.value = setup(isOver = true)
+        waitForLine(SOURCES, "None yet. Without one there is nothing to watch.")
+        assertTrue(isMissing(SOURCES))
+    }
+
+    @Test
+    fun the_notifications_of_new_episodes_are_off() {
+        compose.allowNotifications(true)
+        show()
+        waitForLine(UPDATES, "Every hour")
+        compose.whileAway { compose.allowChannel(NotificationChannels.Otaku, false) }
+        waitForLine(UPDATES, "Every hour. Notifications are off.")
+        assertTrue(isMissing(UPDATES))
     }
 
     @Test
@@ -451,7 +518,11 @@ class DoneStepTest {
     @Test
     fun confetti_only_with_motion() {
         show(isReduced = true)
-        assertFalse(isConfettiThere())
+        // Not even as something that never moves
+        val hasParticles = SemanticsMatcher("has particles") {
+            it.config.getOrNull(SemanticsProperties.StateDescription).orEmpty().startsWith("particles=")
+        }
+        assertEquals(0, count(hasParticles))
     }
 
     @Test

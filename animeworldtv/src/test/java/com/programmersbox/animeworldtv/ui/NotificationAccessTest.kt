@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
@@ -26,6 +27,7 @@ import com.programmersbox.animeworldtv.link.answer
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.settings.sections.notificationsRow
+import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -143,6 +145,62 @@ class NotificationAccessTest {
     }
 
     @Test
+    fun a_second_press_does_not_open_the_page_again() {
+        show()
+        refuse()
+        ok()
+        // Before it covers the app
+        ok()
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, startedPage()?.action)
+        assertNull(startedPage())
+        compose.whileAway {}
+        ok()
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, startedPage()?.action)
+    }
+
+    /** Android ends the activity while its question is open, and gives the answer to the next one. */
+    @Test
+    fun a_new_activity_while_android_asks() {
+        compose.allowNotifications(false)
+        fun setContent() = compose.runOnUiThread {
+            // The rule sets it only once
+            compose.activity.setContent {
+                TvTheme {
+                    Box {
+                        access = rememberNotificationAccess()
+                        SettingsRows(listOf(notificationsRow(access) { access.ask { answers++ } }))
+                        NotificationPagePanel(access)
+                    }
+                }
+            }
+        }
+        setContent()
+        compose.waitForIdle()
+        ok()
+        val question = compose.askedForNotifications()
+        assertTrue(access.isAsking)
+        val (first, firstActivity) = access to compose.activity
+
+        compose.activityRule.scenario.recreate()
+        assertTrue(compose.activity !== firstActivity)
+        setContent()
+        compose.waitForIdle()
+        assertTrue(access !== first)
+        row().assertIsFocused().assert(hasText("Not allowed"))
+        compose.runOnUiThread {
+            compose.activity.onRequestPermissionsResult(
+                question.requestCode, question.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED),
+            )
+        }
+        compose.onNodeWithText(PRESS_AGAIN).assertIsDisplayed()
+        // It was for a page that is gone
+        assertEquals(0, answers)
+        assertFalse(access.isAsking)
+        ok()
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, startedPage()?.action)
+    }
+
+    @Test
     fun a_tv_with_only_the_page_of_the_app() {
         show()
         refuse()
@@ -246,6 +304,13 @@ internal typealias ActivityRule = AndroidComposeTestRule<out ActivityScenarioRul
 /** What Android says when the app asks whether it may show notifications. */
 internal fun ActivityRule.allowNotifications(isAllowed: Boolean) =
     shadowOf(activity.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(isAllowed)
+
+/** What the user can switch off in the TV's settings for one kind of notifications. */
+internal fun ActivityRule.allowChannel(channel: NotificationChannels, isAllowed: Boolean) {
+    val manager = activity.getSystemService(NotificationManager::class.java)
+    if (manager.getNotificationChannel(channel.id) == null) NotificationChannels.setupNotificationChannels(activity)
+    manager.getNotificationChannel(channel.id).importance = if (isAllowed) channel.importance else NotificationManager.IMPORTANCE_NONE
+}
 
 /** The last question. Null if there was none. */
 internal fun ActivityRule.askedForNotifications() = shadowOf(activity).lastRequestedPermission

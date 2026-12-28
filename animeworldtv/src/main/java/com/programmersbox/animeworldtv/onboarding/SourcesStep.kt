@@ -79,7 +79,7 @@ internal object SourcesStep : StepContent {
         RepoLinkPanel(addingLink, repos::add, onDismiss = { addingLink = false })
     }
 
-    /** Only an extension that runs is a source. One that is being installed comes by itself. */
+    /** Only an extension that runs is a source. What is being installed or is on its way from the phone comes by itself. */
     @Composable
     override fun summary(): StepSummary? {
         val repository = koinInject<SourceRepository>()
@@ -89,6 +89,8 @@ internal object SourcesStep : StepContent {
         val setup = koinInject<ExtensionSetup>()
         val fromPhone by setup.rows.collectAsState()
         val needsPermission by setup.needsPermission.collectAsState()
+        val isSkipped by setup.isSkipped.collectAsState()
+        val phoneSetup by koinInject<TvOnboarding>().setup.collectAsState()
         if (!hasLoaded) return null
 
         val extensions = sources.filter { !it.isExample && !isBuiltIn(it.packageName) }.groupBy { it.packageName.ifBlank { it.name } }.values
@@ -96,16 +98,18 @@ internal object SourcesStep : StepContent {
         val (untrusted, broken) = others.partition { it.any { source -> (source.apiService as? KmpUntrustedApiService)?.canTrust == true } }
         val (running, waiting) = fromPhone.open(needsPermission)
         val installing = installs.values.count { !it.canStartAgain } + running.size
+        val isComing = phoneSetup.bringsExtensions(isSkipped)
         val text = listOfNotNull(
             "${working.size} installed".takeIf { working.isNotEmpty() },
             "installing $installing".takeIf { installing > 0 },
+            "${phoneSetup?.extensions?.size} to come from your phone".takeIf { isComing },
             "${untrusted.size} ${if (untrusted.size == 1) "waits" else "wait"} for your OK".takeIf { untrusted.isNotEmpty() },
             "${waiting.size} ${if (waiting.size == 1) "waits" else "wait"} until you allow installs".takeIf { waiting.isNotEmpty() },
             "${broken.size} can't run on this TV".takeIf { broken.isNotEmpty() },
         ).joinToString().replaceFirstChar { it.uppercase() }
         return StepSummary(
             text.ifEmpty { "None yet. Without one there is nothing to watch." },
-            isMissing = working.isEmpty() && installing == 0,
+            isMissing = working.isEmpty() && installing == 0 && !isComing,
         )
     }
 }

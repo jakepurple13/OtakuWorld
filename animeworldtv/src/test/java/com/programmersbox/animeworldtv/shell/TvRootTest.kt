@@ -119,6 +119,7 @@ import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.SetupPairKey
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
@@ -309,7 +310,8 @@ class TvRootTest {
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
             override val data get() = storedSettings
-            override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
+            override suspend fun updateData(transform: suspend (Settings) -> Settings) =
+                (storedSettings as? MutableStateFlow<Settings>)?.let { transform(it.value).also { new -> it.value = new } } ?: error("unused")
         }
     )
     private val currentSource = CurrentSourceRepository()
@@ -2414,8 +2416,15 @@ class TvRootTest {
         steps = OnboardingSteps.keys
         favoriteCount = 1
         runBlocking { tvThemeColor.set(TvThemeColor.Green) }
+        storedSettings = MutableStateFlow(Settings())
         val installed = sources.list
-        val before = runBlocking { otakuDataStore.data.first() }
+        // Nothing of it as a new TV has it
+        val before = runBlocking {
+            settings.mediaCheckerSettings.run { set(get().copy(shouldRun = false, interval = 6)) }
+            subtitles.update { it.copy(preferredLanguages = listOf("de", "ja")) }
+            videoPlayerStyle.set(PlayerStyle.Theater)
+            Triple(otakuDataStore.data.first(), storedSettings.first(), subtitles.style.first())
+        }
         runAgain()
         // Neither the menu nor another page
         compose.press(Key.DirectionLeft)
@@ -2431,7 +2440,7 @@ class TvRootTest {
         goThrough(*allSteps, isFirstRun = false)
         compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
         assertStartsAtHome()
-        assertEquals(before, runBlocking { otakuDataStore.data.first() })
+        assertEquals(before, runBlocking { Triple(otakuDataStore.data.first(), storedSettings.first(), subtitles.style.first()) })
         assertEquals(installed, sources.list)
     }
 
@@ -2542,6 +2551,38 @@ class TvRootTest {
         ok()
         goThrough(*allSteps, isFirstRun = false)
         compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+    }
+
+    /** Somebody left the page with Back, long ago. */
+    private fun runAgainAfterTheSetupOf(extension: String, focused: String) {
+        server.start("127.0.0.1")
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        pair()
+        sendSetup(extension)
+        waitForFocus(focused)
+        compose.passTime(500)
+        compose.pressBack()
+        waitForFocus("Account and sync")
+        compose.runOnIdle { setupPages().runAgain() }
+    }
+
+    @Test
+    fun an_old_result_of_the_phone_is_not_part_of_a_run_again() {
+        runAgainAfterTheSetupOf("gone", focused = "Done")
+        waitForFocus("Set up with phone")
+        ok()
+        waitForFocus("Use remote instead")
+        assertEquals(overSettings + SetupPairKey, actions.backStack.toList())
+    }
+
+    @Test
+    fun a_setup_that_is_running_goes_on_in_a_run_again() {
+        runAgainAfterTheSetupOf("a", focused = "a")
+        waitForFocus("Continue setup")
+        ok()
+        waitForFocus("a")
+        assertEquals(overSettings + SetupStepsKey, actions.backStack.toList())
     }
 
     @Test

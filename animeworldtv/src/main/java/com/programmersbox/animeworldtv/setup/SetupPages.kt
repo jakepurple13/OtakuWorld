@@ -196,6 +196,8 @@ class SetupPages(
     fun runAgain() {
         if (WelcomeKey in navigation.backStack) return
         earlier = setups.value?.key
+        // Or Welcome would offer its result. One that is still running goes on.
+        dismiss()
         navigation.navigate(WelcomeKey)
     }
 

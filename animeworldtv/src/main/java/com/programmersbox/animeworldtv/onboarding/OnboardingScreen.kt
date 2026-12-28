@@ -34,8 +34,11 @@ internal interface StepContent {
     fun summary(): StepSummary? = null
 }
 
-/** @param isMissing whether something doesn't work like this. [text] says what. */
-internal data class StepSummary(val text: String, val isMissing: Boolean = false)
+/**
+ * @param detail more about it, in lines of its own
+ * @param isMissing whether something doesn't work like this. [text] says what.
+ */
+internal data class StepSummary(val text: String, val detail: String? = null, val isMissing: Boolean = false)
 
 internal val OnboardingSteps: Map<OnboardingStep, StepContent> = mapOf(
     OnboardingStep.Look to LookStep,

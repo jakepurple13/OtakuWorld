@@ -39,6 +39,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.UpdateSourcesViewModel
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -117,7 +118,7 @@ internal object UpdatesSection : SectionContent {
         val scope = rememberCoroutineScope()
         val notifier = koinInject<InAppNotifier>()
         val skipped = sources?.count { it.skipped }
-        val access = rememberNotificationAccess()
+        val access = rememberNotificationAccess(NotificationChannels.Otaku)
         SettingsRows(
             if (checks == null) emptyList() else listOfNotNull(
                 checksRow(isOn) {
