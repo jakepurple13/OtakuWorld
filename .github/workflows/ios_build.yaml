@@ -1,0 +1,100 @@
+name: iOS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'App to build'
+        required: true
+        type: choice
+        options: [ mangaworld, animeworld, novelworld ]
+      version:
+        description: 'Version, e.g. 34.0.0. Leave empty for the next nightly version'
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      app:
+        description: 'App module name: mangaworld, animeworld or novelworld'
+        required: true
+        type: string
+      version:
+        description: 'Full version, e.g. 34.0.0 or 34.1.0-alpha.20261230.0000. Empty for the next nightly version'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.app }} IPA
+    runs-on: macos-latest
+    continue-on-error: true # iOS problems must never block the Android or desktop release
+    timeout-minutes: 60
+    env:
+      # The Xcode that the project is developed with. The runner image must have it, and the simulator
+      # runtime of its iOS SDK, which compiling the asset catalogs needs.
+      XCODE_VERSION: '26.6'
+    steps:
+      - name: Select Xcode
+        run: |
+          developer_dir="/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          if [ ! -d "$developer_dir" ]; then
+            echo "::error::Xcode $XCODE_VERSION is not on this runner. Set XCODE_VERSION in ios_build.yaml to one of: $(cd /Applications && echo Xcode_*.app)"
+            exit 1
+          fi
+          export DEVELOPER_DIR="$developer_dir"
+          echo "DEVELOPER_DIR=$developer_dir" >> "$GITHUB_ENV"
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          runtimes="$(xcrun simctl list runtimes)"
+          if ! grep -qF "iOS $sdk " <<< "$runtimes"; then
+            echo "::error::Xcode $XCODE_VERSION has the iOS $sdk SDK, but this runner has no iOS $sdk simulator runtime, which asset catalogs need."
+            echo "$runtimes"
+            exit 1
+          fi
+
+      - name: Check out the source code
+        uses: actions/checkout@v7
+        with:
+          # Working out a nightly version needs the release tags.
+          fetch-depth: ${{ inputs.version == '' && '0' || '1' }}
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache Kotlin/Native
+        uses: actions/cache@v6
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Package IPA
+        env:
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            VERSION="$(bash .github/scripts/desktop-version.sh nightly buildSrc/src/main/kotlin/AppInfo.kt "$(date -u +%Y%m%d%H%M)")"
+          fi
+          # Minutes since 2024-01-01 UTC, as in the Android build workflows.
+          OTAKU_VERSION_CODE="$(( ($(date -u +%s) - 1704067200) / 60 ))"
+          export OTAKU_VERSION_CODE
+          bash scripts/ios/package_ipa.sh "$APP" "$VERSION" "$RUNNER_TEMP/ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          # Not release-assets-*: the desktop update files are made from those.
+          name: ios-ipa-${{ inputs.app }}
+          path: ${{ runner.temp }}/ipa/*.ipa
+          if-no-files-found: error
+          compression-level: 0 # an IPA is a zip already

@@ -44,6 +44,12 @@ jobs:
     with:
       ALL_OS: false
 
+  mangaworld_ios:
+    uses: ./.github/workflows/ios_build.yaml
+    if: github.event.inputs.build_mangaworld == 'true' || github.event_name == 'push'
+    with:
+      app: mangaworld
+
   animeworld:
     uses: ./.github/workflows/animeworld_build.yaml
     if: github.event.inputs.build_animeworld == 'true' || github.event_name == 'push'
@@ -55,6 +61,12 @@ jobs:
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
+
+  animeworld_ios:
+    uses: ./.github/workflows/ios_build.yaml
+    if: github.event.inputs.build_animeworld == 'true' || github.event_name == 'push'
+    with:
+      app: animeworld
 
   #  animeworldtv:
   #    uses: ./.github/workflows/animeworldtv_build.yaml
@@ -72,6 +84,12 @@ jobs:
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
+
+  novelworld_ios:
+    uses: ./.github/workflows/ios_build.yaml
+    if: github.event.inputs.build_novelworld == 'true' || github.event_name == 'push'
+    with:
+      app: novelworld
 
   unit_tests:
     uses: ./.github/workflows/unit_tests.yaml

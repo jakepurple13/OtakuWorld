@@ -62,6 +62,18 @@ jobs:
       app: novelworld
       version: ${{ needs.desktopVersion.outputs.version }}
 
+  ios:
+    needs: desktopVersion
+    if: ${{ needs.desktopVersion.outputs.version != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ mangaworld, animeworld, novelworld ]
+    uses: ./.github/workflows/ios_build.yaml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ needs.desktopVersion.outputs.version }}
+
   #  animeworldtv:
   #    uses: ./.github/workflows/animeworldtv_build.yaml
   #    secrets: inherit # pass all secrets
@@ -300,10 +312,12 @@ jobs:
 
   release:
     name: Release APK
-    needs: [ unitTests, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
-    # desktop jobs may be skipped (non-stable tag); still release the Android build then
+    needs: [ unitTests, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop, ios ]
+    # desktop and iOS jobs may fail or be skipped (non-stable tag); still release the Android build then
     if: ${{ !cancelled() && needs.unitTests.result == 'success' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
 
       - name: Download all build artifacts
@@ -354,6 +368,16 @@ jobs:
         run: |
           set -x
           echo "VERSION_TAG=${GITHUB_REF/refs\/tags\//}" >> $GITHUB_ENV
+      - name: Fetch the previous iOS store file
+        # An app whose iOS build failed keeps its entry from here. After the next step, "latest" is
+        # this release.
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/previous-altstore.json" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/altstore.json" \
+            || echo "::warning::could not fetch the previous altstore.json; an app without a new IPA will leave the store source"
+
       - name: Create Release
         id: create_release
         uses: softprops/action-gh-release@v3
@@ -371,7 +395,9 @@ jobs:
         if: always()
         uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            scripts/ios
           path: repo
 
       - name: Upload desktop assets
@@ -381,6 +407,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: bash repo/.github/scripts/upload-desktop-assets.sh "${{ env.VERSION_TAG }}" release-artifacts
+
+      - name: Upload iOS assets
+        if: always()
+        continue-on-error: true # iOS problems must never block the Android release
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ env.VERSION_TAG }}
+        run: bash repo/.github/scripts/upload-ios-assets.sh "$RELEASE_TAG" release-artifacts "$RUNNER_TEMP/previous-altstore.json"
 
       #            mangaworld-release.apk
       #            animeworld-release.apk

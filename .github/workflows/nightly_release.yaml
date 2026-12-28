@@ -121,6 +121,18 @@ jobs:
       app: novelworld
       version: ${{ needs.desktopVersion.outputs.version }}
 
+  ios:
+    needs: [ checkNightly, desktopVersion ]
+    if: ${{ needs.checkNightly.outputs.shouldRun == 'true' && needs.desktopVersion.outputs.version != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ mangaworld, animeworld, novelworld ]
+    uses: ./.github/workflows/ios_build.yaml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ needs.desktopVersion.outputs.version }}
+
   #  otakuworld:
   #    needs: checkNightly
   #    if: ${{ needs.checkNightly.outputs.shouldRun == 'true' }}
@@ -131,10 +143,12 @@ jobs:
 
   release:
     name: Release APK
-    needs: [ checkNightly, unitTests, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
-    # desktop jobs may fail or be skipped; only the unit tests and Android builds gate the release
+    needs: [ checkNightly, unitTests, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop, ios ]
+    # desktop and iOS jobs may fail or be skipped; only the unit tests and Android builds gate the release
     if: ${{ !cancelled() && needs.checkNightly.outputs.shouldRun == 'true' && needs.unitTests.result == 'success' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download all build artifacts
         uses: actions/download-artifact@v8
@@ -168,7 +182,9 @@ jobs:
         if: always()
         uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            .github/scripts
+            scripts/ios
           path: repo
 
       - name: Upload desktop assets
@@ -178,6 +194,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: bash repo/.github/scripts/upload-desktop-assets.sh "nightly_${{ env.NIGHTLY_TAG }}" release-artifacts
+
+      - name: Upload iOS assets
+        if: always()
+        continue-on-error: true # iOS problems must never block the Android release
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: nightly_${{ env.NIGHTLY_TAG }}
+        run: bash repo/.github/scripts/upload-ios-assets.sh "$RELEASE_TAG" release-artifacts
 
       - name: Discord notification
         env:
