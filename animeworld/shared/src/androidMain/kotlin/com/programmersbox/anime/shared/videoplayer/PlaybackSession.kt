@@ -50,6 +50,8 @@ class PlaybackSession(
     scope: CoroutineScope,
     nowPlaying: NowPlaying?,
     private val continueWatching: ContinueWatchingLog,
+    /** The index of the subtitle to start with. Null for the one that the settings choose. */
+    chosenSubtitle: Int? = null,
 ) {
 
     val showPath: String = storage?.link ?: videoScreen.showPath
@@ -67,8 +69,12 @@ class PlaybackSession(
     @Volatile
     private var watchTarget: DownloadSidecar? = null
 
-    init {
-        scope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
+    private val readingSidecar = scope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
+
+    /** What a download's sidecar says about it. Null without one, and for a stream. */
+    suspend fun sidecar(): DownloadSidecar? {
+        readingSidecar.join()
+        return watchTarget.takeIf { downloadOrStream }
     }
 
     // Marks the episode watched once, at 90%. Fed from the main thread only.
@@ -161,7 +167,7 @@ class PlaybackSession(
     init {
         scope.launch {
             val style = subtitleSettings.style.first()
-            defaultSubtitle = defaultSubtitleIndex(
+            defaultSubtitle = chosenSubtitle ?: defaultSubtitleIndex(
                 subtitles,
                 Locale.getDefault().language,
                 Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
@@ -169,7 +175,7 @@ class PlaybackSession(
                 style.skipSignsAndSongs,
             )
             initialSubtitleStyle = style
-            Log.d(TAG, "subtitles=${subtitles.map { it.lang + "|" + it.url }} default=$defaultSubtitle")
+            Log.d(TAG, "subtitles=${subtitles.map { it.lang }} default=$defaultSubtitle")
         }
     }
 

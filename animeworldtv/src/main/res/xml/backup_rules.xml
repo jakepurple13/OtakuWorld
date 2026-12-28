@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower. Replaces the file of the same name in :UIViews. Keep in step with it and with data_extraction_rules.xml. -->
+<full-backup-content>
+    <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
+    <exclude domain="file" path="models/" />
+    <!-- The encrypted settings, the linked phones and the sync project. Their keys never leave this TV, so a copy couldn't be opened. -->
+    <exclude domain="file" path="datastore/encrypted_datastore_key.json" />
+    <exclude domain="sharedpref" path="keyset_datastore_prefs.xml" />
+    <exclude domain="file" path="datastore/link.json" />
+    <exclude domain="sharedpref" path="link_keyset.xml" />
+    <exclude domain="file" path="datastore/credentials_json.json" />
+    <exclude domain="sharedpref" path="keyset_prefs.xml" />
+    <exclude domain="sharedpref" path="supabase_credentials.xml" />
+</full-backup-content>

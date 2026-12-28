@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -134,6 +135,7 @@ internal fun MorePanel(
     actions: DetailsActions,
     onReadDescription: () -> Unit,
     onMoods: () -> Unit,
+    onOpenOnPhone: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     TvPanel(
@@ -143,6 +145,7 @@ internal fun MorePanel(
         items = buildList {
             add(TvPanelItem("description", "Read description", icon = Icons.AutoMirrored.Filled.Notes, onClick = onReadDescription))
             add(TvPanelItem("refresh", "Refresh from source", icon = Icons.Default.Refresh, onClick = actions.refresh))
+            add(TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode, onClick = onOpenOnPhone))
             // Only for favorites
             if (updatesOff != null) {
                 add(TvPanelItem("moods", "Moods", icon = Icons.Default.Mood, onClick = onMoods))

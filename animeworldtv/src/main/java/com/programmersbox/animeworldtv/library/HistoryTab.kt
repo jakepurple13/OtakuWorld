@@ -66,6 +66,8 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.history.HistoryGroup
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.history.groupByDay
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoNames
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.flow.SharingStarted
@@ -101,10 +103,14 @@ private val HistoryGroup.timeFlags
         is HistoryGroup.MonthOf -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
     }
 
-/** The shows in Continue watching. Kept here so that they are there at once when the page comes back. */
-class ContinuingViewModel(historyDao: HistoryDao) : ViewModel() {
+/** The shows in Continue watching that aren't incognito. Kept here so that they are there at once when the page comes back. */
+class ContinuingViewModel(historyDao: HistoryDao, favoritesRepository: FavoritesRepository) : ViewModel() {
+    /** Null until it is known. */
+    val incognito: StateFlow<IncognitoNames?> = favoritesRepository.incognitoNames()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** By the show's URL. Null until the database has answered. */
-    val shows: StateFlow<Map<String, ContinueWatching>?> = historyDao.getContinueWatching()
+    val shows: StateFlow<Map<String, ContinueWatching>?> = ShownHistory(historyDao, favoritesRepository).getContinueWatching()
         .map { rows -> rows.associateBy { it.itemUrl } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
@@ -132,6 +138,7 @@ internal fun HistoryTab(
     val sources by koinInject<SourceRepository>().sources.collectAsState()
     val navActions = checkNotNull(LocalNav3Actions.current)
     val continuing by continuingViewModel.shows.collectAsState()
+    val incognito by continuingViewModel.incognito.collectAsState()
     // The view model hides these rows at once, and deletes them even when it ends together with the page
     val removals = rememberRemovals<RecentModel, _>(
         remove = { viewModel.removeWithUndo(listOf(it)) },
@@ -140,7 +147,9 @@ internal fun HistoryTab(
     )
     val sourceFilter = viewModel.sourceFilter
     val rows = viewModel.filteredItems.filterNot(removals::isGone) +
-        removals.waiting.filter { sourceFilter == null || it.source == sourceFilter }
+        removals.waiting.filter {
+            (sourceFilter == null || it.source == sourceFilter) && incognito?.hides(it.url, it.source) != true
+        }
     val groups = remember(rows) { groupByDay(rows, Clock.System.now(), TimeZone.currentSystemDefault()) }
     val body = when {
         // Until both are known, OK on a row could do the wrong thing

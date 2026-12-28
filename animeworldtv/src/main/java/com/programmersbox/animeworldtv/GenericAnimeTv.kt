@@ -6,7 +6,10 @@ import android.net.Uri
 import android.util.Log
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
+import com.programmersbox.anime.shared.NowPlaying
+import com.programmersbox.anime.shared.PlaybackStart
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
@@ -15,8 +18,11 @@ import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
+import com.programmersbox.anime.shared.link.LinkStore
+import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.animeworldtv.details.StartEpisode
@@ -32,26 +38,58 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.ContinuingViewModel
 import com.programmersbox.animeworldtv.library.SavedViewModel
+import com.programmersbox.animeworldtv.library.ShownHistory
+import com.programmersbox.animeworldtv.link.LinkHost
+import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkTyping
+import com.programmersbox.animeworldtv.link.LinkedPhones
+import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.link.PlayFromPhone
+import com.programmersbox.animeworldtv.link.PlayerRemote
+import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
+import com.programmersbox.animeworldtv.setup.ExtensionInstaller
+import com.programmersbox.animeworldtv.setup.ExtensionSetup
+import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
+import com.programmersbox.animeworldtv.setup.PullFirstEngine
+import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.SetupReceiver
+import com.programmersbox.animeworldtv.setup.SetupRestore
+import com.programmersbox.animeworldtv.setup.SyncSignIn
+import com.programmersbox.animeworldtv.setup.TvFront
+import com.programmersbox.animeworldtv.setup.TvUse
+import com.programmersbox.animeworldtv.setup.ViewModelInstaller
+import com.programmersbox.animeworldtv.setup.credentialManager
+import com.programmersbox.animeworldtv.setup.hasAnimeExtension
+import com.programmersbox.animeworldtv.setup.installQueue
+import com.programmersbox.animeworldtv.setup.linksFromFirebase
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.NativeCatalogs
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -61,6 +99,10 @@ import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.supabaseintegration.credentials.AndroidCredentialManager
+import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.sync.SyncEngine
+import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
 import com.programmersbox.telemetry.events.DownloadStarted
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
@@ -78,8 +120,10 @@ import kotlinx.coroutines.withContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.bind
 import org.koin.dsl.binds
 import org.koin.dsl.module
+import java.io.File
 
 /** With less than this, a download doesn't start: a TV with full storage misbehaves. */
 private const val MIN_FREE_BYTES = 500_000_000L
@@ -93,8 +137,8 @@ val tvAppModule = module {
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
     singleOf(::WatchLog)
-    singleOf(::ContinueWatchingLog)
-    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
+    single { ContinueWatchingLog(get(), get(), MAX_CONTINUE_ROWS) }
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
     viewModelOf(::TitlesViewModel)
     viewModelOf(::ContinuingViewModel)
@@ -107,6 +151,47 @@ val tvAppModule = module {
     singleOf(::DownloadQueueSource)
     single { EpisodeFiles(get<Context>(), get<DownloadQueueSource>()::observe) }
     single { DownloadSidecarRoots { get<EpisodeFiles>().drives().map { it.folder.path } } }
+    single { LinkStore(get<Context>()) }
+    single { LinkedPhones { get<LinkStore>().dataStore } }
+    single { LinkServer(get(), tvName(get())) }
+    single { LinkHost(get(), get()) }
+    single { LinkTyping(get()) }
+    single { PlayerRemote(get<Context>()) }
+    single { PlayFromPhone(get(), get(), get()) }
+    single { PhonePlayback(get(), get(), get(), get()) }
+    single {
+        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) {
+            val installed = get<SourceRepository>().list.mapNotNull { it.catalog as? KmpExternalCustomApiServicesCatalog }
+            (get<NativeCatalogs>().catalogs + installed).filter { it.hasRemoteSources }.distinctBy { it.name }
+        }
+    }
+    single<ExtensionInstaller> {
+        val packages = get<Context>().packageManager
+        ViewModelInstaller(
+            newViewModel = { get<ExtensionListViewModel>() },
+            downloads = get(),
+            queue = installQueue(get()),
+            reload = { withContext(Dispatchers.IO) { get<SourceLoader>().blockingLoad() } },
+            isPackage = { runCatching { packages.getPackageInfo(it, 0) }.isSuccess },
+            canInstall = packages::canRequestPackageInstalls,
+            isInFront = get<TvFront>()::awaitPrompt,
+        )
+    }
+    single { ExtensionSetup(get()) }
+    single {
+        val sync = get<SyncSignIn>()
+        SetupReceiver(get(), get(), get(), sync::signIn, sync::withoutSending, sync::catchUp, File(get<Context>().cacheDir, "setup"))
+    }
+    single { TvFront(get(), get<GenericAnimeTv>().episodeLoader) }
+    single {
+        val packages = get<Context>().packageManager
+        TvUse(
+            get(), get(), get(), get(), get(),
+            givenLinks = { withContext(Dispatchers.IO) { linksFromFirebase() } },
+            hasExtensionPackage = { withContext(Dispatchers.IO) { packages.hasAnimeExtension() } },
+        )
+    }
+    single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
@@ -115,6 +200,29 @@ val tvAppModule = module {
     includes(navigationModule, tvNavigationModule)
     includes(aniyomiModule)
     includes(cloudstreamModule)
+}
+
+/** In place of what the phone uses, so this has to come after the shared modules. */
+val tvSyncModule = module {
+    single<CredentialSignIn> { NoCredentialSignIn }
+    single { credentialManager { AndroidCredentialManager(get()) } }
+    single {
+        // Doesn't log the rows, which are titles
+        val engine = SyncEngineImpl(get(), get(), get(), get(), get(), getAll(), logChanges = false)
+        PullFirstEngine(engine, get(), get(), getAll(), get())
+    } bind SyncEngine::class
+    singleOf(::SyncSignIn)
+}
+
+/** What shows the history, without what is incognito. In place of the phone's too, so it has to come after the shared modules. */
+val tvHistoryModule = module {
+    viewModel { HistoryViewModel(ShownHistory(get(), get()), get()) }
+    factory {
+        DailyFactsBuilder(
+            get(), get(), get(), get(), get(),
+            incognito = { get<FavoritesRepository>().incognitoNames().first() },
+        )
+    }
 }
 
 class GenericAnimeTv(
@@ -178,18 +286,69 @@ class GenericAnimeTv(
         infoModel: KmpInfoModel,
         seedColor: Int?,
     ) {
+        // Something else opened just before this, such as an episode from a phone
+        if (episodeLoader.cancelledLoad == episodeLoader.loadNumber) return
         val screen = episodeVideoScreen(storage, model, infoModel, seedColor)
-        val playerIsOpen = navController.isOnTop(screen)
-        val playing = storageHolder.nowPlaying?.takeIf { playerIsOpen }
-        val isReload = playing?.episode?.url == model.url && playing.show.url == infoModel.url
+        val isReload = isPlaying(model.url, infoModel.url, screen, navController)
+        // What follows an episode from a phone still belongs to it, also in incognito, until the user leaves the player
+        val before = storageHolder.start?.takeIf { navController.isOnTop(screen) }
         storageHolder.hold(storage, model, infoModel)
+        if (before != null) storageHolder.start = PlaybackStart(
+            positionMs = before.positionMs.takeIf { isReload && before.incognito },
+            incognito = before.incognito,
+            onError = before.onError,
+            requestId = before.requestId,
+            isNext = before.isNext || !isReload,
+        )
+        openPlayer(screen, navController)
+        // The same episode from another server was counted already
+        if (!isReload && before?.incognito != true) watchLog.onEpisodeStarted(infoModel)
+    }
+
+    /**
+     * Plays the stream of [storage], which a phone sent, in place of the player that is open.
+     *
+     * @param nowPlaying null when its show wasn't found. Then the player offers no other episodes.
+     */
+    fun playFromPhone(
+        storage: KmpStorage,
+        screen: VideoScreen,
+        showTitle: String,
+        posterUrl: String?,
+        nowPlaying: NowPlaying?,
+        start: PlaybackStart,
+        navController: NavigationActions,
+    ) {
+        // Its screen would cover the player. A download only shows the choice of a server.
+        val load = episodeLoader.state
+        if (load?.action == EpisodeAction.Play || load?.step is EpisodeLoadStep.ChooseSource) {
+            episodeLoader.decide(EpisodeLoadDecision.Cancel)
+        }
+        episodeLoader.forgetPlayedStream()
+        val isReload = nowPlaying != null && isPlaying(nowPlaying.episode.url, nowPlaying.show.url, screen, navController)
+        storageHolder.clear()
+        storageHolder.storageModel = storage
+        storageHolder.showTitle = showTitle.ifEmpty { null }
+        storageHolder.posterUrl = posterUrl
+        storageHolder.showUrl = screen.itemUrl
+        storageHolder.sourceName = screen.source
+        storageHolder.nowPlaying = nowPlaying
+        storageHolder.start = start
+        openPlayer(screen, navController)
+        if (nowPlaying != null && !isReload && !start.incognito) watchLog.onEpisodeStarted(nowPlaying.show)
+    }
+
+    private fun isPlaying(episodeUrl: String, showUrl: String, screen: VideoScreen, navController: NavigationActions): Boolean {
+        val playing = storageHolder.nowPlaying?.takeIf { navController.isOnTop(screen) }
+        return playing?.episode?.url == episodeUrl && playing.show.url == showUrl
+    }
+
+    private fun openPlayer(screen: VideoScreen, navController: NavigationActions) {
         // One player at a time, however many episodes are chosen in it
-        if (playerIsOpen) navController.popBackStack()
+        if (navController.isOnTop(screen)) navController.popBackStack()
         // The source may answer with a link that was open before. An equal page would get its closed player, or not open at
         // all. The TV's player has no use for the color, so that tells them apart.
         navController.navigate(screen.copy(seedColor = ++pagesOpened))
-        // The same episode from another server was counted already
-        if (!isReload) watchLog.onEpisodeStarted(infoModel)
     }
 
     /** Plays the file without asking any source. */

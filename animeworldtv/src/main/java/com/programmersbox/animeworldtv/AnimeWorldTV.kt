@@ -8,7 +8,8 @@ import org.koin.dsl.module
 class AnimeWorldTV : OtakuApp() {
     override val buildModules: Module = module { includes(tvAppModule) }
 
-    override val navigationGraph: Module get() = tvNavGraph()
+    // The last of the modules, so what is in here wins
+    override val navigationGraph: Module get() = module { includes(tvNavGraph(), tvSyncModule, tvHistoryModule) }
 
     // The phone app's rows, so both show the same synced data
     override val syncAppId: String get() = "animeworld"

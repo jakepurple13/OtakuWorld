@@ -1,6 +1,8 @@
 package com.programmersbox.animeworldtv.shell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -15,9 +17,21 @@ import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryScreen
 import com.programmersbox.animeworldtv.library.ListScreen
+import com.programmersbox.animeworldtv.link.LinkedPhonesKey
+import com.programmersbox.animeworldtv.link.LinkedPhonesScreen
+import com.programmersbox.animeworldtv.link.PairPhone
+import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
+import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
+import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.SetupPairKey
+import com.programmersbox.animeworldtv.setup.SetupScreen
+import com.programmersbox.animeworldtv.setup.SetupStepsKey
+import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.setup.WelcomeScreen
+import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
@@ -50,6 +64,30 @@ fun tvNavGraph(): Module = module {
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
     navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
+    navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
+    navigation<PairPhone> {
+        val navActions = LocalNavActions.current
+        // Not back: the user can be on another page by then
+        val close = { navActions.remove(PairPhone) }
+        PairScreen(onUseRemote = close, onLinked = close)
+    }
+    navigation<WelcomeKey>(metadata = FullScreenMetadata) {
+        val pages = koinInject<SetupPages>()
+        val navActions = LocalNavActions.current
+        val setup by pages.shown.collectAsState()
+        val isUnderWay = setup?.isFinished == false
+        WelcomeScreen(
+            isUnderWay = isUnderWay,
+            onPhone = { if (isUnderWay) pages.openSteps() else pages.showCode() },
+            onRemote = { navActions.navigate(SetupExtensionsKey) },
+        )
+    }
+    navigation<SetupPairKey>(metadata = FullScreenMetadata) {
+        val pages = koinInject<SetupPages>()
+        PairScreen(onUseRemote = pages::useRemote, onLinked = pages::onLinked, forSetup = true)
+    }
+    navigation<SetupStepsKey>(metadata = FullScreenMetadata) { SetupScreen() }
+    navigation<SetupExtensionsKey>(metadata = FullScreenMetadata) { ExtensionsScreen(onNext = koinInject<SetupPages>()::finish) }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }

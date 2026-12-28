@@ -123,6 +123,28 @@ class ContinueWatchingLogTest {
         assertEquals(emptyList(), savedShows())
     }
 
+    private fun saveShows(log: ContinueWatchingLog, count: Int) = runBlocking {
+        val dao = history.historyDao()
+        // Rows from before there was a limit
+        repeat(count - 1) { dao.saveContinueWatching(row("e1", "Part 1", 1, 1_000).copy(itemUrl = "show$it", time = it.toLong())) }
+        log.save(playing("e2", show = "last"), 500, 1_000)
+        withTimeout(10.seconds) {
+            dao.getContinueWatching().first { rows -> rows.any { it.itemUrl == "last" } }
+        }.map { it.itemUrl }
+    }
+
+    @Test
+    fun keeps_fifty() {
+        val limited = ContinueWatchingLog(
+            history.historyDao(), FavoritesRepository(items.itemDao(), SystemAlerter(), FakeAuthManager(), sources), maxShows = 50,
+        )
+
+        assertEquals(listOf("last") + (49 downTo 1).map { "show$it" }, saveShows(limited, 51))
+    }
+
+    @Test
+    fun without_a_limit_everything_stays() = assertEquals(60, saveShows(log, 60).size)
+
     private companion object {
         const val NOW = 5L
     }

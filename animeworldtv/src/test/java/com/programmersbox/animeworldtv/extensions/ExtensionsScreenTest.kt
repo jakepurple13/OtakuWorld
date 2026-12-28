@@ -78,6 +78,7 @@ class ExtensionsScreenTest {
             }
         },
         canInstallApks = { canInstallApks },
+        openLinkedPhones = { calls += "linked phones" },
         openInstallPage = {
             calls += "install page"
             hasInstallPage
@@ -112,6 +113,46 @@ class ExtensionsScreenTest {
     fun the_first_extension_has_focus() {
         show(listOf(installedItem("A"), installedItem("B", update = remote("B", "2"))), aniyomi(3))
         assertFocused("B")
+    }
+
+    @Test
+    fun linked_phones_is_above_the_list() {
+        show(catalogs = arrayOf(aniyomi(1)))
+        assertFocused("Item 0")
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Linked phones")
+        ok()
+        assertEquals(listOf("linked phones"), calls)
+        down()
+        assertFocused("Add a repo link")
+    }
+
+    @Test
+    fun the_first_run_goes_on_from_here() {
+        set(emptyList(), aniyomi(1))
+        compose.setContent { TvTheme { ExtensionsContent(rows, actions, onNext = { calls += "next" }) } }
+        compose.onNodeWithText("Add your first sources").assertExists()
+        compose.onNodeWithText("AnimeWorld plays from extensions that you install.").assertExists()
+        control("Linked phones").assertDoesNotExist()
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Next")
+        ok()
+        assertEquals(listOf("next"), calls)
+    }
+
+    @Test
+    fun an_open_setup_can_be_continued() {
+        var isOpen by mutableStateOf(true)
+        set(emptyList(), aniyomi(1))
+        compose.setContent { TvTheme { ExtensionsContent(rows, actions, onContinueSetup = { calls += "setup" }.takeIf { isOpen }) } }
+        assertFocused("Item 0")
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Continue setup")
+        ok()
+        assertEquals(listOf("setup"), calls)
+        isOpen = false
+        compose.waitForIdle()
+        assertFocused("Linked phones")
     }
 
     @Test

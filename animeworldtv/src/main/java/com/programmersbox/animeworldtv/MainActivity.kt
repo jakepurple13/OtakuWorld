@@ -5,6 +5,12 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.programmersbox.animeworldtv.link.LinkHost
+import com.programmersbox.animeworldtv.link.LinkTyping
+import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.SetupReceiver
+import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.TvRoot
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
@@ -13,6 +19,7 @@ import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
+import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.setUpExampleSources
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +43,17 @@ class MainActivity : FragmentActivity() {
 
         // Nothing else asks for it, and creating it starts showing JS extensions as sources
         get<JsExtensionSourceBridge>()
+
+        // First, because they have to listen before a phone can connect
+        get<PhonePlayback>().follow(lifecycle)
+        get<LinkTyping>()
+        get<TvFront>().follow(lifecycle)
+        get<SetupReceiver>()
+        get<SetupPages>()
+        get<LinkHost>().follow(lifecycle)
+
+        // Its first use reads the key store
+        lifecycleScope.launch(Dispatchers.Default) { get<SyncManager>().start() }
 
         if (BuildConfig.SHOW_EXAMPLES) {
             lifecycleScope.launch(Dispatchers.Default) {

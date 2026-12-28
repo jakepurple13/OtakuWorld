@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,11 +39,13 @@ import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.KeepFocusInView
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
+import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
@@ -63,11 +67,21 @@ import org.koin.compose.viewmodel.koinViewModel
 // Focus keys. A row's begins with a prefix, so it can't be one of these.
 private const val RETRY = "retry"
 private const val BACK = "back"
+private const val SEND = "send"
 
 private fun rowKey(errors: SourceErrors) = "source:${errors.source}"
 
-/** @param titles what wasn't checked, each with the reason */
-private class SourceErrors(val source: String, val name: String, val reason: String, val titles: List<Pair<ItemFailure, String>>)
+/**
+ * @param detail what the source itself threw. Null when only titles of it failed.
+ * @param titles what wasn't checked, each with the reason
+ */
+internal class SourceErrors(
+    val source: String,
+    val name: String,
+    val reason: String,
+    val detail: String?,
+    val titles: List<Pair<ItemFailure, String>>,
+)
 
 /** @param report null when nothing was checked yet */
 private class UpdateErrors(val report: UpdateCheckReport?, val sources: List<SourceErrors>)
@@ -97,6 +111,7 @@ fun UpdateErrorsScreen(
                     source = group.source,
                     name = sourceRepository.displayNameFor(group.source),
                     reason = group.reason(),
+                    detail = group.sourceFailure?.detail,
                     titles = group.items.map { it to it.message() },
                 )
             },
@@ -125,6 +140,7 @@ fun UpdateErrorsScreen(
     val memory = rememberTvFocusMemory()
     // The errors themselves, because a check may solve them while their panel is open
     var opened by remember { mutableStateOf<SourceErrors?>(null) }
+    var onPhone by remember { mutableStateOf<QrChoice?>(null) }
 
     val covered by rememberUpdatedState(opener.state != null)
     val isTopPage = LocalIsTopPage.current
@@ -136,7 +152,7 @@ fun UpdateErrorsScreen(
         when {
             shown == null -> emptyList()
             shown.sources.isEmpty() -> listOf(BACK)
-            else -> listOf(RETRY) + shown.sources.map(::rowKey)
+            else -> listOf(RETRY, SEND) + shown.sources.map(::rowKey)
         }
     }
 
@@ -161,23 +177,32 @@ fun UpdateErrorsScreen(
                     modifier = Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY),
                 ) {
                     val lastReport = checkNotNull(shown.report)
+                    // How many were checked isn't known then
+                    val headline = if (lastReport.stoppedEarly != null) "The check stopped early" else {
+                        // Not checkedCount, which leaves out those that had nothing new
+                        val checked = (lastReport.favoriteCount - lastReport.itemFailures.size).coerceAtLeast(0)
+                        "$checked of ${lastReport.favoriteCount} favorites were checked"
+                    }
                     Text(
-                        // How many were checked isn't known then
-                        if (lastReport.stoppedEarly != null) "The check stopped early" else {
-                            // Not checkedCount, which leaves out those that had nothing new
-                            val checked = (lastReport.favoriteCount - lastReport.itemFailures.size).coerceAtLeast(0)
-                            "$checked of ${lastReport.favoriteCount} favorites were checked"
-                        },
+                        headline,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    TvButton(
-                        text = "Retry",
-                        icon = Icons.Default.Refresh,
-                        primary = true,
-                        onClick = viewModel::retryFailed,
-                        modifier = Modifier.focusMemory(memory, RETRY),
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(
+                            text = "Retry",
+                            icon = Icons.Default.Refresh,
+                            primary = true,
+                            onClick = viewModel::retryFailed,
+                            modifier = Modifier.focusMemory(memory, RETRY),
+                        )
+                        TvButton(
+                            text = "Send to phone",
+                            icon = Icons.Default.QrCode,
+                            onClick = { onPhone = errorsForPhone(headline, shown.sources) },
+                            modifier = Modifier.focusMemory(memory, SEND),
+                        )
+                    }
                     val listState = rememberLazyListState()
                     KeepFocusInView(listState, memory, keys = remember(shown) { shown.sources.map(::rowKey) })
                     LazyColumn(
@@ -222,6 +247,7 @@ fun UpdateErrorsScreen(
                 },
                 onDismiss = { opened = null },
             )
+            TvQrPanel(onPhone != null, "Send to phone", listOfNotNull(onPhone), onDismiss = { onPhone = null })
 
             val fallback = remember { FocusFallback(whileEmpty = RETRY) }
             RestoreFocus(

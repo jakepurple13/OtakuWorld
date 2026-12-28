@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,6 +144,12 @@ class TvFocusMemory internal constructor(lastKey: String?) {
 
     /** Focuses the item, as a move by the user. */
     internal fun moveTo(key: String): Boolean = placed[key]?.requestFocus() == true
+
+    /** Focuses the item as soon as the page may have focus. For what needs the user, which can also come before the page. */
+    internal fun goTo(key: String) {
+        wanted = key
+        pending = true
+    }
 
     /** False while only removed items are still laid out. */
     private fun canFocusAny(): Boolean {
@@ -362,6 +369,9 @@ internal class TvFocusTracker {
     /** Whether any panel is open, for what is drawn over a page and has to dim with it. */
     var panelOpen by mutableStateOf(false)
         private set
+
+    /** The open panels with a text field, whose text is gone when another page opens. */
+    var textPanels by mutableIntStateOf(0)
 
     /** What has focus now. Read it before the panel takes focus. */
     fun opener(): Opener = Opener(

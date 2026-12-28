@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private val LoadTimeout = 30.seconds
@@ -85,8 +85,8 @@ class TitleOpener(
         resumeJob?.cancel()
         state = ResumeState.Loading(card)
         resumeJob = scope.launch {
-            val source = findSource(saved.source)
-            val show = source?.let { loadShow(it, saved) }
+            val source = sourceRepository.awaitSource(saved.source)
+            val show = source?.let { KmpItemModel(saved.title, "", saved.itemUrl, saved.imageUrl, it).loadShow(scope, LoadTimeout) }
             val episode = show?.chapters?.find { it.url == saved.episodeUrl }
             val result = when {
                 source == null -> ResumeState.NotInstalled(card)
@@ -109,7 +109,7 @@ class TitleOpener(
         if (card.source != null) return show(card.toItem(card.source))
         state = ResumeState.Loading(card)
         resumeJob = scope.launch {
-            val source = findSource(card.sourceName)
+            val source = sourceRepository.awaitSource(card.sourceName)
             ensureActive()
             state = if (source == null) ResumeState.NotInstalled(card) else null
             if (source != null) show(card.toItem(source))
@@ -124,26 +124,27 @@ class TitleOpener(
         resumeJob?.cancel()
         state = null
     }
+}
 
-    /** Null when it isn't installed, which is known only once the sources have loaded. */
-    private suspend fun findSource(name: String): KmpApiService? =
-        combine(sourceRepository.sources, sourceRepository.hasLoaded) { _, hasLoaded ->
-            hasLoaded to sourceRepository.toSourceByApiServiceName(name)?.apiService
-        }.first { (hasLoaded, source) -> hasLoaded || source != null }.second
+/** Null when it isn't installed, which is known only once the sources have loaded. */
+internal suspend fun SourceRepository.awaitSource(name: String): KmpApiService? =
+    combine(sources, hasLoaded) { _, hasLoaded -> hasLoaded to toSourceByApiServiceName(name)?.apiService }
+        .first { (hasLoaded, source) -> hasLoaded || source != null }.second
 
-    /** Null when the source fails, gives nothing or takes too long. */
-    private suspend fun loadShow(source: KmpApiService, saved: ContinueWatching): KmpInfoModel? {
-        val item = KmpItemModel(saved.title, "", saved.itemUrl, saved.imageUrl, source)
-        // Not a child of the caller, which would have to wait for a source that ignores cancelling
-        val loading = scope.async(Dispatchers.IO) {
-            // An outdated extension throws errors, not only exceptions
-            runCatching { item.toInfoModel().firstOrNull()?.getOrNull() }.getOrNull()
-        }
-        return try {
-            withTimeoutOrNull(LoadTimeout) { loading.await() }
-        } finally {
-            loading.cancel()
-        }
+/**
+ * Null when the source fails, gives nothing or takes longer than [timeout].
+ *
+ * @param scope where it loads. Not the caller's, which would have to wait for a source that ignores cancelling.
+ */
+internal suspend fun KmpItemModel.loadShow(scope: CoroutineScope, timeout: Duration): KmpInfoModel? {
+    val loading = scope.async(Dispatchers.IO) {
+        // An outdated extension throws errors, not only exceptions
+        runCatching { toInfoModel().firstOrNull()?.getOrNull() }.getOrNull()
+    }
+    return try {
+        withTimeoutOrNull(timeout) { loading.await() }
+    } finally {
+        loading.cancel()
     }
 }
 

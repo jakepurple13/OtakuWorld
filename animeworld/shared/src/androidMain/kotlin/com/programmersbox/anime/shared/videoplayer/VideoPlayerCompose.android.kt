@@ -118,10 +118,10 @@ import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastButton
 import com.programmersbox.anime.shared.cast.CastConnection
-import com.programmersbox.anime.shared.cast.CastController
 import com.programmersbox.anime.shared.cast.CastDevicePickerSheet
 import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.CastResult
+import com.programmersbox.anime.shared.cast.RemotePlayer
 import com.programmersbox.anime.shared.cast.errorMessage
 import com.programmersbox.anime.shared.subtitles.SubtitleQuickSheet
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
@@ -332,7 +332,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         analytics.setUserProperty("player_style", playerStyle.name.lowercase())
     }
 
-    val castController = koinInject<CastController>()
+    val castController = koinInject<RemotePlayer>()
     val notifier = koinInject<InAppNotifier>()
     val castScope = rememberCoroutineScope()
     var castPickerOpen by remember { mutableStateOf(false) }
@@ -341,12 +341,11 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         if (!castInFlight) {
             castInFlight = true
             val progress = notifier.progress("Casting…")
-            val request = viewModel.castRequest()
             viewModel.exoPlayer?.pause()
             castScope.launch {
                 var resolved = false
                 try {
-                    val result = castController.cast(request)
+                    val result = castController.cast(viewModel.castRequest())
                     if (result == CastResult.Started) {
                         progress.dismiss()
                         resolved = true

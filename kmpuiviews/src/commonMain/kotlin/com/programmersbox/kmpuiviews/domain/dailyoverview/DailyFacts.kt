@@ -37,6 +37,8 @@ data class DailyFacts(
     val readsByHour: List<Int>,
     val updates: List<UpdateItem>,
     val failedSources: List<String>,
+    /** Something was left out because it is incognito now. A summary from before may name it. Never set on the phone. */
+    val hidesTitles: Boolean = false,
 ) {
     // titles too: the heat-map count can be 0 while watched-chapter rows exist.
     val isQuiet: Boolean get() = readCount == 0 && titles.isEmpty() && updates.isEmpty()

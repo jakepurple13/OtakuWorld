@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.programmersbox.animeworldtv.library.LibraryFixture
 import com.programmersbox.animeworldtv.library.TestWork
+import com.programmersbox.animeworldtv.link.readQrCode
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.TvDestination
@@ -26,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** A check of 42 favorites. */
 internal fun report(vararg failures: ItemFailure) = UpdateCheckReport(
@@ -102,6 +104,42 @@ class UpdateErrorsScreenTest {
         assertEquals(listOf("Harbor from Hoshi Stream"), library.opened)
         compose.pressBack()
         assertFocused("Hoshi Stream")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_errors_go_to_the_phone() {
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        compose.press(Key.DirectionRight)
+        assertFocused("Send to phone")
+        ok()
+        assertFocused("Done")
+        assertEquals(
+            """
+            38 of 42 favorites were checked
+            Kitsune TV: HTTP 404
+            - Ember
+            - Lantern
+            - Orchard
+            Hoshi Stream
+            - Harbor: No response after 15s
+            """.trimIndent(),
+            compose.readQrCode(),
+        )
+        // A check can solve them meanwhile
+        library.lastReport.value = report()
+        waitForText("Everything was checked")
+        assertFocused("Done")
+        compose.pressBack()
+        assertFocused("Go back")
+
+        library.lastReport.value = fourErrors
+        library.waitForFocus("Retry")
+        compose.press(Key.DirectionRight)
+        ok()
+        ok()
+        assertFocused("Send to phone")
     }
 
     @Test

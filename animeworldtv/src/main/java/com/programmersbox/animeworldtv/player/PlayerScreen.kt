@@ -61,6 +61,7 @@ import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.nextEpisode
 import com.programmersbox.anime.shared.previousEpisode
@@ -86,8 +87,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -140,6 +144,13 @@ fun PlayerScreen(
         navActions.remove(videoScreen)
     }
 
+    LaunchedEffect(viewModel) {
+        viewModel.leaveRequests.collect {
+            if (switching?.isActive == true) episodeLoader.decide(EpisodeLoadDecision.Cancel)
+            leave()
+        }
+    }
+
     fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean) {
         val (show, current) = nowPlaying ?: return
         // A second press can come before the loader has started, or before its screen covers this page
@@ -152,7 +163,21 @@ fun PlayerScreen(
             panel = null
             viewModel.prepareToSwitch(changesServer = episode.url == current.url)
         }
-        switching = viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show, fromSameServer) }
+        val loads = episodeLoader.loadNumber
+        val load = viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show, fromSameServer) }
+        switching = load
+        viewModel.viewModelScope.launch {
+            // A source can hold a load for minutes after it was cancelled
+            val cancelled = snapshotFlow { episodeLoader.run { loadNumber != loads && cancelledLoad == loadNumber } }.filter { it }
+            val ended = flow {
+                load.join()
+                emit(true)
+            }
+            merge(cancelled, ended).first()
+            // Never again once something has taken its place. The loading screen may still cover it for a moment.
+            snapshotFlow(isTopPage).first { it }
+            if (switching === load) viewModel.stay()
+        }
     }
 
     LifecycleStartEffect(viewModel) {
@@ -166,6 +191,7 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 notifier.error("Playback failed", error.message)
+                viewModel.onError(error.message)
                 leave()
             }
         }
@@ -180,7 +206,7 @@ fun PlayerScreen(
         pendingJump = viewModel.pendingJump,
         heldKey = heldKey,
         episode = videoScreen.showName,
-        show = nowPlaying?.show?.title,
+        show = viewModel.showTitle,
         subtitleSettings = viewModel.session.subtitleSettings,
         pictureSize = viewModel.pictureSize,
         panelOpen = panel != null,

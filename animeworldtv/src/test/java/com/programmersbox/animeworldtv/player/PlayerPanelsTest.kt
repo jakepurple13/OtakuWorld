@@ -35,6 +35,7 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
@@ -143,7 +144,7 @@ class PlayerPanelsTest {
                         viewModel = viewModel {
                             TvPlayerViewModel(
                                 screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context, watched),
-                                testContinueWatchingLog(context),
+                                testContinueWatchingLog(context), PlayerRemote(context),
                             ) { player.asExoPlayer() }
                         }
                         PlayerScreen(screen, viewModel, loader, loadEpisode = { it, _, _ -> loads += it.name to player.calls.last() })

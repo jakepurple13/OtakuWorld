@@ -69,6 +69,9 @@ class WatchLogTest {
     private val written = CopyOnWriteArrayList<Any>()
     private var incognito: String? = null
 
+    /** What was looked up, to be incognito or not. */
+    private val asked = CopyOnWriteArrayList<String>()
+
     private val historyDao = proxy<HistoryDao> { method, args ->
         written += if (method == "insertRecentlyViewed") args[0] else "$method ${args[0]}"
     }
@@ -76,6 +79,7 @@ class WatchLogTest {
     private val itemDao = proxy<ItemDao> { method, args ->
         check(method == "getIncognitoSourceSync")
         val source = args[0] as String
+        asked += source
         if (source == incognito) IncognitoSource(source, source, isIncognito = true) else null
     }
 
@@ -276,11 +280,18 @@ class WatchLogTest {
     }
 
     @Test
-    fun an_incognito_title_only_counts_in_the_heat_map() {
-        incognito = "https://hoshi.example/lantern"
-        play(Source(listOf(stream)))
-        waitUntil { "upsertHeatMap" in written }
+    fun an_incognito_title_or_source_is_not_counted() {
+        for (name in listOf("https://hoshi.example/lantern", "hoshi")) {
+            incognito = name
+            asked.clear()
+            play(Source(listOf(stream)))
+            waitUntil { name in asked }
+            tv.episodeLoader.finishHandoff()
+            waitUntil { tv.episodeLoader.state == null }
+            actions.popBackStack()
+        }
 
-        assertEquals(listOf<Any>("upsertHeatMap"), written)
+        Thread.sleep(200)
+        assertEquals(emptyList<Any>(), written)
     }
 }

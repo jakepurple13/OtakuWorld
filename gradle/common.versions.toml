@@ -201,6 +201,8 @@ supabase-auth = { module = "io.github.jan-tennert.supabase:auth-kt" }
 supabase-realtime = { module = "io.github.jan-tennert.supabase:realtime-kt" }
 supabase-storage = { module = "io.github.jan-tennert.supabase:storage-kt" }
 supabase-composeAuth = { module = "io.github.jan-tennert.supabase:compose-auth" }
+ktorNetwork = { module = "io.ktor:ktor-network", version.ref = "ktorVersion" }
+ktorWebsockets = { module = "io.ktor:ktor-websockets", version.ref = "ktorVersion" }
 ktorCio = { module = "io.ktor:ktor-client-cio", version.ref = "ktorVersion" }
 
 [bundles]

@@ -9,6 +9,7 @@ import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.NotificationItem
@@ -20,11 +21,14 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.supabaseintegration.auth.AuthManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
@@ -56,6 +60,9 @@ class HomeViewModelTest {
     private val lists = MutableSharedFlow<List<CustomList>>(replay = 1)
     private val favorites = MutableStateFlow(emptyList<DbModel>())
 
+    /** Null until the database has answered. */
+    private val incognito = MutableStateFlow<List<IncognitoSource>?>(emptyList())
+
     private val historyDao = proxy<HistoryDao> { method, args ->
         when (method) {
             "getContinueWatching" -> continuing
@@ -68,6 +75,7 @@ class HomeViewModelTest {
             "getAllNotificationsFlow" -> MutableStateFlow(listOf(update("harbor")))
             "getAllFavorites" -> favorites
             "getIncognitoSourceSync" -> null
+            "getAllIncognitoSources" -> incognito.filterNotNull()
             "insertFavorite" -> favorites.update { it + args[0] as DbModel }
             else -> error(method)
         }
@@ -86,6 +94,10 @@ class HomeViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher(scheduler))
+        setUpViewModel()
+    }
+
+    private fun setUpViewModel() {
         viewModel = HomeViewModel(
             historyDao = historyDao,
             itemDao = itemDao,
@@ -249,5 +261,87 @@ class HomeViewModelTest {
         viewModel.remove(rows(listOf(watching("lantern"))).single().cards.single())
         scheduler.runCurrent()
         assertEquals(listOf("harbor"), continuing.value.map { it.title })
+    }
+
+    private fun shown(): List<String> {
+        scheduler.runCurrent()
+        return viewModel.saved.value!!.continuing.map { it.title }
+    }
+
+    private fun mark(source: String, name: String) = listOf(IncognitoSource(source, name, isIncognito = true))
+
+    @Test
+    fun hidden_when_marked_later() {
+        lists.tryEmit(emptyList())
+        sources.setSources(listOf(installed(Source())))
+        val before = continuing.value
+        assertEquals(listOf("lantern", "harbor"), shown())
+
+        incognito.value = mark(url("lantern"), "lantern")
+        assertEquals(listOf("harbor"), shown())
+        incognito.value = mark("package.hoshi", "hoshi")
+        assertEquals(emptyList<String>(), shown())
+
+        incognito.value = emptyList()
+        assertEquals(listOf("lantern", "harbor"), shown())
+        assertEquals(before, continuing.value)
+    }
+
+    @Test
+    fun the_other_rows_wait_3_seconds_for_what_is_incognito() {
+        // Its source may have another name than the package
+        startWith(mark("package.hoshi", "hoshi-de"))
+        scheduler.advanceTimeBy(3_000)
+        assertNull(viewModel.saved.value)
+        scheduler.advanceTimeBy(1)
+
+        assertEquals(emptyList<String>(), shown())
+        assertEquals(listOf("harbor"), viewModel.saved.value!!.updates.map { it.notiTitle })
+        sources.setSources(listOf(installed(Source())))
+        assertEquals(emptyList<String>(), shown())
+
+        incognito.value = emptyList()
+        assertEquals(listOf("lantern", "harbor"), shown())
+    }
+
+    private fun startWith(marked: List<IncognitoSource>) {
+        incognito.value = marked
+        store.clear()
+        setUpViewModel()
+        lists.tryEmit(listOf(list("Rainy days", "a")))
+        scheduler.runCurrent()
+    }
+
+    @Test
+    fun the_wait_ends_with_the_sources() {
+        startWith(mark("package.other", "other"))
+        scheduler.advanceTimeBy(1_000)
+        assertNull(viewModel.saved.value)
+        sources.setSources(listOf(installed(Source()), installed(Source("other"))))
+        assertEquals(listOf("lantern", "harbor"), shown())
+    }
+
+    @Test
+    fun without_a_marked_extension_nothing_waits() {
+        // The sources never load
+        startWith(emptyList())
+        assertEquals(listOf("lantern", "harbor"), shown())
+        startWith(mark(url("lantern"), "lantern"))
+        assertEquals(listOf("harbor"), shown())
+        assertEquals(0, scheduler.currentTime)
+    }
+
+    // Never above a row that has focus already, if there is no need to
+    @Test
+    fun an_answer_in_time_comes_with_the_other_rows() {
+        val seen = mutableListOf<Int>()
+        val job = CoroutineScope(StandardTestDispatcher(scheduler)).launch {
+            viewModel.saved.filterNotNull().collect { seen += it.continuing.size }
+        }
+        lists.tryEmit(emptyList())
+        scheduler.runCurrent()
+        job.cancel()
+
+        assertEquals(listOf(2), seen)
     }
 }

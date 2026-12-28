@@ -9,11 +9,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.TvPanelFrame
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTextPanel
+import com.programmersbox.animeworldtv.ui.cutForQr
+import com.programmersbox.animeworldtv.ui.textForPhone
 
 /** The start of a note for a single line, without its line breaks. */
 internal fun String.onOneLine() = trim().replace(Regex("\\s+"), " ")
@@ -59,3 +62,6 @@ internal fun WriteNotePanel(visible: Boolean, title: String, note: String, onSav
         placeholder = "Write a note",
         icon = Icons.Default.Check,
     )
+
+/** The code of a note, for any camera. */
+internal fun noteForPhone(note: String): QrChoice = textForPhone("Note", note, cutForQr(note))

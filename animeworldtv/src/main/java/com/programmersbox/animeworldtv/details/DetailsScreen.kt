@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
@@ -69,13 +70,16 @@ import com.programmersbox.animeworldtv.shell.GoBackMessage
 import com.programmersbox.animeworldtv.shell.goToOtherDetails
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitleQrPanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
 import com.programmersbox.animeworldtv.ui.TvCoverBackground
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
@@ -343,7 +347,7 @@ private fun rememberPositions(info: KmpInfoModel?): Map<String, Long> {
     }
 }
 
-private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Moods }
+private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Moods, OnPhone }
 
 private enum class Body { Loading, Episodes, NoEpisodes, Failed }
 
@@ -379,6 +383,8 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             panel = if (ui.note == null) DetailsPanel.WriteNote else DetailsPanel.Note
         }
     }
+    // The code itself, because another device may delete the note while it is open
+    var noteOnPhone by remember { mutableStateOf<QrChoice?>(null) }
     var namingMood by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Int?>(null) }
     var deletingDownload by remember { mutableStateOf<KmpChapterModel?>(null) }
@@ -528,16 +534,27 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             actions = actions,
             onReadDescription = { panel = DetailsPanel.Description },
             onMoods = { panel = DetailsPanel.Moods },
+            onOpenOnPhone = { panel = DetailsPanel.OnPhone },
             onDismiss = closePanel,
         )
         DescriptionPanel(panel == DetailsPanel.Description, ui.item.title, ui.description, closePanel)
         AddToListPanel(if (panel == DetailsPanel.AddToList) ui.toTitleCard() else null, closePanel)
+        TitleQrPanel(if (panel == DetailsPanel.OnPhone) ui.toTitleCard() else null, closePanel)
         NotePanel(
             visible = panel == DetailsPanel.Note,
             title = ui.item.title,
             note = ui.note.orEmpty(),
-            items = listOf(TvPanelItem("edit", "Edit", icon = Icons.Default.Edit) { panel = DetailsPanel.WriteNote }),
+            items = listOf(
+                TvPanelItem("edit", "Edit", icon = Icons.Default.Edit) { panel = DetailsPanel.WriteNote },
+                TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode) { noteOnPhone = ui.note?.let(::noteForPhone) },
+            ),
             onDismiss = closePanel,
+        )
+        TvQrPanel(
+            visible = noteOnPhone != null,
+            title = "Open on phone",
+            choices = listOfNotNull(noteOnPhone),
+            onDismiss = { noteOnPhone = null },
         )
         WriteNotePanel(panel == DetailsPanel.WriteNote, ui.item.title, ui.note.orEmpty(), actions.saveNote, closePanel)
         MoodPanel(

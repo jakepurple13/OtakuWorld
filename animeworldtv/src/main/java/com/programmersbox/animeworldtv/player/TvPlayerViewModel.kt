@@ -12,28 +12,37 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.NowPlaying
+import com.programmersbox.anime.shared.PlaybackStart
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.videoplayer.PlaybackSession
+import com.programmersbox.anime.shared.videoplayer.watchTarget
+import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PROGRESS_MILLIS = 500L
 
@@ -46,13 +55,14 @@ private val IGNORE_SSL = booleanPreferencesKey("ignore_ssl")
  * @param context the application's, because this outlives the activity
  */
 class TvPlayerViewModel(
-    videoScreen: VideoScreen,
+    val videoScreen: VideoScreen,
     private val context: Context,
     private val storageHolder: StorageHolder,
     subtitleSettings: SubtitleSettingsRepository,
     downloadReadMarker: DownloadReadMarker,
-    favoritesRepository: FavoritesRepository,
+    private val favoritesRepository: FavoritesRepository,
     continueWatching: ContinueWatchingLog,
+    private val remote: PlayerRemote,
     private val buildPlayer: (Context) -> ExoPlayer = ::buildExoPlayer,
 ) : ViewModel() {
 
@@ -62,9 +72,19 @@ class TvPlayerViewModel(
     /** The show and episode that play. Null when the player was opened with only a link. */
     val nowPlaying: NowPlaying? = storageHolder.nowPlaying
 
+    /** Set when a phone sent this episode, or one before it that this one follows. */
+    val start: PlaybackStart? = storageHolder.start
+    val showTitle: String? = storageHolder.showTitle
+    val posterUrl: String? = storageHolder.posterUrl
+    val episodeName: String = videoScreen.showName
+
+    /** The `CastTrack.origin` of the subtitles that don't come from the video itself. */
+    val subtitleOrigin: String = start?.subtitleOrigin ?: if (videoScreen.downloadOrStream) "downloaded" else "source"
+
     /** Its player is null until the settings are read, and after [close]. */
     val session = PlaybackSession(
         videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope, nowPlaying, continueWatching,
+        chosenSubtitle = start?.subtitle?.takeIf { it != PlaybackStart.NO_SUBTITLE },
     )
 
     val pendingJump = PendingJump()
@@ -88,11 +108,27 @@ class TvPlayerViewModel(
     /** Another server was chosen for this episode, which goes on where it was, even near its end. Until the user leaves it. */
     var changesServer = false
 
+    /** Something else is about to take the place of this one, unless [stay] is called. */
+    var isSwitching = false
+        private set
+
+    /** Whether linked phones may not learn what plays. True until it is known. */
+    var isPrivate by mutableStateOf(true)
+        private set
+
+    private val _leaveRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** From a phone. The page closes for each. */
+    val leaveRequests: Flow<Unit> = _leaveRequests.receiveAsFlow()
+
     /** Whether the player starts by itself when it is ready. */
     private var autoPlay = true
 
     /** Whether the player loads by itself when it is ready. If not, playing makes it load. */
     private var autoLoad = true
+
+    /** Whether the position to start at is known to be before the end. */
+    private var isInside = start?.positionMs == null
 
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) = session.updateTextTracks(tracks)
@@ -100,6 +136,11 @@ class TvPlayerViewModel(
         // Also when another app takes the sound
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) session.player?.let(::savePosition)
+        }
+
+        // The length is known from here on
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            session.player?.let(::stayInside)
         }
     }
 
@@ -114,6 +155,28 @@ class TvPlayerViewModel(
         }
     }
 
+    init {
+        viewModelScope.launch {
+            isPrivate = start?.incognito == true || runCatching { isMarkedIncognito() }.getOrDefault(true)
+        }
+        remote.attach(this)
+    }
+
+    private suspend fun isMarkedIncognito(): Boolean {
+        val file = withContext(Dispatchers.IO) { videoScreen.watchTarget(session.localFile) }
+        return listOfNotNull(file?.source ?: videoScreen.source, file?.itemUrl ?: videoScreen.itemUrl)
+            .any { favoritesRepository.isIncognito(it) }
+    }
+
+    fun requestLeave() {
+        _leaveRequests.trySend(Unit)
+    }
+
+    /** Tells whoever sent this episode. */
+    fun onError(message: String?) {
+        start?.onError(message)
+    }
+
     @OptIn(UnstableApi::class)
     private fun start(ignoreSsl: Boolean): ExoPlayer {
         val source = session.mediaSource(ignoreSsl)
@@ -122,16 +185,28 @@ class TvPlayerViewModel(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .apply {
                 session.defaultSubtitle?.let { setPreferredTextLanguage(session.subtitles[it].lang) }
-                if (session.initialSubtitleStyle?.autoEnable == false) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                val hasSubtitle = when (start?.subtitle) {
+                    null -> session.initialSubtitleStyle?.autoEnable != false
+                    else -> start.subtitle != PlaybackStart.NO_SUBTITLE
+                }
+                if (!hasSubtitle) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             }
             .build()
         player.setMediaSource(source)
         // Without a position a live stream starts at what is on now
-        session.loadPosition().takeIf { it > 0 }?.let(player::seekTo)
+        (start?.positionMs ?: session.loadPosition()).takeIf { it > 0 }?.let(player::seekTo)
+        stayInside(player)
         player.playWhenReady = autoPlay
         if (autoLoad) player.prepare()
         session.player = player
         return player
+    }
+
+    /** A phone can ask for any position. Past the end the page would close at once. */
+    private fun stayInside(player: Player) {
+        if (isInside || player.duration <= 0) return
+        isInside = true
+        if (player.currentPosition >= player.duration) player.seekTo(0)
     }
 
     fun changeSubtitles(transform: (SubtitleStyle) -> SubtitleStyle) {
@@ -158,6 +233,7 @@ class TvPlayerViewModel(
      */
     fun prepareToSwitch(changesServer: Boolean = false) {
         this.changesServer = changesServer && session.player?.playbackState != Player.STATE_ENDED
+        isSwitching = true
         autoLoad = false
         pause()
         session.player?.let {
@@ -166,13 +242,23 @@ class TvPlayerViewModel(
         }
     }
 
+    /** For when what [prepareToSwitch] was called for doesn't come. */
+    fun stay() {
+        isSwitching = false
+    }
+
     /** Saves the position and ends playback for good. Call it before going back, because Details shows the position. */
     fun close() {
-        playing.cancel()
+        release()
         // Both, because a source may answer with the same storage twice
         if (storageHolder.storageModel === storage && storageHolder.nowPlaying === nowPlaying) {
             storageHolder.clear()
         }
+    }
+
+    private fun release() {
+        playing.cancel()
+        remote.detach(this)
         val player = session.player ?: return
         pendingJump.finish(player)
         reportProgress(player)
@@ -182,18 +268,23 @@ class TvPlayerViewModel(
         player.release()
     }
 
-    override fun onCleared() = close()
+    // Android can end the activity while the process and the page live on. The page is then built again, and what a phone
+    // sent, incognito above all, is only in the holder. When the page is gone for good, the next episode replaces it there.
+    override fun onCleared() = if (start == null) close() else release()
 
     // A live stream is always near the end of what it has so far, which would count as watched
     private fun reportProgress(player: Player) {
-        if (!player.isCurrentMediaItemLive) session.onPlaybackProgress(player.currentPosition, player.duration)
+        if (!player.isCurrentMediaItemLive && start?.incognito != true) session.onPlaybackProgress(player.currentPosition, player.duration)
     }
 
     /** What is live or near its end starts from the beginning next time. There, the next episode would soon take its place. */
     private fun savePosition(player: Player) {
         val position = player.currentPosition
         val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.duration)
-        session.savePosition(if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position)
+        val toSave = if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position
+        start?.positionMs = toSave
+        // The link of an episode without its own URL is another one each time
+        if (start == null || (!start.incognito && videoScreen.episodeUrl != null)) session.savePosition(toSave)
     }
 }
 
@@ -204,6 +295,7 @@ internal fun StorageHolder.clear() {
     posterUrl = null
     showUrl = null
     nowPlaying = null
+    start = null
 }
 
 /** The phone's player without its upscaling. */

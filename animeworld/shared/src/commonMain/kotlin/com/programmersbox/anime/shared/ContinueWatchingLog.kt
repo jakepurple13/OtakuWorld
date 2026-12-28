@@ -38,10 +38,15 @@ fun continueChange(playing: NowPlaying, positionMs: Long, durationMs: Long, nowM
     )
 }
 
-/** Keeps the episode to continue with for each show. Nothing in incognito. */
+/**
+ * Keeps the episode to continue with for each show. Nothing in incognito.
+ *
+ * @param maxShows how many shows to keep, those that were watched last. Null for all.
+ */
 class ContinueWatchingLog(
     private val historyDao: HistoryDao,
     private val favoritesRepository: FavoritesRepository,
+    private val maxShows: Int? = null,
 ) {
     private class Report(val playing: NowPlaying, val positionMs: Long, val durationMs: Long, val timeMs: Long)
 
@@ -66,7 +71,11 @@ class ContinueWatchingLog(
         val show = report.playing.show
         if (favoritesRepository.isIncognito(show.source.serviceName) || favoritesRepository.isIncognito(show.url)) return
         when (val change = continueChange(report.playing, report.positionMs, report.durationMs, report.timeMs)) {
-            is ContinueChange.Save -> historyDao.saveContinueWatching(change.row)
+            is ContinueChange.Save -> if (maxShows == null) {
+                historyDao.saveContinueWatching(change.row)
+            } else {
+                historyDao.saveNewestContinueWatching(change.row, maxShows)
+            }
             is ContinueChange.Remove -> historyDao.deleteContinueWatching(change.itemUrl)
             null -> Unit
         }

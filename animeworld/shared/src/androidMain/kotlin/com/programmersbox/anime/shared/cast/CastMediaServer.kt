@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared.cast
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.programmersbox.anime.shared.downloads.subtitleFormat
@@ -36,12 +37,15 @@ fun wifiIpv4(context: Context): String? {
         val local = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
         if (!local || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstNotNullOfOrNull null
-        cm.getLinkProperties(network)?.linkAddresses
-            ?.map { it.address }
-            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-            ?.hostAddress
+        cm.getLinkProperties(network)?.ipv4()
     }
 }
+
+/** The address of this device in the network. */
+fun LinkProperties.ipv4(): String? = linkAddresses
+    .map { it.address }
+    .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+    ?.hostAddress
 
 /**
  * Phone-side HTTP server the Chromecast pulls from: converted subtitles (`/sub`), header-requiring

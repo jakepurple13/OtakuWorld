@@ -30,4 +30,5 @@ fun StorageHolder.hold(storage: KmpStorage, model: KmpChapterModel, infoModel: K
     posterUrl = infoModel.imageUrl
     showUrl = infoModel.url
     nowPlaying = NowPlaying(infoModel, model)
+    start = null
 }

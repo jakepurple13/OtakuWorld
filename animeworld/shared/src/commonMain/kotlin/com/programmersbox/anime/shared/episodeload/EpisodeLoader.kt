@@ -7,6 +7,8 @@ import com.programmersbox.telemetry.Analytics
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.navigation3.runtime.NavKey
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
@@ -81,10 +83,22 @@ class EpisodeLoader(
     var loadNumber by mutableIntStateOf(0)
         private set
 
+    /**
+     * The [loadNumber] of the last load that was cancelled. A source that blocks its thread keeps the loader busy with it for
+     * up to minutes, and [state] with it.
+     */
+    var cancelledLoad by mutableIntStateOf(-1)
+        private set
+
     /** The stream that was last handed to the player. Null when it says nothing about itself. */
     @Volatile
     var playedStream: StreamKey? = null
         private set
+
+    /** For when something plays that didn't come from here, so that what follows doesn't go by [playedStream]. */
+    fun forgetPlayedStream() {
+        playedStream = null
+    }
 
     private val decisions = Channel<EpisodeLoadDecision>(Channel.CONFLATED)
 
@@ -106,6 +120,9 @@ class EpisodeLoader(
     /** [EpisodeLoadDecision.Cancel] ends the running load at any step; the rest feed the step waiting on the user. */
     fun decide(decision: EpisodeLoadDecision) {
         if (decision == EpisodeLoadDecision.Cancel) {
+            // Read before the state: without one there is nothing to cancel, and a load that is just starting must be shown
+            val number = loadNumber
+            if (state != null) cancelledLoad = number
             // Cancelling during the hand-off must not cancel the navigation/cast running in onResolved.
             if (state?.step == EpisodeLoadStep.OpeningPlayer) {
                 finishHandoff()
@@ -325,3 +342,8 @@ suspend fun resolveStream(model: KmpChapterModel, storage: KmpStorage): KmpStora
     if (resolved.link.isNullOrBlank()) throw IllegalStateException("No link")
     return resolved
 }
+
+/** Whether a video is in front, or about to be. [page] is the one on top. Reads snapshot state. */
+fun EpisodeLoader.isWatching(page: NavKey?): Boolean =
+    // A cancelled load can stay for a while
+    page is VideoScreen || state?.action == EpisodeAction.Play && loadNumber != cancelledLoad

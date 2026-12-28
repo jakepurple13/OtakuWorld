@@ -59,6 +59,7 @@ import com.programmersbox.favoritesdatabase.FavoriteFtsHit
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HeatMapItem
 import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
@@ -79,8 +80,10 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
@@ -119,11 +122,14 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.LocalDateTime
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
@@ -176,6 +182,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** While set, a note is written only once this is complete. */
     var noteGate: CompletableDeferred<Unit>? = null
 
+    /** Null until the database has answered. */
+    val incognito = MutableStateFlow<List<IncognitoSource>?>(emptyList())
+
     val updates = MutableStateFlow(emptyList<NotificationItem>())
 
     /** The pages don't hear about changes of [updates] while this is true. */
@@ -196,6 +205,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 
     /** Writes the summary of the day before. Without one that is up to the template. */
     var summaryEngine: SummaryEngine? = null
+
+    /** What a model wrote about the day before, earlier. */
+    var savedSummary: String? = null
 
     /** Where the downloads are. The activity has no drives of its own to test with. */
     var storage: Context = FilesContext(compose.activity)
@@ -228,6 +240,12 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** Puts [title] in the history. */
     fun watched(title: String, at: Long, source: Source = hoshi) = history.update {
         it + RecentModel(title, "About $title", "${source.baseUrl}/$title", "", source.serviceName, timestamp = at)
+    }
+
+    /** Makes [title] incognito, or a whole source if there is none. */
+    fun hide(title: String?, source: Source = hoshi) = incognito.update {
+        val name = if (title == null) source.serviceName else "${source.baseUrl}/$title"
+        it.orEmpty() + IncognitoSource(name, title ?: source.serviceName, isIncognito = true)
     }
 
     /** Bookmarks an episode of [title], which has three. */
@@ -280,8 +298,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
             "deleteListMoods" -> listMoods.update { rows -> rows.filterNot { it.listUuid == args[0] } }
             "searchFavorites" -> favorites.filterNotNull().map { rows -> rows.mapNotNull { it.hit(args[0] as String) } }
-            "getIncognitoSourceSync" -> null
-            "getAllIncognitoSourcesSync" -> emptyList<Any>()
+            "getIncognitoSourceSync" -> incognito.value?.find { it.source == args[0] }
+            "getAllIncognitoSourcesSync" -> incognito.value.orEmpty()
+            "getAllIncognitoSources" -> incognito.filterNotNull()
             "getChaptersWatchedBetween" -> episodesWatched.filter { it.createdAt in args[0] as Long..<args[1] as Long }
             "getAllChapters" -> chaptersWatched.map { rows -> rows.filter { it.favoriteUrl == args[0] } }
             "getAllChaptersSync" -> episodesWatched.filter { it.favoriteUrl == args[0] }
@@ -301,6 +320,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     private val historyDao = proxy<HistoryDao> { method, args ->
         when (method) {
             "getRecentlyViewed" -> history.filter { !historyIsLate }
+            "getAllRecentlyViewedSync" -> history.value
             "getContinueWatching" -> continuing
             "getRecentByUrl" -> history.value.find { it.url == args[0] }
             "deleteRecent" -> history.update { rows -> rows.filterNot { it.url == (args[0] as RecentModel).url } }
@@ -428,7 +448,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             viewModel { SavedViewModel(bookmarkRepository, notesDao, repository, historyDao, lists.repository) }
             viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
-            viewModel { ContinuingViewModel(historyDao) }
+            viewModel { ContinuingViewModel(historyDao, repository) }
             viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources, get()) }
             viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
             viewModel {
@@ -443,15 +463,23 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
             viewModel {
                 val template = TemplateEngine()
+                val overviewSettings = DailyOverviewSettings(DataStoreHandling())
+                savedSummary?.let {
+                    val yesterday = java.time.LocalDate.now().minusDays(1).toKotlinLocalDate()
+                    runBlocking { overviewSettings.cache(DailySummary(yesterday, SummaryEngineId.Local, it)) }
+                }
                 DailyOverviewViewModel(
-                    factsBuilder = DailyFactsBuilder(itemDao, heatMapDao, historyDao, reportStore, get<GenericAnimeTv>()),
+                    factsBuilder = DailyFactsBuilder(
+                        itemDao, heatMapDao, historyDao, reportStore, get<GenericAnimeTv>(),
+                        incognito = { repository.incognitoNames().first() },
+                    ),
                     resolver = EngineResolver(listOfNotNull(template, summaryEngine)),
-                    settings = DailyOverviewSettings(DataStoreHandling()),
+                    settings = overviewSettings,
                     template = template,
                 )
             }
             viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, noAi) }
-            viewModel { HistoryViewModel(historyDao).apply { addCloseable { historyModelsCleared++ } } }
+            viewModel { HistoryViewModel(ShownHistory(historyDao, repository)).apply { addCloseable { historyModelsCleared++ } } }
             viewModel { OtakuListViewModel(lists.dao, get()) }
             viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, noAi, get(), moodRepository) }
             viewModel {

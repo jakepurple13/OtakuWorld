@@ -33,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,6 +87,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -102,6 +104,9 @@ private val CardGrowth = 12.dp
 
 /** Lets the last row come up to the Spotlight like every other one. */
 private val RoomBelow = 480.dp
+
+/** What is saved is there before that, or it takes long. */
+private const val SAVED_MILLIS = 250L
 
 // Focus keys of the buttons. Those of the cards begin with the key of their row.
 private const val RETRY = "retry"
@@ -192,6 +197,7 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
     val places = rememberSaveable { HashMap<String, String>() }
     val focus = remember(memory) { HomeFocus(memory, places) }
     val firstCard = focus.update(rows)
+    val cards = remember(rows) { rows.flatMap { it.cards + listOfNotNull(it.showAll?.card) }.associateBy { it.key } }
     var held by remember { mutableStateOf<HeldCard?>(null) }
     // The card itself, because it may leave the page when it is taken off a list
     var addingToList by remember { mutableStateOf<TitleCard?>(null) }
@@ -208,31 +214,22 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
             Box(Modifier.fillMaxSize()) {
                 when (body) {
                     Body.Rows -> {
-                        val cards = remember(rows) { rows.flatMap { it.cards + listOfNotNull(it.showAll?.card) }.associateBy { it.key } }
                         val spotlight = rememberSpotlight(cards, { memory.lastKey }, fallbackKey = firstCard!!)
                         SpotlightBackground(spotlight)
                         Column {
                             Spotlight(spotlight, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY, end = TvSizes.SafeX))
                             CardRows(rows, ui.favorites, focus, actions, onHold = { held = it })
                         }
-                        val heldCard = held?.let { cards[it.key] }
-                        TitlePanel(
-                            card = heldCard,
-                            favorite = heldCard?.url in ui.favorites,
-                            actions = actions.titles,
-                            onAddToList = { addingToList = heldCard },
-                            extra = if (heldCard?.resume == null) emptyList() else listOf(
-                                TvPanelItem("remove", "Remove from Continue watching", icon = Icons.Default.Close) {
-                                    actions.remove(heldCard)
-                                }
-                            ),
-                            onDismiss = { held = null },
-                            handoff = held?.handoff,
-                        )
                     }
 
-                    // Reading what is saved takes no time, so nothing is announced for it
-                    Body.Loading -> if (ui.rows != null) LoadingCards()
+                    Body.Loading -> {
+                        // Reading what is saved takes no time, unless it waits for the extensions
+                        val isLong by produceState(false) {
+                            delay(SAVED_MILLIS)
+                            value = true
+                        }
+                        if (ui.rows != null || isLong) LoadingCards()
+                    }
 
                     Body.NoSources -> TvPageMessage(
                         title = "Nothing to watch yet",
@@ -263,6 +260,21 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                     }
                 }
             }
+            val heldCard = held?.let { cards[it.key] }
+            TitlePanel(
+                card = heldCard,
+                favorite = heldCard?.url in ui.favorites,
+                actions = actions.titles,
+                onAddToList = { addingToList = heldCard },
+                extra = if (heldCard?.resume == null) emptyList() else listOf(
+                    TvPanelItem("remove", "Remove from Continue watching", icon = Icons.Default.Close) {
+                        actions.remove(heldCard)
+                    }
+                ),
+                onDismiss = { held = null },
+                handoff = held?.handoff,
+                isOnPage = { it.key in cards },
+            )
             AddToListPanel(addingToList, onDismiss = { addingToList = null })
             RestoreFocus(
                 memory = memory,

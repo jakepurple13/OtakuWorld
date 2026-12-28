@@ -7,6 +7,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CastStateTest {
+    @Test
+    fun volume_keys_go_to_a_player_that_can_do_it() {
+        val chromecast = CastUiState(CastConnection.Connected, "Bedroom")
+        assertEquals(true, chromecast.takesVolumeKeys)
+        CastConnection.entries.filter { it != CastConnection.Connected }
+            .forEach { assertEquals(false, chromecast.copy(connection = it).takesVolumeKeys) }
+        assertEquals(false, chromecast.copy(canSetVolume = false).takesVolumeKeys)
+        assertEquals(false, chromecast.copy(isLost = true).takesVolumeKeys)
+    }
+
 
     private val tracks = listOf(
         CastTrack(1, "English", "en", "source"),

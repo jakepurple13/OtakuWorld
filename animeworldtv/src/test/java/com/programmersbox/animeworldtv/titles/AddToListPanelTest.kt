@@ -133,6 +133,46 @@ class AddToListPanelTest {
         assertFocused("New list")
     }
 
+    // It may be on the page only because of that list
+    @Test
+    fun a_list_that_held_the_title_gets_locked() {
+        lists.put("Mine", "ember")
+        lists.put("Other", "harbor")
+        lists.put("Secret", "ember", locked = true)
+        open()
+        lists.lock("Other")
+        compose.waitForIdle()
+        assertFocused("Mine")
+
+        // On its own list or not
+        ok()
+        assertEquals(emptyList<String>(), lists.urls("Mine"))
+        assertFocused("Mine")
+        ok()
+        lists.lock("Mine")
+        compose.waitForIdle()
+        compose.onNodeWithText("Ember").assertDoesNotExist()
+        assertFocused("Cover")
+    }
+
+    @Test
+    fun a_list_that_held_the_title_gets_locked_while_a_new_one_is_named() {
+        lists.put("Mine", "ember")
+        open()
+        down()
+        ok()
+        field().assertIsFocused()
+
+        lists.lock("Mine")
+        compose.waitForIdle()
+        field().assertDoesNotExist()
+        assertFocused("Cover")
+
+        ok()
+        field().assertDoesNotExist()
+        assertFocused("New list")
+    }
+
     @Test
     fun a_new_list_gets_the_title() {
         open()

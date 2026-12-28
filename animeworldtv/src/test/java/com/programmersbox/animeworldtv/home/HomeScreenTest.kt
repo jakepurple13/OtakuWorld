@@ -399,6 +399,46 @@ class HomeScreenTest {
         assertFocused("New 0")
     }
 
+    // Such as when its list was locked
+    @Test
+    fun a_title_that_is_gone_closes_its_code() {
+        listOf(listOf(row("New")), emptyList()).forEachIndexed { index, others ->
+            val all = (listOf(row("Secret", 1)) + others).toTypedArray()
+            if (index == 0) show(ui.copy(rows = all.toList())) else updateRows(*all)
+            compose.press(Key.DirectionUp)
+            assertFocused("Secret 0")
+            compose.hold(Key.DirectionCenter)
+            control("Open on phone").requestFocus()
+            compose.press(Key.DirectionCenter)
+            assertFocused("Done")
+
+            updateRows(*others.toTypedArray())
+            control("Done").assertDoesNotExist()
+            compose.onNodeWithText("Open on phone").assertDoesNotExist()
+            assertFocused(if (others.isEmpty()) "Try again" else "New 0")
+
+            // It doesn't open by itself when the title is back
+            updateRows(*all)
+            control("Done").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun a_menu_slides_away_with_the_last_row() {
+        show(ui.copy(rows = listOf(row("New", 1))))
+        compose.hold(Key.DirectionCenter)
+        val open = bounds(control("Details")).left
+
+        compose.mainClock.autoAdvance = false
+        ui = ui.copy(rows = emptyList())
+        compose.passTime(96)
+        val sliding = bounds(control("Details")).left
+        assertTrue("$sliding, $open", sliding > open)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        control("Details").assertDoesNotExist()
+    }
+
     @Test
     fun a_menu_stays_closed_after_every_title_was_gone() {
         show(ui.copy(rows = listOf(row("New", 1))))
@@ -491,7 +531,7 @@ class HomeScreenTest {
                 assertFocused(item)
             }
         }
-        menu("Resume episode", "Details", "Add to favorites", "Add to list", "Remove from Continue watching")
+        menu("Resume episode", "Details", "Add to favorites", "Add to list", "Open on phone", "Remove from Continue watching")
         compose.press(Key.DirectionCenter)
         compose.press(Key.DirectionRight)
         menu("Resume episode", "Details", "Remove from favorites")
@@ -500,10 +540,10 @@ class HomeScreenTest {
         compose.press(Key.DirectionCenter)
 
         compose.press(Key.DirectionDown)
-        menu("Details", "Add to favorites", "Add to list")
+        menu("Details", "Add to favorites", "Add to list", "Open on phone")
         compose.press(Key.DirectionDown)
-        assertFocused("Add to list")
-        compose.press(Key.DirectionUp)
+        assertFocused("Open on phone")
+        compose.press(Key.DirectionUp, times = 2)
         compose.press(Key.DirectionCenter)
         assertFocused("New 0")
         menu("Details")
@@ -536,6 +576,24 @@ class HomeScreenTest {
         assertEquals(emptyList<String>(), calls)
     }
 
+    @Test
+    fun every_cover_opens_on_the_phone() {
+        show()
+        fun open(card: String) {
+            compose.hold(Key.DirectionCenter)
+            control("Open on phone").requestFocus()
+            compose.press(Key.DirectionCenter)
+            assertFocused("Done")
+            compose.onNodeWithText("Scan with AnimeWorld").assertIsDisplayed()
+            compose.press(Key.DirectionCenter)
+            assertFocused(card)
+        }
+        open("Watching 0")
+        compose.press(Key.DirectionDown)
+        open("New 0")
+        assertEquals(emptyList<String>(), calls)
+    }
+
     // Its row on Home is the list
     @Test
     fun taking_a_title_off_the_list_it_was_held_in_keeps_the_panel_open() {
@@ -550,6 +608,22 @@ class HomeScreenTest {
 
         assertFocused("Rainy days")
         compose.pressBack()
+        assertFocused("New 0")
+    }
+
+    @Test
+    fun a_list_that_is_locked_closes_the_panel_of_its_title() {
+        lists.put("Rainy days", "https://hoshi.example/List 0")
+        show(ui.copy(rows = listOf(row("List", 1), row("New"))))
+        compose.hold(Key.DirectionCenter)
+        control("Add to list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        assertFocused("Rainy days")
+
+        lists.lock("Rainy days")
+        updateRows(row("New"))
+
+        compose.onNodeWithText("List 0").assertDoesNotExist()
         assertFocused("New 0")
     }
 
@@ -738,6 +812,21 @@ class HomeScreenTest {
         show(home.copy(rows = emptyList(), source = null, sourcesLoaded = false, hasSources = false))
         compose.onNodeWithText("Get extensions").assertDoesNotExist()
         compose.onNodeWithContentDescription("Loading").assertExists()
+    }
+
+    // Such as for the extensions
+    @Test
+    fun a_long_wait_for_what_is_saved_looks_like_one() {
+        compose.mainClock.autoAdvance = false
+        show(home)
+        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("Loading").assertExists()
+
+        compose.mainClock.autoAdvance = true
+        updateRows(row("List"))
+        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+        assertFocused("List 0")
     }
 
     @Test

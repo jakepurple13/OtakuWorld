@@ -4,11 +4,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,6 +21,7 @@ import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -38,6 +41,20 @@ internal fun AddToListPanel(card: TitleCard?, onDismiss: () -> Unit) {
         if (visible) repository.getAllLists().map(::offeredLists) else flowOf(null)
     }.collectAsState(null)
     var naming by remember { mutableStateOf(false) }
+
+    // The title may be on the page only because of a list that gets locked now
+    val close by rememberUpdatedState(onDismiss)
+    LaunchedEffect(repository, card?.url) {
+        if (card == null) return@LaunchedEffect
+        val held = mutableSetOf<String>()
+        repository.getAllLists().first { lists ->
+            val (locked, open) = lists.partition { it.item.useBiometric }
+            open.filter { list -> list.list.any { it.url == card.url } }.mapTo(held) { it.item.uuid }
+            locked.any { it.item.uuid in held }
+        }
+        naming = false
+        close()
+    }
 
     TvPanel(
         visible = visible,

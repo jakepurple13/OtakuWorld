@@ -15,7 +15,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.anime.shared.link.replaceText
+import com.programmersbox.animeworldtv.link.LocalLinkTyping
+import com.programmersbox.animeworldtv.link.typedFromPhone
 
 /** More lines than this scroll, so that the button stays on screen. */
 private const val MAX_LINES = 8
@@ -81,6 +86,14 @@ fun TvTextPanel(
 ) {
     val draft = remember(visible) { TextDraft(initial) }
 
+    val tracker = LocalTvFocusTracker.current
+    if (visible) {
+        DisposableEffect(tracker) {
+            tracker.textPanels++
+            onDispose { tracker.textPanels-- }
+        }
+    }
+
     // Out here, because the frame keeps its old content while it slides away, and closing has to stop this
     LaunchedEffect(draft, draft.submitted) {
         val text = draft.submitted ?: return@LaunchedEffect
@@ -108,6 +121,7 @@ fun TvTextPanel(
             placeholder = placeholder,
             singleLine = singleLine,
             keyboardType = keyboard,
+            label = title,
             onDone = ::submit,
         )
         draft.error?.let {
@@ -125,6 +139,8 @@ fun TvTextPanel(
             primary = true,
             onClick = ::submit,
         )
+        // Last, so that it moves nothing when it comes and goes
+        PhoneHint()
     }
 
     // After the frame, so that it comes before the frame's own. Most keyboards take Back themselves, but not all.
@@ -144,6 +160,20 @@ private fun rememberCloseKeyboard(): () -> Boolean {
     }
 }
 
+@Composable
+private fun PhoneHint() {
+    val typing = LocalLinkTyping.current ?: return
+    val phones by typing.phoneIds.collectAsState()
+    val field by typing.field.collectAsState()
+    if (phones.isEmpty() || field == null) return
+    Text(
+        "Or type on your phone",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+}
+
 /** A text field in the look of the other controls. */
 @Composable
 private fun TextInput(
@@ -152,6 +182,7 @@ private fun TextInput(
     placeholder: String,
     singleLine: Boolean,
     keyboardType: KeyboardType,
+    label: String,
     onDone: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
@@ -191,6 +222,20 @@ private fun TextInput(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .typedFromPhone(
+                label = label,
+                text = state.text.toString(),
+                isPassword = keyboardType == KeyboardType.Password,
+                isSingleLine = singleLine,
+                isLink = keyboardType == KeyboardType.Uri,
+                onText = {
+                    if (!state.text.contentEquals(it)) {
+                        onChange()
+                        state.replaceText(it)
+                    }
+                },
+                onDone = onDone,
+            )
             // A text field keeps the arrows for its cursor
             .onPreviewKeyEvent {
                 val action: () -> Unit = when (it.key) {

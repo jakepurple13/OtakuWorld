@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Adds what is watched to the recently viewed titles and the heat map. */
+/** Adds what is watched to the recently viewed titles and the heat map. Nothing in incognito. */
 class WatchLog(
     private val historyDao: HistoryDao,
     private val heatMapDao: HeatMapDao,
@@ -23,6 +23,7 @@ class WatchLog(
 
     fun onEpisodeStarted(show: KmpInfoModel) {
         scope.launch {
+            if (favoritesRepository.isIncognito(show.source.serviceName) || favoritesRepository.isIncognito(show.url)) return@launch
             historyDao.saveRecentlyViewed(show, favoritesRepository, dataStoreHandling)
             heatMapDao.upsertHeatMap()
         }

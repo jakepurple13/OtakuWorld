@@ -16,7 +16,10 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.programmersbox.anime.shared.ContinueWatchingLog
@@ -56,6 +59,16 @@ class TestPlayer(
     val calls = mutableListOf<String>()
     val seeks = mutableListOf<Long>()
     var onRelease: () -> Unit = {}
+
+    /** What it was given to play. */
+    var source: MediaSource? = null
+
+    /** The subtitle on screen. */
+    var cue: String? = null
+        set(value) {
+            field = value
+            invalidateState()
+        }
 
     /** The error that preparing ends in. */
     var failure: String? = null
@@ -130,6 +143,7 @@ class TestPlayer(
         .setTrackSelectionParameters(selection)
         .setPlaybackParameters(speed)
         .setVideoSize(picture)
+        .setCurrentCues(CueGroup(listOfNotNull(cue?.let { Cue.Builder().setText(it).build() }), 0))
         .setPlaylist(
             listOf(
                 MediaItemData.Builder("video")
@@ -195,7 +209,10 @@ class TestPlayer(
     fun asExoPlayer(): ExoPlayer =
         Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ExoPlayer::class.java)) { self, method, args ->
             when (method.name) {
-                "setMediaSource" -> calls.add("source").let { }
+                "setMediaSource" -> {
+                    source = args[0] as MediaSource
+                    calls.add("source").let { }
+                }
                 "equals" -> self === args[0]
                 "hashCode" -> System.identityHashCode(self)
                 "toString" -> "TestPlayer"

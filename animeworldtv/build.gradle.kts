@@ -34,6 +34,10 @@ dependencies {
     implementation(projects.favoritesdatabase)
     implementation(projects.favoritesdatabase.supabaseIntegration)
     implementation(projects.sharedutils)
+    // Signing in to sync. The errors tell what went wrong.
+    implementation(platform(commonLibs.supabase.bom))
+    implementation(commonLibs.supabase.auth)
+    implementation(commonLibs.supabase.postgrest)
 
     //Custom Libraries
     implementation(Deps.jakepurple13Libs)
@@ -53,15 +57,32 @@ dependencies {
     implementation(androidLibs.exoplayeruicompose)
 
     implementation(commonLibs.ktorAndroid)
+    // The server for linked phones
+    implementation(commonLibs.ktorNetwork)
+    implementation(commonLibs.ktorWebsockets)
+
+    implementation(commonLibs.qrose)
+    // zxing, for QR codes with a lot of text: qrose makes them too dense for a camera
+    implementation(desktopLibs.core)
 
     implementation(projects.animeworld.shared)
 
     testImplementation(TestDeps.junit)
     testImplementation(androidLibs.robolectric)
     testImplementation(androidLibs.workTesting)
+    testImplementation(commonLibs.ktorCio)
+    testImplementation(commonLibs.ktorMock)
+    testImplementation(commonLibs.connectivity.core)
     testImplementation(composeBom)
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)
     testImplementation(commonLibs.koin.test)
     testImplementation(projects.telemetry.android)
+    testImplementation(commonLibs.roomRuntime)
+    // The databases. Android's library only runs on Android.
+    testRuntimeOnly("androidx.sqlite:sqlite-bundled-jvm:${commonLibs.versions.sqlite.get()}")
+}
+
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude("androidx.sqlite", "sqlite-bundled-android")
 }

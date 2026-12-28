@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.programmersbox.animeworldtv.library.ShownHistory
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleOpener
 import com.programmersbox.animeworldtv.titles.titles
@@ -20,9 +21,13 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -112,6 +117,12 @@ data class SavedRows(
     val lists: List<CustomList>,
 )
 
+/**
+ * How long the other rows wait for what is incognito, so that Continue watching doesn't come in above the focused one. Only a
+ * marked extension takes time, because the extensions have to load for it.
+ */
+private const val INCOGNITO_MILLIS = 3_000L
+
 class HomeViewModel(
     private val historyDao: HistoryDao,
     itemDao: ItemDao,
@@ -122,12 +133,19 @@ class HomeViewModel(
 
     val opener = TitleOpener(sourceRepository, favoritesRepository, viewModelScope)
 
+    /** Null until it is known what is incognito. */
+    @OptIn(FlowPreview::class)
+    private val continuing = ShownHistory(historyDao, favoritesRepository).getContinueWatching()
+        .map<_, List<ContinueWatching>?> { it }
+        .onStart { emit(null) }
+        .debounce { if (it == null) INCOGNITO_MILLIS else 0 }
+
     /** Null until every database answered once, so that no row appears above the focused one. */
     val saved: StateFlow<SavedRows?> = combine(
-        historyDao.getContinueWatching(),
+        continuing,
         itemDao.getAllNotificationsFlow(),
         listRepository.getAllLists(),
-    ) { continuing, updates, lists -> SavedRows(continuing, updates, lists) }
+    ) { continuing, updates, lists -> SavedRows(continuing.orEmpty(), updates, lists) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** For [homeRows]. Changes when the sources have loaded, and when an extension is added, updated or removed. */

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.link.readQrCode
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -30,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val TAB = "Bookmarks and notes"
 
@@ -104,7 +106,7 @@ class SavedTabTest {
         assertFocused("Lantern")
         ok()
         compose.onNodeWithText("Watch it\nin the winter").assertIsDisplayed()
-        listOf("Edit", "Details", "Delete").forEach { control(it).assertExists() }
+        listOf("Edit", "Details", "Open on phone", "Delete").forEach { control(it).assertExists() }
         assertFocused("Edit")
         compose.press(Key.DirectionDown)
         ok()
@@ -162,6 +164,26 @@ class SavedTabTest {
         write(" ")
         waitForNotes("First")
         assertFocused("Ember")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_note_opens_on_the_phone() {
+        library.noted("Ember", "First", at = 2)
+        library.noted("Harbor", "Second 灯籠\nline", at = 1)
+        show()
+        goToTheNotes()
+        goDownTo("Harbor")
+        listOf({ ok() }, { compose.pressBack() }).forEach { close ->
+            ok()
+            goDownTo("Open on phone")
+            ok()
+            assertFocused("Done")
+            compose.onNodeWithText("Scan with any camera").assertIsDisplayed()
+            assertEquals("Second 灯籠\nline", compose.readQrCode())
+            close()
+            assertFocused("Harbor")
+        }
     }
 
     @Test

@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -42,8 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.link.LinkedPhonesKey
+import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvRow
@@ -62,6 +70,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.displayLan
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.statusText
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.updateRemotes
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -69,8 +78,11 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-// Keys of the rows above the extensions. Theirs have a prefix, so they can't be one of these.
+// Keys of what is above the extensions. Theirs have a prefix, so they can't be one of these.
 private const val ADD_LINK = "add-link"
+private const val LINKED_PHONES = "linked-phones"
+private const val CONTINUE_SETUP = "continue-setup"
+private const val NEXT = "next"
 private const val UPDATE_ALL = "update-all"
 
 /**
@@ -86,14 +98,20 @@ class ExtensionsActions(
     val addRepo: suspend (String) -> String?,
     val canInstallApks: () -> Boolean,
     val openInstallPage: () -> Boolean,
+    val openLinkedPhones: () -> Unit,
 )
 
-/** What is installed and what the catalogs offer, in one list. */
+/**
+ * What is installed and what the catalogs offer, in one list.
+ *
+ * @param onNext for the first run, which goes on from here
+ */
 @Composable
-fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
+fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel(), onNext: (() -> Unit)? = null) {
     val settings = koinInject<NewSettingsHandling>()
     val context = LocalContext.current
-    val actions = remember(viewModel, settings, context) {
+    val navActions = LocalNavActions.current
+    val actions = remember(viewModel, settings, context, navActions) {
         ExtensionsActions(
             install = {
                 // Asked here too, because the rows follow a moment later and a second OK can come before them
@@ -114,6 +132,7 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
             },
             canInstallApks = context.packageManager::canRequestPackageInstalls,
             openInstallPage = context::openInstallPage,
+            openLinkedPhones = { navActions.navigate(LinkedPhonesKey) },
         )
     }
     val rows by remember(viewModel) {
@@ -127,7 +146,9 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
         // There from the first frame, so that coming back finds the same scroll position
         initial = remember(viewModel) { extensionRows(viewModel.installedItems, viewModel.catalogs, viewModel.catalogInstalls) },
     )
-    ExtensionsContent(rows, actions)
+    val pages = koinInject<SetupPages>()
+    val setup by pages.shown.collectAsState()
+    ExtensionsContent(rows, actions, onNext, onContinueSetup = pages::openSteps.takeIf { setup?.isFinished == false })
 }
 
 /** Opens the page where the user allows this app to install others. False if this TV has none. */
@@ -146,6 +167,22 @@ internal fun Context.openInstallPage(): Boolean {
     }
 }
 
+/**
+ * Says where to allow installs on a TV without a page for [openInstallPage].
+ *
+ * @param then what to do afterwards
+ */
+@Composable
+internal fun InstallPagePanel(visible: Boolean, then: String, onDismiss: () -> Unit) = TvPanel(
+    visible = visible,
+    title = "Allow installs first",
+    subtitle = "This TV can't open the page for it from here. Open the TV's own Settings and look for " +
+        "\"Install unknown apps\" or \"Unknown sources\", often under Apps or Security. Allow AnimeWorldTV there, " +
+        "then come back and $then.",
+    items = listOf(TvPanelItem("close", "Close", icon = Icons.Default.Close) {}),
+    onDismiss = onDismiss,
+)
+
 /** A question whose first answer is no, so that pressing OK too often does nothing. */
 private class Question(
     val title: String,
@@ -155,8 +192,17 @@ private class Question(
     val onYes: () -> Unit,
 )
 
+/**
+ * @param onNext goes on with the first run, in place of what a TV in use needs
+ * @param onContinueSetup opens the steps of a setup that the user left before its end
+ */
 @Composable
-internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActions) {
+internal fun ExtensionsContent(
+    rows: List<ExtensionRow>,
+    actions: ExtensionsActions,
+    onNext: (() -> Unit)? = null,
+    onContinueSetup: (() -> Unit)? = null,
+) {
     val memory = rememberTvFocusMemory()
     val listState = rememberLazyListState()
     val updates = remember(rows) { rows.filterIsInstance<ExtensionRow.Installed>().map { it.item }.updateRemotes() }
@@ -190,12 +236,48 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(top = TvSizes.SafeY)) {
-            Text(
-                "Extensions",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = TvSizes.ContentStart, bottom = 8.dp),
-            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = TvSizes.ContentStart, end = TvSizes.SafeX, bottom = 8.dp),
+            ) {
+                Column {
+                    Text(
+                        if (onNext == null) "Extensions" else "Add your first sources",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (onNext != null) {
+                        Text(
+                            "AnimeWorld plays from extensions that you install.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (onContinueSetup != null) {
+                        TvButton(
+                            text = "Continue setup",
+                            primary = true,
+                            onClick = onContinueSetup,
+                            modifier = Modifier.focusMemory(memory, CONTINUE_SETUP),
+                        )
+                    }
+                    if (onNext == null) {
+                        TvButton(
+                            text = "Linked phones",
+                            icon = Icons.Default.Smartphone,
+                            onClick = actions.openLinkedPhones,
+                            modifier = Modifier.focusMemory(memory, LINKED_PHONES),
+                        )
+                    } else {
+                        TvButton("Next", onNext, Modifier.focusMemory(memory, NEXT), primary = true)
+                    }
+                }
+            }
             LazyColumn(
                 state = listState,
                 // The top leaves room for a focused row to grow
@@ -273,20 +355,14 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
             onDismiss = { opened = null },
         )
         QuestionPanel(question, onDismiss = { question = null })
-        TvPanel(
-            visible = missingInstallPage,
-            title = "Allow installs first",
-            subtitle = "This TV can't open the page for it from here. Open the TV's own Settings and look for " +
-                "\"Install unknown apps\" or \"Unknown sources\", often under Apps or Security. Allow AnimeWorldTV there, " +
-                "then come back and press OK on the extension again.",
-            items = listOf(TvPanelItem("close", "Close", icon = Icons.Default.Close) {}),
-            onDismiss = { missingInstallPage = false },
-        )
+        InstallPagePanel(missingInstallPage, "press OK on the extension again", onDismiss = { missingInstallPage = false })
         RepoLinkPanel(addingLink, actions.addRepo, onDismiss = { addingLink = false })
     }
 
-    val keys = remember(rows, hasUpdateAll) {
+    val header = listOfNotNull(CONTINUE_SETUP.takeIf { onContinueSetup != null }, if (onNext == null) LINKED_PHONES else NEXT)
+    val keys = remember(rows, hasUpdateAll, header) {
         buildList {
+            addAll(header)
             add(ADD_LINK)
             if (hasUpdateAll) add(UPDATE_ALL)
             rows.forEach { if (it !is ExtensionRow.Header) add(it.key) }
@@ -402,7 +478,7 @@ private fun QuestionPanel(question: Question?, onDismiss: () -> Unit) {
 }
 
 /** CloudStream plugins are files that the app loads itself. Everything else goes to Android's installer. */
-private val KmpRemoteSources.isApk
+internal val KmpRemoteSources.isApk
     get() = !downloadLink.substringBefore('?').substringBefore('#').endsWith(".cs3", ignoreCase = true)
 
 /** Whether nothing is being installed, or only something that has stopped. */

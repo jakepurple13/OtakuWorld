@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PersonalVideo
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -68,27 +69,41 @@ import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastButton
 import com.programmersbox.anime.shared.cast.CastConnection
-import com.programmersbox.anime.shared.cast.CastController
 import com.programmersbox.anime.shared.cast.CastDevicePickerSheet
-import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.CastRemoteScreen
 import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.CastResult
+import com.programmersbox.anime.shared.cast.RemotePlayer
 import com.programmersbox.anime.shared.cast.castSourceHeaders
+import com.programmersbox.anime.shared.cast.castModule
+import com.programmersbox.anime.shared.cast.downloadCastRequest
 import com.programmersbox.anime.shared.cast.errorMessage
-import com.programmersbox.anime.shared.cast.wifiIpv4
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
-import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
+import com.programmersbox.anime.shared.link.LinkStore
+import com.programmersbox.anime.shared.link.LinkTv
+import com.programmersbox.anime.shared.link.LinkTvScreen
+import com.programmersbox.anime.shared.link.LinkedTvs
+import com.programmersbox.anime.shared.link.NsdTvFinder
+import com.programmersbox.anime.shared.link.PhoneContents
+import com.programmersbox.anime.shared.link.PhoneData
+import com.programmersbox.anime.shared.link.SetupSender
+import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.TvPairing
+import com.programmersbox.anime.shared.link.TvQrCode
+import com.programmersbox.anime.shared.link.TypeOnTv
+import com.programmersbox.anime.shared.link.TypeOnTvSheet
+import com.programmersbox.anime.shared.link.phoneName
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
+import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.videoplayer.VideoPlayerUi
@@ -129,6 +144,8 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.Preference
 import com.programmersbox.kmpuiviews.presentation.components.settings.ShowWhen
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
+import com.programmersbox.kmpuiviews.presentation.navactions.ExtraQrCode
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGroupHeader
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -150,8 +167,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import org.koin.compose.koinInject
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
@@ -179,15 +194,23 @@ val appModule = module {
     singleOf(::GenericAnime) { bindsGenericInfo() }
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
-    singleOf(::ContinueWatchingLog)
+    single { ContinueWatchingLog(get(), get()) }
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
+    includes(castModule())
+    single { LinkStore(get<Context>()) }
+    single { get<LinkStore>().let { store -> LinkedTvs({ store.dataStore }, store::hasFile) } }
+    single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
+    single { TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), get<TvLink>()::pair) }
+    singleOf(::TvQrCode) bind ExtraQrCode::class
     single {
-        // Same User-Agent the phone player sends, so proxied requests look like local playback.
-        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-        val userAgent = androidx.media3.common.util.Util.getUserAgent(get<Context>(), "AnimeWorld")
-        CastMediaServer(OkHttpClient(), { wifiIpv4(get<Context>()) }, userAgent = userAgent)
+        val navigation = get<Navigation3Actions>()
+        val loader = get<GenericAnime>().episodeLoader
+        TypeOnTv(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+            loader.isWatching(navigation.backStack.lastOrNull())
+        }
     }
-    single { CastController(get<Context>(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
+    single<PhoneContents> { PhoneData(get(), get(), get(), get(), get(), get(), get(), get()) { syncAccount(get(), get(), get()) } }
+    single { SetupSender(get(), get(), File(get<Context>().cacheDir, "setup"), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
     viewModelOf(::SubtitleSettingsViewModel)
     single { VideoLibrarySource(get(), downloadFolder = { get<Context>().folderLocation }) }
     singleOf(::DownloadQueueSource)
@@ -210,6 +233,8 @@ val appModule = module {
     }
 
     navigation<CastRemoteRoute> { CastRemoteScreen() }
+
+    navigation<LinkTv> { LinkTvScreen() }
 
     navigation<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
 
@@ -249,7 +274,7 @@ class GenericAnime(
     val animeDataStoreHandling: AnimeDataStoreHandling,
     appConfig: AppConfig,
     private val navController: NavigationActions,
-    private val castController: CastController,
+    private val castController: RemotePlayer,
     private val subtitleSettings: SubtitleSettingsRepository,
     private val notifier: InAppNotifier,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
@@ -292,6 +317,9 @@ class GenericAnime(
                         subtitles = storage.subtitles,
                         selectedSubtitle = defaultCastSubtitle(storage.subtitles),
                         startPositionMs = context.streamPositions().getLong(model.url, 0L),
+                        itemUrl = infoModel.url,
+                        episodeUrl = model.url,
+                        source = runCatching { model.source.serviceName }.getOrNull(),
                     )
                 )
             }
@@ -307,27 +335,7 @@ class GenericAnime(
     /** Casts a downloaded episode from the Videos screen, replacing whatever is on the TV. */
     fun castDownload(content: SharedVideoContent) {
         launchCast { progress ->
-            val (file, subtitles) = withContext(Dispatchers.IO) {
-                val file = OfflineSubtitles.resolveVideoFile(context, content.path) ?: File(content.path)
-                file to OfflineSubtitles.find(file)
-            }
-            startCast(
-                progress,
-                CastRequest(
-                    showTitle = "",
-                    episodeName = content.videoName,
-                    posterUrl = null,
-                    url = file.path,
-                    mimeType = null,
-                    headers = emptyMap(),
-                    sourceHeaders = emptyMap(),
-                    subtitles = subtitles,
-                    selectedSubtitle = defaultCastSubtitle(subtitles),
-                    startPositionMs = context.getSharedPreferences("videos", Context.MODE_PRIVATE).getLong(content.path, 0L),
-                    localFile = file,
-                    subtitleOrigin = "downloaded",
-                )
-            )
+            startCast(progress, downloadCastRequest(context, content, ::defaultCastSubtitle))
         }
     }
 
@@ -454,6 +462,15 @@ class GenericAnime(
                             }
                         )
                     }
+                }
+
+                item {
+                    PreferenceSetting(
+                        settingTitle = { Text(stringResource(R.string.link_tv)) },
+                        summaryValue = { Text(stringResource(R.string.link_tv_description)) },
+                        settingIcon = { Icon(Icons.Default.Tv, null, modifier = Modifier.fillMaxSize()) },
+                        onClick = { navController.navigate(LinkTv) },
+                    )
                 }
 
                 item {
@@ -641,6 +658,7 @@ class GenericAnime(
             )
         }
         EpisodeLoadHost(episodeLoader)
+        TypeOnTvSheet(koinInject())
     }
 
     override fun deepLinkDetails(context: Context, itemModel: KmpItemModel?): PendingIntent? {

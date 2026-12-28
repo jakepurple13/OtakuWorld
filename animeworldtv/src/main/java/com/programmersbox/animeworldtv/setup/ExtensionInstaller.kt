@@ -1,0 +1,179 @@
+package com.programmersbox.animeworldtv.setup
+
+import android.content.Context
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.ViewModelStore
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.programmersbox.animeworldtv.extensions.isApk
+import com.programmersbox.kmpmodels.KmpRemoteSources
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
+import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
+import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import com.programmersbox.kmpuiviews.utils.InstallErrorReason
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
+
+/** How [ExtensionSetup] installs. */
+interface ExtensionInstaller {
+    /** Asks the repos anew. Before everything else. */
+    suspend fun refresh()
+
+    /** What the repos have, by the name of the catalog, in the order of the Extensions page. */
+    val catalogs: Flow<Map<String, CatalogUi>>
+
+    /** The packages that this TV has. */
+    suspend fun installed(): Set<String>
+
+    /** Ends when the install has ended, however that was. If nobody collects it anymore, the install is given up. */
+    fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus>
+    fun canInstallApks(): Boolean
+
+    /**
+     * Returns when a prompt of Android may open. False if this app stays away. The prompt itself only comes after the download,
+     * from shared code that doesn't ask, so what starts during the download is still covered.
+     */
+    suspend fun awaitFront(): Boolean
+}
+
+/** The name that `DownloadAndInstallWorker` gives the chain of extension installs. */
+private const val INSTALL_CHAIN = "downloadAndInstall"
+
+/** For the [ViewModelInstaller]. */
+fun installQueue(context: Context): Flow<Map<String, WorkInfo.State>> = WorkManager.getInstance(context)
+    .getWorkInfosForUniqueWorkFlow(INSTALL_CHAIN)
+    .map { work -> work.associate { it.id.toString() to it.state } }
+
+/**
+ * The one behind the Extensions page, but its own instance, because that page can close.
+ *
+ * @param queue the installs that run one after the other, by the ID that they have in [downloads]
+ * @param reload finds out again which extensions are installed
+ * @param isPackage whether Android has an app with this package name
+ */
+class ViewModelInstaller(
+    private val newViewModel: () -> ExtensionListViewModel,
+    private val downloads: DownloadStateInterface,
+    private val queue: Flow<Map<String, WorkInfo.State>>,
+    private val reload: suspend () -> Unit,
+    private val isPackage: (String) -> Boolean,
+    private val canInstall: () -> Boolean,
+    private val isInFront: suspend () -> Boolean,
+) : ExtensionInstaller {
+    private val store = ViewModelStore()
+    private lateinit var viewModel: ExtensionListViewModel
+
+    override suspend fun refresh() {
+        reload()
+        withContext(Dispatchers.Main) {
+            store.clear()
+            viewModel = newViewModel()
+            store.put("extensions", viewModel)
+        }
+    }
+
+    override val catalogs: Flow<Map<String, CatalogUi>>
+        get() = snapshotFlow {
+            // The view model adds them one after the other
+            val missing = viewModel.customCatalogs.map { it.name }.filter { it !in viewModel.catalogs }
+            viewModel.catalogs.ifEmpty { mapOf("the repos" to CatalogUi.Loading) } + missing.associateWith { CatalogUi.Loading }
+        }.flowOn(Dispatchers.Main)
+
+    override suspend fun installed(): Set<String> = withContext(Dispatchers.Main) {
+        // Android knows more than the list of extensions, for example one that doesn't load
+        val offered = viewModel.catalogs.values.filterIsInstance<CatalogUi.Loaded>().flatMap { it.items }.map { it.remote.packageName }
+        viewModel.installedPackages + offered.filter(isPackage)
+    }
+
+    override fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus> = flow {
+        val link = remote.downloadLink
+        // What waits in the chain fails without a try when the one before it fails, and that one ends a while after it said so
+        val before = if (remote.isApk) queue.first { work -> work.values.all { it.isFinished } }.keys else emptySet()
+
+        val install = Install(link, before)
+        var isOver = false
+        try {
+            viewModel.install(remote)
+            emit(DownloadAndInstallStatus.Installing)
+            // A catalog that installs it itself. It has nothing to do with an APK.
+            val status = snapshotFlow { viewModel.catalogInstalls[link] }.first { it != DownloadAndInstallStatus.Installing }
+            if (status != null || !remote.isApk) {
+                isOver = true
+                return@flow emit(status ?: DownloadAndInstallStatus.Installed)
+            }
+            emitAll(
+                combine(downloads.downloadList, queue, install::status)
+                    .filterNotNull()
+                    .distinctUntilChanged()
+                    .onEach { isOver = it.isEnd }
+                    .transformWhile {
+                        emit(it)
+                        !it.isEnd
+                    }
+            )
+        } finally {
+            // Or Android's page would come up at some later time
+            if (!isOver && remote.isApk) withContext(NonCancellable) { giveUp(install) }
+        }
+    }.flowOn(Dispatchers.Main)
+
+    /** @param before the work that was there already */
+    private class Install(private val link: String, private val before: Set<String>) {
+        private var known: String? = null
+
+        fun status(list: List<DownloadAndInstallState>, work: Map<String, WorkInfo.State>): DownloadAndInstallStatus? {
+            val mine = list.lastOrNull { it.url == link && it.id in work && it.id !in before }
+            if (mine != null) known = mine.id
+            // It says nothing before it runs, nor after its end
+            return mine?.status ?: when (work[id(list, work)]) {
+                WorkInfo.State.FAILED -> DownloadAndInstallStatus.Error(InstallErrorReason.UNKNOWN, "Unknown error")
+                WorkInfo.State.CANCELLED, WorkInfo.State.SUCCEEDED -> DownloadAndInstallStatus.Cancelled
+                else -> null
+            }
+        }
+
+        /** Null if it isn't there yet, or if it can't be told from what the user has queued. */
+        fun id(list: List<DownloadAndInstallState>, work: Map<String, WorkInfo.State>): String? {
+            val others = list.filter { it.url.isNotEmpty() && it.url != link }.map { it.id }
+            return known ?: (work.keys - before - others.toSet()).singleOrNull()
+        }
+
+        /** What the user has queued since, on the Extensions page for example. */
+        fun hasOthers(id: String, work: Map<String, WorkInfo.State>) = work.any { it.key != id && it.key !in before && !it.value.isFinished }
+    }
+
+    private suspend fun giveUp(install: Install) {
+        // It can take a moment until it is there
+        withTimeoutOrNull(5.seconds) {
+            combine(downloads.downloadList, queue) { list, work -> install.id(list, work)?.let { it to install.hasOthers(it, work) } }
+                .filterNotNull()
+                .first()
+        }?.let { (id, hasOthers) ->
+            // Android cancels all that comes after it too
+            if (!hasOthers) downloads.cancelDownload(id)
+        }
+    }
+
+    private val DownloadAndInstallStatus.isEnd
+        get() = this == DownloadAndInstallStatus.Installed || this == DownloadAndInstallStatus.Cancelled ||
+            this == DownloadAndInstallStatus.PermissionRequired || this is DownloadAndInstallStatus.Error
+
+    override fun canInstallApks() = canInstall()
+    override suspend fun awaitFront() = isInFront()
+}

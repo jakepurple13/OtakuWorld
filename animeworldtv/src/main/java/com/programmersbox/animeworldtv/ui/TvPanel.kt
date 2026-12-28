@@ -205,6 +205,7 @@ fun TvPanelFrame(
     val shown = rememberWhile(visible, PanelContent(title, subtitle, content))
     // Read here because the panel is about to take focus
     val opener = remember(visible) { if (visible) tracker.opener() else null }
+    val isTopPage = LocalIsTopPage.current
     val currentOpener by rememberUpdatedState(opener)
     fun isOnTop() = currentOpener?.let(tracker::isTop) == true
 
@@ -255,7 +256,8 @@ fun TvPanelFrame(
                         .focusRequester(panel)
                         .onFocusChanged { hasFocus = it.hasFocus }
                         .focusProperties {
-                            onExit = { if (isOnTop()) cancelFocusChange() }
+                            // Another page can open by itself, and needs focus then
+                            onExit = { if (isOnTop() && isTopPage()) cancelFocusChange() }
                             onEnter = { if (!isOnTop()) cancelFocusChange() }
                         }
                         .focusGroup()

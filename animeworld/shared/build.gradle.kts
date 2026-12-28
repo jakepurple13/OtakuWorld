@@ -12,6 +12,8 @@ kotlin {
         namespace = "com.programmersbox.anime.shared"
         withHostTestBuilder {}.configure {
             isReturnDefaultValues = true
+            // The Compose tests need them
+            isIncludeAndroidResources = true
         }
         androidResources {
             enable = true
@@ -67,6 +69,9 @@ kotlin {
             implementation(androidLibs.nanohttpd)
             implementation(androidLibs.castFramework)
             implementation(androidLibs.mediaRouter)
+            // The connection to a linked TV
+            implementation(commonLibs.ktorCio)
+            implementation(commonLibs.datastoreTink)
         }
 
         commonTest.dependencies {
@@ -82,6 +87,10 @@ kotlin {
                 implementation(androidLibs.okhttpMockWebServer)
                 implementation(androidLibs.robolectric)
                 implementation(androidLibs.workTesting)
+                implementation(project.dependencies.platform(androidLibs.composePlatform))
+                implementation(androidLibs.uiTestJunit4)
+                // For a FavoritesRepository
+                implementation(projects.favoritesdatabase.supabaseIntegration)
             }
         }
 

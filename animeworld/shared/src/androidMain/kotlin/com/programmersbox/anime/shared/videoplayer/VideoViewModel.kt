@@ -34,6 +34,7 @@ import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastRequest
+import com.programmersbox.anime.shared.cast.about
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.closestSubtitleIndex
 import com.programmersbox.anime.shared.downloads.subtitleFormatFromUrl
@@ -51,7 +52,7 @@ import java.util.Locale
 import javax.net.ssl.X509TrustManager
 
 class VideoViewModel(
-    videoScreen: VideoScreen,
+    private val videoScreen: VideoScreen,
     context: Context,
     private val storageHolder: StorageHolder,
     val subtitleSettings: SubtitleSettingsRepository,
@@ -97,7 +98,7 @@ class VideoViewModel(
     var exoPlayerHasUpscalingPipeline = false
 
     /** What is playing now, at the current position, with the selected subtitle carried over. Main thread only. */
-    fun castRequest(): CastRequest {
+    suspend fun castRequest(): CastRequest {
         val selected = textTracks.firstOrNull { it.selected }?.group?.getTrackFormat(0)?.let { format ->
             // Sidecar tracks are labelled with their KmpSubtitle.lang; anything else is embedded in the video.
             subtitles.indexOfFirst { it.lang == format.label }.takeIf { it >= 0 }
@@ -109,7 +110,7 @@ class VideoViewModel(
                 )
                 ?: defaultSubtitle
         }
-        return CastRequest(
+        val request = CastRequest(
             showTitle = storageHolder.showTitle.orEmpty(),
             episodeName = showName,
             posterUrl = storageHolder.posterUrl,
@@ -122,7 +123,11 @@ class VideoViewModel(
             startPositionMs = exoPlayer?.currentPosition ?: 0L,
             localFile = localFile,
             subtitleOrigin = if (downloadOrStream) "downloaded" else "source",
+            itemUrl = videoScreen.itemUrl,
+            episodeUrl = videoScreen.episodeUrl,
+            source = videoScreen.source,
         )
+        return if (downloadOrStream) request.about(session.sidecar()) else request
     }
 
     fun playPause() {
