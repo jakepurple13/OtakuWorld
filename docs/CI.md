@@ -9,7 +9,7 @@ affect.
 |--------------------------------------|----------------------------------------------|------------------------------------------------------|-------------------------|
 | PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop) | Only affected test tasks |
 | Manual run of `build_check.yaml`     | `build_check.yaml`                           | Apps whose checkbox is ticked                        | None                    |
-| Push or merge to `develop`           | `push_check.yaml`                            | Everything but AnimeWorld TV, all flavors            | All                     |
+| Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                               | All                     |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
 PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` at all.
