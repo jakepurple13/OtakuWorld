@@ -401,6 +401,8 @@ fun FloatingBottomBar(
     }
 }
 
+internal val FloatingBarHeight = 80.dp
+
 @Composable
 private fun FloatingNavigationBar(
     modifier: Modifier = Modifier,
@@ -431,7 +433,7 @@ private fun FloatingNavigationBar(
             modifier = Modifier
                 .padding(horizontal = 8.dp)
                 .fillMaxWidth()
-                .height(80.dp)
+                .height(FloatingBarHeight)
                 .selectableGroup(),
             content = content,
         )

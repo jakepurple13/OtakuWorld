@@ -25,12 +25,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -68,8 +71,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.datastore.asState
@@ -270,7 +273,7 @@ private fun NovelReadViewContent(
                         nextButtonEnabled = viewModel.currentChapter > 0 && viewModel.list.size > 1,
                         modifier = Modifier
                             .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                            .padding(16.dp)
+                            .padding(FloatingBarMargin)
                             .clip(MaterialTheme.shapes.extraLarge)
                             .setBlurKind(blurKindState)
                     )
@@ -278,7 +281,7 @@ private fun NovelReadViewContent(
                 }
             }
         ) { p ->
-            val barPadding = rememberBarPadding(p)
+            val barPadding = barPadding()
             Box(
                 modifier = Modifier.setBlurKindSource(blurKindState),
             ) {
@@ -314,45 +317,14 @@ private fun NovelReadViewContent(
                                 viewModel.chapterEndReached()
                             }
                         }
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .verticalScroll(chapterScroll)
-                                // Inside the scroll, so the text starts clear of the bars and still scrolls under them
-                                .padding(barPadding)
-                                .fillMaxSize()
-                        ) {
-                            ChapterRecapBar(viewModel, chapter)
-
-                            //FIXME: Fix this
-                            Text(
-                                pageText,//AnnotatedString.fromHtml(viewModel.pageList),
-                                fontSize = bodyTextSize.sp,
-                                // 1.5x keeps the default 24sp line height at the default 16sp size
-                                lineHeight = (bodyTextSize * 1.5f).sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(4.dp)
-                                    .clickable(
-                                        indication = null,
-                                        interactionSource = null,
-                                        onClick = { viewModel.showInfo = !viewModel.showInfo }
-                                    ),
-                            )
-
-                            if (chapter <= 0) {
-                                Text(
-                                    "Last Chapter Reached",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    textAlign = TextAlign.Center,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .align(Alignment.CenterHorizontally)
-                                )
-                            }
-                        }
+                        ChapterPage(
+                            text = pageText,//AnnotatedString.fromHtml(viewModel.pageList),
+                            textSize = bodyTextSize.sp,
+                            barPadding = barPadding,
+                            scrollState = chapterScroll,
+                            isLastChapter = chapter <= 0,
+                            onClick = { viewModel.showInfo = !viewModel.showInfo },
+                        ) { ChapterRecapBar(viewModel, chapter) }
                     }
                 }
             }
@@ -360,17 +332,74 @@ private fun NovelReadViewContent(
     }
 }
 
-/**
- * [padding] as it is while the bars show. It shrinks when they hide, and following it would make the
- * text jump on every tap. A window of another size starts over.
- */
+/** One chapter's text. A tap anywhere on it calls [onClick], also where the bars were. */
 @Composable
-internal fun rememberBarPadding(padding: PaddingValues): PaddingValues {
-    val largest = remember(LocalWindowInfo.current.containerSize) { arrayOf(0.dp, 0.dp) }
-    largest[0] = maxOf(largest[0], padding.calculateTopPadding())
-    largest[1] = maxOf(largest[1], padding.calculateBottomPadding())
-    return PaddingValues(top = largest[0], bottom = largest[1])
+internal fun ChapterPage(
+    text: String,
+    textSize: TextUnit,
+    barPadding: PaddingValues,
+    scrollState: ScrollState,
+    isLastChapter: Boolean,
+    onClick: () -> Unit,
+    recap: @Composable () -> Unit,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            // Outside the padding, so the strips where the bars were react too
+            .clickable(
+                indication = null,
+                interactionSource = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 4.dp)
+            .verticalScroll(scrollState)
+            // Inside the scroll, so the text starts clear of the bars and still scrolls under them
+            .padding(barPadding)
+    ) {
+        recap()
+
+        //FIXME: Fix this
+        Text(
+            text,
+            fontSize = textSize,
+            // 1.5x keeps the default 24sp line height at the default 16sp size
+            lineHeight = textSize * 1.5f,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+        )
+
+        if (isLastChapter) {
+            Text(
+                "Last Chapter Reached",
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.CenterHorizontally)
+            )
+        }
+    }
 }
+
+/** The room the reader's bars take while they show. It stays the same when they hide, so the text doesn't jump. */
+@Composable
+internal fun barPadding(insets: WindowInsets = barInsets()): PaddingValues {
+    val system = insets.asPaddingValues()
+    return PaddingValues(
+        top = system.calculateTopPadding() + TopAppBarDefaults.TopAppBarExpandedHeight,
+        bottom = system.calculateBottomPadding() + FloatingBarHeight + FloatingBarMargin * 2,
+    )
+}
+
+internal val FloatingBarMargin = 16.dp
+
+/** The system bars' insets, the same whether the reader shows or hides those bars. */
+@Composable
+internal expect fun barInsets(): WindowInsets
 
 @Composable
 expect fun insetsController(defaultValue: Boolean): MutableState<Boolean>
