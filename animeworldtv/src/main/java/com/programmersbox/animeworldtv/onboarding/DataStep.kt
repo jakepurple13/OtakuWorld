@@ -48,12 +48,13 @@ internal object DataStep : StepContent {
     @Composable
     override fun Rows(modifier: Modifier) {
         val navActions = checkNotNull(LocalNav3Actions.current)
-        val setup by koinInject<TvOnboarding>().setup.collectAsState()
+        val onboarding = koinInject<TvOnboarding>()
+        val setup by onboarding.setup.collectAsState()
         SettingsRows(
             listOf(
                 syncRow(setup) { navActions.navigate(AccountKey) },
                 // The user has just chosen settings, which those of a backup would replace
-                restoreRow(setup) { navActions.navigate(RestoreKey(isSetup = true)) },
+                restoreRow(setup, onboarding.wasRestoring) { navActions.navigate(RestoreKey(isSetup = true)) },
             ),
             modifier,
         )
@@ -94,23 +95,25 @@ private fun syncRow(setup: SetupState?, onClick: () -> Unit): OpenRow {
 }
 
 @Composable
-private fun restoreRow(setup: SetupState?, onClick: () -> Unit): OpenRow {
+private fun restoreRow(setup: SetupState?, wasRestoring: Boolean, onClick: () -> Unit): OpenRow {
     val work = koinInject<BackupWork>()
     val state by work.state.collectAsState()
     val last by work.lastRestore.collectAsState()
     val isRestoring = state.running is BackupTask.Restore
+    val interrupted = "The restore was interrupted. Start it again.".takeIf { wasRestoring && work.wasCutOff }
     val restored = last?.restored.orEmpty().joinToString()
     return OpenRow(
         key = "restore",
         title = "Restore a backup",
         detail = when {
             isRestoring -> null
+            last == null && interrupted != null -> null
             last == null -> setup.textOf(SetupKind.Backup) ?: "From this TV or a USB drive"
             last?.isComplete == true -> restored
             else -> "Restored: $restored".takeIf { restored.isNotEmpty() }
         },
         icon = Icons.Default.Restore,
-        value = if (isRestoring) "Restoring…" else last?.message,
+        value = if (isRestoring) "Restoring…" else last?.message ?: interrupted,
         busy = isRestoring,
         announces = true,
         onBusy = onClick,

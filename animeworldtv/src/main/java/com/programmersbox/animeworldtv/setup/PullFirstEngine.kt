@@ -103,13 +103,13 @@ class PullFirstEngine(
 
     /**
      * For all that writes older rows. Nothing is sent meanwhile, and everything is read again before the next time. The block
-     * hears whether every table that is on was read. One that the project doesn't have has nothing to read.
+     * hears which of the tables that are on were read since the last time.
      */
-    suspend fun <T> withoutSending(block: suspend (isAccountRead: Boolean) -> T): T = oneAtATime.withLock {
+    suspend fun <T> withoutSending(block: suspend (tablesRead: Set<String>) -> T): T = oneAtATime.withLock {
         val last = account?.takeIf { it.client == clients.clientState.value && it.user == user }
-        val isAccountRead = last != null && enabled().all { it.tableName in last.readAt || it.tableName in last.missing }
+        val tablesRead = enabled().map { it.tableName }.filterTo(mutableSetOf()) { it in last?.readAt.orEmpty() }
         account = null
-        block(isAccountRead)
+        block(tablesRead)
     }
 
     /** Throws if anything goes wrong. */

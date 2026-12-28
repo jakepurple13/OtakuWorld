@@ -59,7 +59,7 @@ class RestoreTest {
 
     private suspend fun save() = test.places.save(test.places.drives().first(), BackupParts.keys).getOrThrow().file!!
     private suspend fun restore(file: File, keys: Set<String> = BackupParts.keys) =
-        test.restore.backup(file, keys, work = File(test.cache, "restore").apply { mkdirs() }, onPurpose = true, isAccountRead = test.isSignedIn)
+        test.restore.backup(file, keys, work = File(test.cache, "restore").apply { mkdirs() }, onPurpose = true, tablesRead = test.tablesRead)
 
     private fun favorite(url: String, updatedAt: Long = 0) = DbModel("Title $url", "", url, "", "source", createdAt = 5, updatedAt = updatedAt)
 
@@ -160,10 +160,58 @@ class RestoreTest {
         }
     }
 
-    /** Only the title that was deleted on this TV is newer than what the account can have. */
+    @Test
+    fun only_the_tables_that_were_read_get_the_present_time() = runBlocking {
+        val began = System.currentTimeMillis()
+        tv.items.insertFavorite(favorite("show", updatedAt = 10))
+        tv.notes.upsertNote(NoteItem("show", "Title", "Good", timestamp = 1, updatedAt = 10))
+        tv.items.insertSourceOrder(SourceOrder("source", "Source", 1, updatedAt = 10))
+        tv.lists.createList(CustomListItem("list", "Rainy days", time = 1, updatedAt = 10))
+        tv.lists.addItem(CustomListInfo("a", "list", "One", "", "one", "", "source", updatedAt = 10))
+        val file = save()
+        for (read in listOf(setOf("favorite_items", "custom_list_info"), setOf("notes", "custom_list_items"))) {
+            tv.items.deleteFavorite(favorite("show"))
+            tv.notes.deleteNote("show")
+            tv.items.deleteSourceOrder("source")
+            tv.lists.removeList(tv.lists.getCustomListItem("list")!!)
+            test.restore.backup(file, BackupParts.keys, File(test.cache, "restore").apply { mkdirs() }, onPurpose = true, read)
+            val list = tv.lists.getCustomListItem("list")!!
+            val times = mapOf(
+                "favorite_items" to tv.items.getAllFavoritesSync().single().updatedAt,
+                "notes" to tv.notes.getAllNotesSync().single().updatedAt,
+                "custom_list_items" to list.item.updatedAt,
+                "custom_list_info" to list.list.single().updatedAt,
+            )
+            assertEquals(read, times.filterValues { it >= began }.keys)
+            assertEquals(times.keys - read, times.filterValues { it == 10L }.keys)
+            // No account ever has it
+            assertEquals(10L, tv.items.getSourceOrderSync().single().updatedAt)
+        }
+    }
+
+    /** It wins over the deletion, but not over what another device changed after that. */
+    @Test
+    fun what_was_deleted_here_when_the_account_was_not_read() = runBlocking {
+        listOf("show", "later").forEach { tv.items.insertFavorite(favorite(it, updatedAt = 10)) }
+        tv.items.insertFavorite(favorite("later", updatedAt = 30))
+        tv.lists.createList(CustomListItem("list", "Rainy days", time = 1, updatedAt = 10))
+        listOf("deleted", "there").forEach { tv.lists.addItem(CustomListInfo(it, "list", it, "", it, "", "source", updatedAt = 10)) }
+        val file = save()
+        listOf("show", "later").forEach { tv.items.softDeleteFavorite(it, 20) }
+        tv.lists.softDeleteCustomListInfo("deleted", 15)
+        tv.lists.softDeleteCustomListItem("list", 20)
+        assertEquals(emptyList<String>(), restore(file))
+        val favorites = tv.items.getAllFavoritesSync()
+        assertEquals(mapOf("show" to 21L, "later" to 30L), favorites.associate { it.url to it.updatedAt })
+        assertTrue(favorites.all { it.isDirty && !it.isDeleted })
+        val list = tv.lists.getCustomListItem("list")!!
+        assertEquals(21L, list.item.updatedAt)
+        assertEquals(mapOf("deleted" to 16L, "there" to 11L), list.list.associate { it.uniqueId to it.updatedAt })
+    }
+
+    /** Only the title that was deleted on this TV is newer than in the backup. */
     @Test
     fun a_list_whose_account_was_not_read() = runBlocking {
-        val began = System.currentTimeMillis()
         tv.lists.createList(CustomListItem("list", "Rainy days", time = 1, useBiometric = true, updatedAt = 10))
         listOf("deleted", "gone").forEach { tv.lists.addItem(CustomListInfo(it, "list", it, "", it, "", "source", updatedAt = 10)) }
         val file = save()
@@ -171,7 +219,7 @@ class RestoreTest {
         tv.lists.softDeleteCustomListInfo("deleted", 20)
         tv.lists.removeItem(tv.lists.getCustomListInfoByUniqueId("gone")!!)
         assertEquals(emptyList<String>(), restore(file))
-        assertTrue(tv.lists.getCustomListInfoByUniqueId("deleted")!!.let { !it.isDeleted && it.updatedAt >= began })
+        assertTrue(tv.lists.getCustomListInfoByUniqueId("deleted")!!.let { !it.isDeleted && it.updatedAt == 21L })
         assertEquals(10L, tv.lists.getCustomListInfoByUniqueId("gone")!!.updatedAt)
         tv.lists.getCustomListItem("list")!!.item.let { assertTrue(it.useBiometric && it.isDirty && it.updatedAt == 10L) }
     }
@@ -184,9 +232,10 @@ class RestoreTest {
         tv.items.insertFavorite(favorite("show", updatedAt = 20).copy(numChapters = 12))
         tv.notes.upsertNote(NoteItem("show", "Title", "Better", timestamp = 1, updatedAt = 20))
         val before = tv.rows()
-        for (isRead in listOf(true, false)) for (onPurpose in listOf(true, false)) {
+        for (isSignedIn in listOf(true, false)) for (onPurpose in listOf(true, false)) {
+            test.isSignedIn = isSignedIn
             val work = File(test.cache, "restore").apply { mkdirs() }
-            test.restore.backup(file, BackupParts.keys - TV_SETTINGS_KEY, work, onPurpose, isAccountRead = isRead)
+            test.restore.backup(file, BackupParts.keys - TV_SETTINGS_KEY, work, onPurpose, test.tablesRead)
             assertEquals(before, tv.rows())
         }
     }
@@ -271,7 +320,6 @@ class RestoreTest {
     @Test
     fun a_source_that_is_not_incognito_since_then_stays_so() = runBlocking {
         test.isSignedIn = true
-        val began = System.currentTimeMillis()
         listOf("open", "later").forEach { tv.items.insertIncognitoSource(IncognitoSource(it, it, isIncognito = true, updatedAt = 10)) }
         val file = save()
         tv.items.updateIncognitoSource("open", false)
@@ -279,8 +327,7 @@ class RestoreTest {
         assertEquals(emptyList<String>(), restore(file))
         val sources = tv.items.getAllIncognitoSourcesSync().associateBy { it.source }
         assertFalse(sources.getValue("open").isIncognito)
-        // The account hears about it too
-        sources.getValue("later").let { assertTrue(it.isIncognito && it.isDirty && it.updatedAt >= began && it.supabaseId == "row") }
+        sources.getValue("later").let { assertTrue(it.isIncognito && it.isDirty && it.updatedAt == 10L && it.supabaseId == "row") }
     }
 
     // What comes before the broken place was read, but it must not change anything

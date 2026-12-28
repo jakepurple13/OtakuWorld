@@ -28,8 +28,6 @@ data class BackupWorkState(val running: BackupTask? = null, val last: BackupTask
     fun messageFor(task: BackupTask) = message.takeIf { last == task }
 }
 
-private const val INTERRUPTED = "The restore was interrupted. Start it again."
-
 /**
  * How something ended.
  *
@@ -50,17 +48,21 @@ class BackupWork(
     private val places: BackupPlaces,
     private val restore: SetupRestore,
     private val work: File,
-    private val withoutSending: suspend (suspend (isAccountRead: Boolean) -> Unit) -> Unit,
+    private val withoutSending: suspend (suspend (tablesRead: Set<String>) -> Unit) -> Unit,
     private val onRestored: () -> Unit,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     private val _state = MutableStateFlow(BackupWorkState())
     val state: StateFlow<BackupWorkState> = _state.asStateFlow()
 
-    private val _lastRestore = MutableStateFlow(if (work.exists()) BackupResult(INTERRUPTED) else null)
+    /** Whether the app ended during a restore, before this one started. */
+    val wasCutOff = work.exists()
+
+    private val _lastRestore = MutableStateFlow<BackupResult?>(null)
 
     /** Since the app started. Unlike [state] it stays when the user goes on. */
     val lastRestore: StateFlow<BackupResult?> = _lastRestore.asStateFlow()
+    private val restoredBefore get() = _lastRestore.value?.restored.orEmpty()
 
     fun save(place: BackupPlace, keys: Set<String>) = start(BackupTask.Save(place.key)) {
         BackupResult("Saved as ${places.save(place, keys).getOrThrow().name}", isComplete = true)
@@ -74,7 +76,7 @@ class BackupWork(
             // What was left when the app ended in the middle
             work.deleteRecursively()
             work.mkdirs()
-            withoutSending { isRead -> failed = restore.backup(file, keys, work, onPurpose = true, isAccountRead = isRead) }
+            withoutSending { tablesRead -> failed = restore.backup(file, keys, work, onPurpose = true, tablesRead) }
         } finally {
             work.deleteRecursively()
             // Part of it may be here
@@ -83,13 +85,15 @@ class BackupWork(
         // Also those that the page couldn't offer, because they can't be read
         failed = BackupParts.filter { (key, name) -> name in failed || key in contents.counts && contents.counts[key] == null }.values.toList()
         val restored = BackupParts.filterKeys { it in keys && contents.counts[it] != 0 }.values - failed.toSet()
+        // What came in before is still here
+        val restoredSoFar = BackupParts.values.filter { it in restored || it in restoredBefore && it !in failed }
         // The sync doesn't have to wait for them
         val repos = if (TV_SETTINGS_KEY in keys) restore.repos(restore.repoLinks(file)).size else 0
         if (repos > 0) failed = failed + if (repos == 1) "1 repo link" else "$repos repo links"
         if (contents.isCutShort) failed = failed + "the rest of the file"
         when {
-            failed.isNotEmpty() -> BackupResult("Couldn't restore: ${failed.joinToString()}", restored)
-            restored.isEmpty() -> BackupResult("There was nothing in it")
+            failed.isNotEmpty() -> BackupResult("Couldn't restore: ${failed.joinToString()}", restoredSoFar)
+            restored.isEmpty() -> BackupResult("There was nothing in it", restoredSoFar)
             else -> BackupResult("Restored", restored, isComplete = true)
         }
     }
@@ -106,16 +110,13 @@ class BackupWork(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackupException) {
-                BackupResult(e.message)
+                BackupResult(e.message, restoredBefore)
             } catch (e: Exception) {
                 // The message of the exception could show what is in the file
                 Log.w("BackupWork", "Failed: ${e::class.simpleName}")
-                BackupResult("Something went wrong. Try again.")
+                BackupResult("Something went wrong. Try again.", restoredBefore)
             }
-            if (task is BackupTask.Restore) _lastRestore.update { before ->
-                val names = result.restored + before?.restored.orEmpty()
-                if (result.isComplete) result else result.copy(restored = BackupParts.values.filter { it in names })
-            }
+            if (task is BackupTask.Restore) _lastRestore.value = result
             _state.value = BackupWorkState(last = task, message = result.message)
         }
     }

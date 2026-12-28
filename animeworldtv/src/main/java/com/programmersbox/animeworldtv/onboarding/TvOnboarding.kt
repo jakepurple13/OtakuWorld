@@ -60,7 +60,13 @@ enum class OnboardingStep { Look, Sources, Player, Data, Updates, Tips, Done }
 
 /** What Android keeps of the way when it ends the process. */
 @Serializable
-private data class SavedWay(val step: OnboardingStep, val reached: Set<OnboardingStep>, val withPhone: Boolean, val hasData: Boolean)
+private data class SavedWay(
+    val step: OnboardingStep,
+    val reached: Set<OnboardingStep>,
+    val withPhone: Boolean,
+    val hasData: Boolean,
+    val isRestoring: Boolean = false,
+)
 
 /** Those that are being installed, and those that don't go on before the user allows installs. */
 internal fun List<ExtensionInstall>.open(needsPermission: Boolean) =
@@ -78,6 +84,7 @@ internal fun List<KmpSourceInformation>.ofUser() = filter {
  * @param setup the last setup from a phone, or null before the first
  * @param steps those that there are. The others are left out.
  * @param patience how long Home may wait until the end is stored
+ * @param isRestoring whether a backup is being restored now
  * @param arrived whether the user has brought a backup or an account without a phone's setup
  */
 class TvOnboarding(
@@ -90,6 +97,7 @@ class TvOnboarding(
     private val steps: Set<OnboardingStep> = OnboardingSteps.keys,
     private val patience: Duration = 3.seconds,
     arrived: Flow<Boolean> = emptyFlow(),
+    private val isRestoring: () -> Boolean = { false },
 ) {
     private val quietly = CoroutineExceptionHandler { _, e -> Log.e(TAG, "Failed: ${e::class.simpleName}") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + quietly)
@@ -105,6 +113,10 @@ class TvOnboarding(
 
     /** Whether a backup or an account has arrived. A later setup without them takes nothing away. */
     private val hasData = MutableStateFlow(false)
+
+    /** Whether a backup was being restored when Android ended the app during this setup. It can have ended well after that. */
+    var wasRestoring = false
+        private set
 
     private var isRestored = false
     private var saved: SavedWay? = null
@@ -144,6 +156,7 @@ class TvOnboarding(
     fun start(withPhone: Boolean) {
         if (isEnding) return
         this.withPhone.value = withPhone
+        wasRestoring = false
         reached.value = emptySet()
         val first = nextStep(after = null) ?: return finish()
         go(first)
@@ -219,7 +232,8 @@ class TvOnboarding(
     /** For [restoreFrom]. Nothing while the user isn't on the way. */
     fun saveTo(state: Bundle) {
         if (OnboardingKey !in navigation.backStack) return
-        state.putString(SAVED_WAY, Json.encodeToString(SavedWay(step.value, reached.value, withPhone.value, hasArrived)))
+        val way = SavedWay(step.value, reached.value, withPhone.value, hasArrived, isRestoring() || wasRestoring)
+        state.putString(SAVED_WAY, Json.encodeToString(way))
     }
 
     /** Call it for each new activity. Only the first one of a process can bring something back. */
@@ -239,6 +253,7 @@ class TvOnboarding(
         reached.value = way.reached
         withPhone.value = way.withPhone
         hasData.value = way.hasData
+        wasRestoring = way.isRestoring
         _step.value = way.step
         return true
     }

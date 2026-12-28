@@ -36,6 +36,12 @@ class TestBackups {
     val files = EpisodeFiles(drives.context) { queue }
     var isSignedIn = false
 
+    /** The names in the sync. */
+    val tablesRead
+        get() = if (!isSignedIn) emptySet() else setOf(
+            "favorite_items", "chapters_watched", "notes", "bookmarked_chapters", "history", "heatmap_items", "custom_list_items", "custom_list_info",
+        )
+
     /** Runs in the middle of a backup. */
     var whileSaving: () -> Unit = {}
     var searches = "[]"
@@ -100,8 +106,8 @@ class TestBackups {
 
     /** How many rows there were when the sync was allowed to send again. */
     var rowsWhenSending = 0
-    private suspend fun withoutSending(restore: suspend (Boolean) -> Unit) {
-        restore(isSignedIn)
+    private suspend fun withoutSending(restore: suspend (Set<String>) -> Unit) {
+        restore(tablesRead)
         rowsWhenSending = tv.items.getAllFavoritesSync().size
     }
     val work = BackupWork(places, restore, File(cache, "work"), withoutSending = ::withoutSending, onRestored = { synced++ }, scope = scope)

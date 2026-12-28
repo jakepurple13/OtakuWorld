@@ -41,6 +41,7 @@ import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.ai.TvModelPicker
 import com.programmersbox.animeworldtv.ai.checkBetweenEpisodes
 import com.programmersbox.animeworldtv.data.BackupPlaces
+import com.programmersbox.animeworldtv.data.BackupTask
 import com.programmersbox.animeworldtv.data.BackupWork
 import com.programmersbox.animeworldtv.data.PhoneBackups
 import com.programmersbox.animeworldtv.data.TvSettingsBackup
@@ -275,7 +276,10 @@ val tvAppModule = module {
     single {
         // Not made on the main thread, which is starting the app
         val arrived = flow { emitAll(dataArrived(get<BackupWork>().lastRestore, get<PullFirstEngine>().outcome)) }.flowOn(Dispatchers.Default)
-        TvOnboarding(get(), get(), get<SetupReceiver>().state, get(), get(), get(), arrived = arrived)
+        TvOnboarding(
+            get(), get(), get<SetupReceiver>().state, get(), get(), get(),
+            arrived = arrived, isRestoring = { get<BackupWork>().state.value.running is BackupTask.Restore },
+        )
     }
     single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get(), get()) }
     singleOf(::Backup)

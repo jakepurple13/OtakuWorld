@@ -548,29 +548,32 @@ class SyncSignInTest {
     }
 
     @Test
-    fun a_restore_knows_whether_the_account_was_read() = test {
-        suspend fun App.isRead(): Boolean {
-            var isRead: Boolean? = null
-            signIn.withoutSending { isRead = it }
-            return isRead!!
+    fun a_restore_knows_which_tables_were_read() = test {
+        suspend fun App.read(): Set<String> {
+            var read: Set<String>? = null
+            signIn.withoutSending { read = it }
+            return read!!
         }
+        val all = setOf("favorite_items", "notes", "custom_list_info", "custom_list_items")
         val app = App()
-        assertFalse(app.isRead())
+        assertEquals(emptySet<String>(), app.read())
         project.unreadable = setOf("notes")
         app.signIn.signIn(sync())
-        assertFalse(app.isRead())
+        assertEquals(all - "notes", app.read())
         project.unreadable = emptySet()
-        // It tries again before the restore
-        assertTrue(app.isRead())
+        assertEquals(all, app.read())
+        disabled.value = setOf("favorite_items")
+        assertEquals(all - "favorite_items", app.read())
+        disabled.value = emptySet()
+        app.signIn.catchUp()
+        // It was read, but not just now
         project.isOnline = false
-        assertFalse(app.isRead())
+        assertEquals(emptySet<String>(), app.read())
         project.isOnline = true
-        project.missing = setOf("notes")
-        assertTrue(app.isRead())
         // The user doesn't wait for a project that says nothing
         val answer = CompletableDeferred<Unit>()
         project.before = { answer.await() }
-        assertFalse(app.isRead())
+        assertEquals(emptySet<String>(), app.read())
         answer.complete(Unit)
     }
 

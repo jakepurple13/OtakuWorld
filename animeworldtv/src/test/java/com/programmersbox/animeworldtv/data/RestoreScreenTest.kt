@@ -325,9 +325,12 @@ class RestoreScreenTest {
         )
         // What came in before is still here
         assertEquals(BackupResult("This backup isn't there any more", listOf("Favorites")), restore("$path.gone", "favorites.json"))
+        // One that has just failed isn't among them, also if it came in before
+        val bad = test.write("bad.zip", "favorites.json" to "not a list").path
+        assertEquals(BackupResult("Couldn't restore: Favorites"), restore(bad, "favorites.json"))
         // It is about restoring
         test.work.save(test.places.drives().first(), setOf("favorites.json"))
         compose.runUntil { test.work.state.value.last is BackupTask.Save }
-        assertEquals("This backup isn't there any more", test.work.lastRestore.value?.message)
+        assertEquals("Couldn't restore: Favorites", test.work.lastRestore.value?.message)
     }
 }

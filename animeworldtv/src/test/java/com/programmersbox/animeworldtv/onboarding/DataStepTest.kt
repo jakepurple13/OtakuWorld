@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.onboarding
 
 import android.app.Application
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
@@ -80,6 +81,7 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.sync.BackupPreferenceRepository
 import com.programmersbox.supabaseintegration.sync.syncprocessor.FavoritesSyncer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
@@ -124,7 +126,7 @@ class DataStepTest {
     private val sync by lazy {
         val preferences = BackupPreferenceRepository(
             proxy<BackupPreferenceDao> { method, args ->
-                if (method == "getPreference") BackupPreferenceEntity(args[0] as String, true) else error(method)
+                if (method == "getPreference") BackupPreferenceEntity(args[0] as String, isTableOn) else error(method)
             }
         )
         TestSync(TestCredentials(), listOf(FavoritesSyncer(backups.tv.items, preferences)), isOnline = true)
@@ -134,6 +136,9 @@ class DataStepTest {
     private var restoreGate: CompletableDeferred<Unit>? = null
     private val restoreBegan = CompletableDeferred<Unit>()
     private var beforeSync: () -> Unit = {}
+
+    @Volatile
+    private var isTableOn = true
     private val restores by lazy {
         BackupWork(
             backups.places, backups.restore, File(backups.cache, "step"),
@@ -174,12 +179,20 @@ class DataStepTest {
         backups.close()
     }
 
-    private fun show(fontScale: Float = 1f, cardSize: TvCardSize = TvCardSize.Normal) {
-        onboarding = TvOnboarding(
-            navigation, DataStoreHandling(), setups, ExtensionSetup(installer), ExtensionInstalls(installer), SourceRepository(),
-            setOf(OnboardingStep.Data, OnboardingStep.Updates), arrived = dataArrived(restores.lastRestore, sync.engine.outcome),
-        )
-        onboarding.start(withPhone = false)
+    private fun newOnboarding(arrived: Flow<Boolean> = emptyFlow(), isRestoring: Boolean = false) = TvOnboarding(
+        navigation, DataStoreHandling(), setups, ExtensionSetup(installer), ExtensionInstalls(installer), SourceRepository(),
+        setOf(OnboardingStep.Data, OnboardingStep.Updates), arrived = arrived, isRestoring = { isRestoring },
+    )
+
+    /** What Android keeps when it ends the app during a restore from the step. */
+    private fun savedDuringARestore() = Bundle().also {
+        newOnboarding(isRestoring = true).apply { start(withPhone = false) }.saveTo(it)
+    }
+
+    private fun show(fontScale: Float = 1f, cardSize: TvCardSize = TvCardSize.Normal, saved: Bundle? = null) {
+        onboarding = newOnboarding(dataArrived(restores.lastRestore, sync.engine.outcome))
+        onboarding.restoreFrom(saved)
+        if (!onboarding.goOn()) onboarding.start(withPhone = false)
         val koin = koinApplication {
             modules(module {
                 single { onboarding }
@@ -622,13 +635,75 @@ class DataStepTest {
     fun a_restore_that_android_ended() {
         // It is only there while one runs
         File(backups.cache, "step").mkdirs()
-        show()
+        show(saved = savedDuringARestore())
         waitForRow(RESTORE, "The restore was interrupted. Start it again.")
         write("favorites.json" to "[${favorite("u")}]")
         restore()
         backToTheStep(RESTORE)
         waitForRow(RESTORE, "Restored")
         assertFalse(shows("interrupted"))
+    }
+
+    /** Of a setup that has ended, or from Settings. */
+    @Test
+    fun another_restore_that_android_ended() {
+        File(backups.cache, "step").mkdirs()
+        show()
+        waitForRow(RESTORE, "From this TV or a USB drive")
+        assertFalse(shows("interrupted"))
+    }
+
+    @Test
+    fun a_restore_that_was_done_before_android_ended_the_app() {
+        show(saved = savedDuringARestore())
+        waitForRow(RESTORE, "From this TV or a USB drive")
+        assertFalse(shows("interrupted"))
+    }
+
+    /** The TV read the account, then a phone changed a title, and then the user restores a backup from in between. */
+    private fun assertChangeOfThePhoneSurvives(isOnline: Boolean) {
+        fun row(chapters: Int, updatedAt: Long) =
+            """[{"user_id":"me","app":"animeworld","url":"both","title":"T","description":"","image_url":"","source":"s",
+                "num_chapters":$chapters,"should_check_for_update":true,"updated_at":$updatedAt,"is_deleted":false}]"""
+        sync.rows = row(chapters = 1, updatedAt = 10)
+        signInBefore()
+        compose.runUntil { sync.engine.outcome.value.lastSync != null }
+        sync.rows = row(chapters = 12, updatedAt = 100)
+        sync.sent.clear()
+        write("favorites.json" to "[${favorite("both", 5, updatedAt = 50)},${favorite("new", 1, updatedAt = 50)}]")
+        show()
+        if (!isOnline) sync.beforeRows = { throw IOException() }
+        beforeSync = { sync.beforeRows = {} }
+        restore()
+        compose.runUntil { sync.sent.any { "\"new\"" in it } }
+        compose.runUntil { runBlocking { sync.engine.countUnsent() } == 0 }
+        val here = runBlocking { backups.tv.items.getAllFavoritesSync() }.associate { it.url to it.numChapters }
+        assertEquals(mapOf("both" to 12, "new" to 1), here)
+        assertFalse(sync.sent.any { "\"both\"" in it })
+    }
+
+    @Test
+    fun a_change_since_the_last_look_survives() = assertChangeOfThePhoneSurvives(isOnline = true)
+
+    @Test
+    fun a_change_since_the_last_look_survives_offline() = assertChangeOfThePhoneSurvives(isOnline = false)
+
+    @Test
+    fun a_table_that_is_turned_on_after_the_restore() {
+        isTableOn = false
+        sync.rows = """[{"user_id":"me","app":"animeworld","url":"both","title":"T","description":"","image_url":"","source":"s",
+            "num_chapters":12,"should_check_for_update":true,"updated_at":100,"is_deleted":false}]"""
+        signInBefore()
+        runBlocking { sync.signIn.catchUp() }
+        write("favorites.json" to "[${favorite("both", 5, updatedAt = 50)}]")
+        show()
+        restore()
+        compose.runUntil { restores.lastRestore.value != null }
+        assertEquals(listOf(5), runBlocking { backups.tv.items.getAllFavoritesSync() }.map { it.numChapters })
+        isTableOn = true
+        runBlocking { sync.signIn.catchUp() }
+        assertEquals(listOf(12), runBlocking { backups.tv.items.getAllFavoritesSync() }.map { it.numChapters })
+        assertEquals(emptyList<String>(), sync.sent)
     }
 
     @Test

@@ -201,8 +201,10 @@ class SyncSignIn(
         return sync { engine.firstSync() }
     }
 
-    /** See [PullFirstEngine.withoutSending]. Reads the account first if that doesn't take long. */
-    suspend fun withoutSending(restore: suspend (isAccountRead: Boolean) -> Unit) {
+    /** See [PullFirstEngine.withoutSending]. Reads the account first, as far as that doesn't take long. */
+    suspend fun withoutSending(restore: suspend (tablesRead: Set<String>) -> Unit) {
+        // Forgets what was read, or it would only read the tables that it never has. Another device can have changed them since.
+        engine.withoutSending { }
         withTimeoutOrNull(READ_TIME) { catchUp() }
         engine.withoutSending(restore)
     }

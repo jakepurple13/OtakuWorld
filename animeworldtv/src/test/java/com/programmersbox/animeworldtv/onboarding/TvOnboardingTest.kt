@@ -100,6 +100,7 @@ class TvOnboardingTest {
 
     /** Without a phone's setup. */
     private val arrived = MutableStateFlow(false)
+    private var isRestoring = false
 
     @Before
     fun newTv() {
@@ -113,7 +114,7 @@ class TvOnboardingTest {
     fun stop() = scope.cancel()
 
     private fun onboarding(steps: Set<OnboardingStep> = AllSteps.toSet()) =
-        TvOnboarding(navigation, DataStoreHandling(), setups, extensions, installs, sources, steps, arrived = arrived)
+        TvOnboarding(navigation, DataStoreHandling(), setups, extensions, installs, sources, steps, arrived = arrived, isRestoring = { isRestoring })
 
     /** The same TV in a new process, which knows nothing of the phone's setup. */
     private fun newProcess(state: Bundle?) {
@@ -327,6 +328,32 @@ class TvOnboardingTest {
         navigation.navBackStack.replaceStack(listOf(WelcomeKey, OnboardingKey))
         onboarding.back()
         assertEquals(Sources, onboarding.step.value)
+    }
+
+    @Test
+    fun a_restore_that_was_running_is_known_until_the_setup_is_over() {
+        onboarding.start(withPhone = false)
+        assertFalse(onboarding.wasRestoring)
+        isRestoring = true
+        var state = Bundle().also(onboarding::saveTo)
+        isRestoring = false
+        // Android can end the app again before the user has seen it
+        repeat(2) {
+            newProcess(state)
+            assertTrue(onboarding.goOn())
+            assertTrue(onboarding.wasRestoring)
+            navigation.navBackStack.replaceStack(listOf(WelcomeKey, OnboardingKey))
+            state = Bundle().also(onboarding::saveTo)
+        }
+        navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+        onboarding.start(withPhone = false)
+        assertFalse(onboarding.wasRestoring)
+        // At home nothing is kept
+        navigation.navBackStack.replaceStack(listOf(TvHome))
+        isRestoring = true
+        newProcess(Bundle().also(onboarding::saveTo))
+        assertFalse(onboarding.goOn())
+        assertFalse(onboarding.wasRestoring)
     }
 
     @Test
