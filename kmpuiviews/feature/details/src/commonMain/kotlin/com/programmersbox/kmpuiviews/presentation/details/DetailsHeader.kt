@@ -107,6 +107,8 @@ internal fun DetailsHeader(
     modifier: Modifier = Modifier,
     possibleDescription: @Composable () -> Unit = {},
     moodRow: @Composable () -> Unit = {},
+    showCover: Boolean,
+    onShowCoverChange: (Boolean) -> Unit,
     onPaletteSet: (Palette) -> Unit,
     blurHash: BitmapPainter? = null,
     onBitmapSet: (ImageBitmap) -> Unit = {},
@@ -117,12 +119,10 @@ internal fun DetailsHeader(
 
     val imageUrl = model.imageUrl
 
-    var imagePopup by remember { mutableStateOf(false) }
-
-    if (imagePopup) {
+    if (showCover) {
         AlertDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
-            onDismissRequest = { imagePopup = false },
+            onDismissRequest = { onShowCoverChange(false) },
             title = { Text(model.title, modifier = Modifier.padding(4.dp)) },
             text = {
                 ImageLoaderChoice(
@@ -137,7 +137,7 @@ internal fun DetailsHeader(
                         .defaultMinSize(ComposableUtils.IMAGE_WIDTH, ComposableUtils.IMAGE_HEIGHT)
                 )
             },
-            confirmButton = { TextButton(onClick = { imagePopup = false }) { Text(stringResource(Res.string.done)) } }
+            confirmButton = { TextButton(onClick = { onShowCoverChange(false) }) { Text(stringResource(Res.string.done)) } }
         )
     }
 

@@ -82,7 +82,6 @@ import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
 import com.programmersbox.kmpuiviews.presentation.components.addedToListsMessage
-import com.programmersbox.kmpuiviews.presentation.components.ShareViaQrCode
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -161,6 +160,7 @@ internal fun DetailActions(
     navController: NavigationActions,
     scope: CoroutineScope,
     info: KmpInfoModel,
+    ui: DetailsUiState,
     isSaved: Boolean,
     dao: ItemDao,
     isFavorite: Boolean,
@@ -176,16 +176,14 @@ internal fun DetailActions(
 ) {
     val uriHandler = LocalUriHandler.current
 
-    var showDropDown by remember { mutableStateOf(false) }
-
-    val dropDownDismiss = { showDropDown = false }
+    val dropDownDismiss = { ui.showMenu = false }
 
     val shouldCheck by koinInject<NewSettingsHandling>()
         .mediaCheckerSettings
         .rememberPreference()
 
     DropdownMenu(
-        expanded = showDropDown,
+        expanded = ui.showMenu,
         onDismissRequest = dropDownDismiss,
     ) {
         RefreshMenuItem(isRefreshing = isRefreshing, onRefresh = onRefresh, dismiss = dropDownDismiss)
@@ -303,32 +301,21 @@ internal fun DetailActions(
 
     customActions()
 
-    ShareButton(info = info)
+    ShareButton(onClick = { ui.showShare = true })
 
     genericInfo.DetailActions(infoModel = info, tint = LocalContentColor.current)
 
-    IconButton(onClick = { showDropDown = true }) {
+    IconButton(onClick = { ui.showMenu = true }) {
         Icon(Icons.Default.MoreVert, null)
     }
 }
 
 @Composable
 internal fun ShareButton(
-    info: KmpInfoModel,
+    onClick: () -> Unit,
 ) {
-    var showQr by remember { mutableStateOf(false) }
-    if (showQr) {
-        ShareViaQrCode(
-            url = info.url,
-            title = info.title,
-            imageUrl = info.imageUrl,
-            apiService = info.source.serviceName,
-            onClose = { showQr = false }
-        )
-    }
-
     IconButton(
-        onClick = { showQr = true }
+        onClick = onClick
     ) { Icon(Icons.Default.Share, null) }
 }
 

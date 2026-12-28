@@ -110,6 +110,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 @Composable
 fun DetailsViewLandscape(
     info: KmpInfoModel,
+    ui: DetailsUiState,
     isSaved: Boolean,
     shareChapter: Boolean,
     chapters: List<ChapterWatched>,
@@ -122,7 +123,6 @@ fun DetailsViewLandscape(
     blurHash: BitmapPainter? = null,
     onBitmapSet: (ImageBitmap) -> Unit = {},
     detailsActions: DetailsActions,
-    notesVm: DetailsNotesViewModel,
     downloadStates: Map<String, ChapterDownloadUiState>,
     translationStates: Map<String, ChapterTranslationUiState>,
     canTranslate: Boolean,
@@ -137,30 +137,18 @@ fun DetailsViewLandscape(
         .observeChapterDownloadStates(info.chapters, info.title.ifBlank { info.url })
         .collectAsStateWithLifecycle(emptyMap())
 
-    var reverseChapters by remember { mutableStateOf(false) }
-
     val notifier = koinInject<InAppNotifier>()
     val listState = rememberLazyListState()
 
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
 
-    var showLists by remember { mutableStateOf(false) }
     val notesPanelToggle = LocalNotesPanelToggle.current
-    var showNoteSheet by remember { mutableStateOf(false) }
 
     val selection = detailsActions.selection
     val isSelecting = selection.selectedUrls.isNotEmpty()
 
     BackHandler(isSelecting) { selection.onClear() }
-
-    AddToList(
-        showLists = showLists,
-        showListsChange = { showLists = it },
-        info = info,
-        listDao = listDao,
-        scope = scope,
-    )
 
     OtakuScaffold(
         topBar = {
@@ -199,13 +187,14 @@ fun DetailsViewLandscape(
                                 navController = navController,
                                 scope = scope,
                                 info = info,
+                                ui = ui,
                                 isSaved = isSaved,
                                 dao = dao,
                                 isFavorite = isFavorite,
                                 canNotify = canNotify,
                                 notifyAction = detailsActions.notifyChange,
-                                onReverseChaptersClick = { reverseChapters = !reverseChapters },
-                                onShowLists = { showLists = true },
+                                onReverseChaptersClick = { ui.reverseChapters = !ui.reverseChapters },
+                                onShowLists = { ui.showLists = true },
                                 addToForLater = {
                                     scope.launch {
                                         val result = AppConfig.forLaterUuid?.let {
@@ -230,7 +219,7 @@ fun DetailsViewLandscape(
                                         if (result) notifier.success(message) else notifier.info(message)
                                     }
                                 },
-                                onNoteClick = { notesPanelToggle?.invoke() ?: run { showNoteSheet = true } },
+                                onNoteClick = { notesPanelToggle?.invoke() ?: run { ui.showNote = true } },
                                 isRefreshing = detailsActions.isRefreshing(),
                                 onRefresh = detailsActions.refresh,
                             )
@@ -245,9 +234,10 @@ fun DetailsViewLandscape(
     ) { p ->
         DetailsLandscapeContent(
             info = info,
+            ui = ui,
             shareChapter = shareChapter,
-            reverseChapters = reverseChapters,
-            onReverse = { reverseChapters = it },
+            reverseChapters = ui.reverseChapters,
+            onReverse = { ui.reverseChapters = it },
             description = description,
             onTranslateDescription = onTranslateDescription,
             chapters = chapters,
@@ -260,9 +250,6 @@ fun DetailsViewLandscape(
             blurHash = blurHash,
             onBitmapSet = onBitmapSet,
             detailsActions = detailsActions,
-            notesVm = notesVm,
-            showNoteSheet = showNoteSheet,
-            onNoteSheetDismiss = { showNoteSheet = false },
             downloadStates = downloadStates,
             translationStates = translationStates,
             canTranslate = canTranslate,
@@ -280,6 +267,7 @@ fun DetailsViewLandscape(
 @Composable
 private fun DetailsLandscapeContent(
     info: KmpInfoModel,
+    ui: DetailsUiState,
     shareChapter: Boolean,
     isFavorite: Boolean,
     isSaved: Boolean,
@@ -295,9 +283,6 @@ private fun DetailsLandscapeContent(
     blurHash: BitmapPainter? = null,
     onBitmapSet: (ImageBitmap) -> Unit = {},
     detailsActions: DetailsActions,
-    notesVm: DetailsNotesViewModel,
-    showNoteSheet: Boolean,
-    onNoteSheetDismiss: () -> Unit,
     downloadStates: Map<String, ChapterDownloadUiState>,
     translationStates: Map<String, ChapterTranslationUiState>,
     canTranslate: Boolean,
@@ -309,36 +294,8 @@ private fun DetailsLandscapeContent(
     val scope = rememberCoroutineScope()
     val readUrls = remember(chapters) { chapters.mapTo(HashSet()) { it.url } }
     val dao = LocalItemDao.current
-    var showLists by remember { mutableStateOf(false) }
-
     val settingsHandling = koinInject<NewSettingsHandling>()
     val swipeBehavior by settingsHandling.detailsChapterSwipeBehavior.rememberPreference()
-
-    AddToList(
-        showLists = showLists,
-        showListsChange = { showLists = it },
-        info = info,
-        listDao = koinInject(),
-        scope = scope,
-    )
-
-    val currentNote by notesVm.note.collectAsStateWithLifecycle()
-
-    if (showNoteSheet) {
-        NoteBottomSheet(
-            note = currentNote,
-            itemTitle = info.title,
-            ai = notesVm.ai,
-            onDismiss = { content ->
-                notesVm.saveNote(content = content)
-                onNoteSheetDismiss()
-            },
-            onDelete = {
-                notesVm.deleteNote()
-                onNoteSheetDismiss()
-            }
-        )
-    }
 
     val state = rememberListDetailPaneScaffoldNavigator<Int>()
 
@@ -364,7 +321,7 @@ private fun DetailsLandscapeContent(
                 bottomBar = {
                     DetailBottomBar(
                         navController = LocalNavActions.current,
-                        onShowLists = { showLists = true },
+                        onShowLists = { ui.showLists = true },
                         info = info,
                         customActions = {},
                         removeFromSaved = {
@@ -413,7 +370,9 @@ private fun DetailsLandscapeContent(
                         onPaletteSet = onPaletteSet,
                         blurHash = blurHash,
                         onBitmapSet = onBitmapSet,
-                        moodRow = { MoodRow(moods, info.title) },
+                        moodRow = { MoodRow(moods) },
+                        showCover = ui.showCover,
+                        onShowCoverChange = { ui.showCover = it },
                         possibleDescription = {
                             Column(Modifier.navStaggerIn(1)) {
                                 if (info.description.isNotEmpty()) {
