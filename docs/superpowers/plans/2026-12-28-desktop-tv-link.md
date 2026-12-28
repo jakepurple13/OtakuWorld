@@ -327,6 +327,9 @@ that was just linked plays the episode at once. The local player pauses first an
 window width it shows only the ring. In the remote, Space plays and pauses, and the left and right arrows jump 10 s. The
 position moves between the TV's messages without redrawing the toolbar.
 
+If the remote shows a picture, it is the desktop's own poster of the title. The address that the TV sends is not loaded: a bad TV
+could make the computer ask any address in the home network.
+
 - [ ] Write the failing tests: `noChipWithoutATv`; `theRemoteDoesWhatItsButtonsSay`; `noVolumeIfTheTvDoesNotAllowIt`;
       `draggingTheTimelineSeeksOnce`; `spaceInATextFieldTypesASpace`; `aLostConnectionSaysSo`; `everyWindowShowsTheSame`;
       `mangaWorldHasNoChip` (its Koin graph has no such entry)
@@ -416,3 +419,27 @@ process. `TvAppearanceTest` takes 139 s for 15 tests, then `TvRootTest` 78 s, `S
       times.
 - [ ] Run it once with 2 processes, which is what a small CI machine gets. Expected: PASS.
 - [ ] Commit: `test(tv): run the tests in parallel and stop needless waiting`
+
+### Task 14: What a linked computer may do
+
+Added after the security review of the linking part, 2026-12-28. Done right after Task 8.
+
+**Files:**
+- Modify: `TV/link/LinkServer.kt`, `TV/link/LinkSocket.kt`, the TV's `LinkedPhone`, `SHARED/jvmAndroidShared/PKG/link/TvLink.kt`,
+  `SHARED/commonMain/PKG/link/LinkMessages.kt`, `SHARED/jvmAndroidShared/PKG/cast/CastMediaServer.kt`
+- Test: `LinkServerTest`, `TvLinkToServerTest`, `TvLinkTest`, `CastMediaServerTest`
+
+The spec has no setup and no backup from a computer, and the TV's question says "play and type". Today only the desktop app keeps to
+that; the TV has to.
+
+- [ ] `LinkedPhone` gets `isComputer: Boolean = false`, true for one linked by number; entries saved before stay phones. The TV drops
+      `SetupStart`, `SetupData`, `SetupEnd`, `SetupPassword` and `BackupReply` from a computer, and never offers it as a place for a
+      backup, whatever its login says. The desktop logs in with `takesBackups = false`. Test: a computer links, logs in again and
+      sends a whole setup; nothing arrives, and it isn't offered for a backup. A phone still can do both.
+- [ ] The TV refuses a WebSocket with an `Origin` header, which only web pages send. Test: refused with one; phone and desktop
+      clients still connect.
+- [ ] `Welcome` gets `tvId: String? = null`. After a match the desktop saves that ID, once its form is checked, rather than the one
+      of the announcement. An old TV without it: the announced one, as today. Tests for both, and for a wrong form.
+- [ ] `CastMediaServer` answers at most 32 connections at once and closes any more, on phone and desktop. Test: a flood of open
+      connections leaves the server working once they close, and seeking in a video still works.
+- [ ] Commit: `fix(tv): let a linked computer only play and type`
