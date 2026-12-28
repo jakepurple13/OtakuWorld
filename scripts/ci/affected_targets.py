@@ -51,6 +51,7 @@ FULL_BUILD = [
 WORKFLOW_TARGETS = {
     ".github/workflows/mangaworld_build.yaml": ["mangaworld"],
     ".github/workflows/animeworld_build.yaml": ["animeworld"],
+    ".github/workflows/animeworldtv_build.yaml": ["animeworldtv"],
     ".github/workflows/novelworld_build.yaml": ["novelworld"],
     ".github/workflows/mangaworld_desktop_build.yaml": ["mangaworld_desktop"],
     ".github/workflows/animeworld_desktop_build.yaml": ["animeworld_desktop"],
@@ -175,7 +176,7 @@ def affected(files: list[str], graph: Graph) -> Result:
             continue
         project = graph.project_for(path)
         if project is None:
-            continue  # root files, modules CI doesn't build (app/, animeworldtv/, ...)
+            continue  # root files, modules CI doesn't build (app/, ...)
         change = graph.classify(project, path[len(graph.projects[project]["dir"]) + 1:])
         if change is not None:
             graph.apply(change, result, path)

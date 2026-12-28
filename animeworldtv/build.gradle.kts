@@ -11,6 +11,29 @@ android {
 
     defaultConfig {
         applicationId = "com.programmersbox.animeworldtv"
+
+        providers.gradleProperty("releaseAbis").orNull?.let { abis ->
+            ndk { abiFilters += abis.split(",") }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            //For testing
+            if (System.getenv("CI") == null)
+                signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    // The APK is sideloaded from GitHub, so compress dex and native libs to shrink the download.
+    // Costs extra install-time extraction and on-disk space.
+    packaging {
+        dex.useLegacyPackaging = true
+        jniLibs.useLegacyPackaging = true
+        // The barcode scanner's library: a TV has no camera, and the shared code only loads it to scan
+        jniLibs.excludes += "**/libbarhopper_v3.so"
     }
 
     testOptions.unitTests.isIncludeAndroidResources = true
