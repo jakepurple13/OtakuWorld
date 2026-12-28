@@ -17,11 +17,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.programmersbox.animeworldtv.extensions.Question
 import com.programmersbox.animeworldtv.extensions.QuestionPanel
+import com.programmersbox.animeworldtv.settings.ChoiceRow
 import com.programmersbox.animeworldtv.settings.InfoRow
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SectionContent
 import com.programmersbox.animeworldtv.settings.SettingsRows
-import com.programmersbox.animeworldtv.settings.StepRow
 import com.programmersbox.animeworldtv.settings.SwitchRow
 import com.programmersbox.animeworldtv.settings.incognitoCount
 import com.programmersbox.animeworldtv.settings.rememberSave
@@ -35,17 +35,13 @@ import com.programmersbox.telemetry.CrashReporter
 import com.programmersbox.telemetry.events.HistoryCleared
 import org.koin.compose.koinInject
 
-/** As it is stored. The phone has every number up to [MAX_LIMIT]. */
+/** As it is stored. The phone has every number up to 100. */
 private const val NO_LIMIT = -1
-private const val MAX_LIMIT = 100
-private const val LIMIT_STEP = 10
+private val Limits = listOf(NO_LIMIT, 100, 50, 20, 10, 0)
 
-/** The next multiple of ten, also from a limit between two of them. "No limit" comes after the highest. */
-internal fun stepHistoryLimit(limit: Int, up: Boolean): Int = when {
-    limit == NO_LIMIT -> if (up) NO_LIMIT else MAX_LIMIT
-    up -> if (limit >= MAX_LIMIT) NO_LIMIT else (limit / LIMIT_STEP + 1) * LIMIT_STEP
-    else -> ((limit - 1).coerceAtLeast(0) / LIMIT_STEP * LIMIT_STEP).coerceAtMost(MAX_LIMIT)
-}
+/** With the [stored] one, which can come from a phone. The most first. */
+private fun limits(stored: Int) =
+    if (stored in Limits) Limits else (Limits + stored).sortedByDescending { if (it == NO_LIMIT) Int.MAX_VALUE else it }
 
 private fun limitText(limit: Int) = when (limit) {
     NO_LIMIT -> "No limit"
@@ -73,6 +69,7 @@ internal object PrivacySection : SectionContent {
         val analytics = koinInject<Analytics>()
         val crashReporter = koinInject<CrashReporter>()
         val save = rememberSave()
+        val clear = rememberSave(failed = "Couldn't clear the history")
         val limit = settings.historySave.stored { asFlow() }
         val sharesUsage = settings.shareUsageAnalytics.stored { asFlow() }
         val sendsCrashes = settings.sendCrashReports.stored { asFlow() }
@@ -90,13 +87,17 @@ internal object PrivacySection : SectionContent {
                 )
             )
             add(
-                StepRow(
+                // A choice, because one step too far on the way to another number would delete titles
+                ChoiceRow(
                     key = "limit",
                     title = "Keep in History",
                     detail = limitDetail(limit),
                     icon = Icons.Default.History,
-                    value = limitText(limit),
-                ) { up -> save { settings.historySave.update { stepHistoryLimit(it, up) } } }
+                    options = limits(limit),
+                    selected = limit,
+                    label = ::limitText,
+                    optionDetail = ::limitDetail,
+                ) { save { settings.historySave.set(it) } }
             )
             add(
                 OpenRow("clear", "Clear history", "Continue watching too", Icons.Default.DeleteSweep) {
@@ -108,7 +109,7 @@ internal object PrivacySection : SectionContent {
                         yes = "Clear",
                         icon = Icons.Default.Delete,
                     ) {
-                        save {
+                        clear {
                             historyDao.deleteAllRecentHistory()
                             historyDao.deleteAllContinueWatching()
                             analytics.log(HistoryCleared(HistoryCleared.ALL))

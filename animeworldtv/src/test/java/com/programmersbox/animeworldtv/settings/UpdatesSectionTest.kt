@@ -270,6 +270,30 @@ class UpdatesSectionTest {
     }
 
     @Test
+    fun a_reset_that_does_not_end_can_be_pressed_again() {
+        runBlocking { settings.mediaCheckerSettings.set(checks().copy(shouldRun = true)) }
+        show()
+        down(6)
+        waitForFocus("Reset update checks")
+        onChecksOn = CompletableDeferred()
+        ok()
+        compose.runUntil { !checks().shouldRun }
+        // What it waits for never comes
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.runUntil { messages().isNotEmpty() }
+        assertEquals(listOf("Couldn't reset the update checks"), messages())
+        row("Check for new episodes").assertIsOff()
+        waitForFocus("Reset update checks")
+
+        onChecksOn = CompletableDeferred(Unit)
+        ok()
+        compose.runUntil { messages().size == 2 }
+        assertEquals("Update checks were reset", messages().first())
+        assertEquals(true, checks().shouldRun)
+        waitForFocus("Reset update checks")
+    }
+
+    @Test
     fun skipped_sources() {
         skipped.value = setOf("package.Beni")
         show(SkippedSourcesKey)

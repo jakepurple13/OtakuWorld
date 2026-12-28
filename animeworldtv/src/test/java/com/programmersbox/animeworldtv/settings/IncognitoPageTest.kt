@@ -21,6 +21,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.viewModelScope
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.extensions.UntrustedSource
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
@@ -145,7 +146,9 @@ class IncognitoPageTest {
         }
         compose.setContent {
             CompositionLocalProvider(LocalNavActions provides navigation) {
-                TvTheme { IncognitoPage(itemDao, sources, favorites, IncognitoRepository(itemDao, alerter), listsOfPage ?: lists.repository) }
+                WithNotifier {
+                    TvTheme { IncognitoPage(itemDao, sources, favorites, IncognitoRepository(itemDao, alerter), listsOfPage ?: lists.repository) }
+                }
             }
         }
     }
@@ -359,13 +362,17 @@ class IncognitoPageTest {
         listsOfPage = listsFrom(flow { if (isBroken) error("The database is locked") else emit(emptyList()) })
         install("package.ame" to Source("ame"))
         mark("https://day.example/1", "Day")
+        // Like a package, and still the address of a title
+        mark("night.1", "Night")
         show()
         waitForFocus("ame")
-        compose.runUntil { switches() == 2 }
+        compose.runUntil { switches() == 3 }
         rowOf("day.example").assert(hasText("A title")).assertIsOn()
+        row("An extension").assertIsOn()
         assertFalse(isSaid("Day"))
+        assertFalse(isSaid("Night"))
         isBroken = false
-        compose.runUntil { isSaid("Day") }
+        compose.runUntil { isSaid("Day") && isSaid("Night") }
     }
 
     @Test

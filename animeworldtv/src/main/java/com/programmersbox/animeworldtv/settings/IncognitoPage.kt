@@ -96,9 +96,11 @@ internal fun incognitoCount(): Int? {
 
 /** @param locked what is in a locked list, whatever other list it is in too. Null if that can't be read. */
 private class TitleNames(private val locked: Set<String>?) {
-    /** Null if the name may not be shown. */
-    fun of(row: IncognitoSource, isPackage: Boolean): String? = row.name.takeIf {
-        if (locked == null) isPackage else row.source !in locked
+    fun of(row: IncognitoSource, isPackage: Boolean): String = when {
+        // Also what looks like a package can be the address of a title
+        locked == null -> if (isPackage) "An extension" else "A title"
+        row.source in locked -> "A title"
+        else -> row.name
     }
 }
 
@@ -150,7 +152,7 @@ fun IncognitoPage(
         val isPackage = isPackage(key)
         SwitchRow(
             key = key,
-            title = titleNames.of(other, isPackage) ?: "A title",
+            title = titleNames.of(other, isPackage),
             detail = if (isPackage) {
                 "Its extension isn't installed or doesn't run. While this is on, everything without a source is hidden."
             } else {

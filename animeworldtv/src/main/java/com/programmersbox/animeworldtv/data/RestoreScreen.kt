@@ -90,7 +90,7 @@ fun RestoreContentsScreen(
     var question by remember { mutableStateOf<Question?>(null) }
     var isStillThere by remember { mutableStateOf(false) }
     val navActions = LocalNavActions.current
-    val save = rememberSave()
+    val save = rememberSave(failed = "Couldn't delete that")
 
     AccountPage(
         title = "Restore",

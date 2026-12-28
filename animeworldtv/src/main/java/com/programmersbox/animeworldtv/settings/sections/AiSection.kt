@@ -112,6 +112,20 @@ private fun ModelTile.stateText(progress: TileState.Downloading?, isOnline: Bool
 /** With what the runtime writes next to it. Null for a model that Android has itself. */
 private val ModelTile.space: String? get() = ModelCatalog.spec(id)?.let { sizeText(it.spaceBytes) }
 
+/** @param size and [space] null if they aren't known */
+internal fun downloadText(size: String?, space: String?): String = listOfNotNull(
+    when {
+        size != null && space != null -> "Downloads $size and takes $space of the TV's storage in all."
+        size != null -> "Downloads $size."
+        space != null -> "Takes $space of the TV's storage in all."
+        else -> null
+    },
+    "The download goes on when you leave this page.",
+).joinToString(" ")
+
+internal fun deleteText(space: String?): String =
+    listOfNotNull(space?.let { "This frees up to $it." }, "You can download it again.").joinToString(" ")
+
 /** Null until it is known. */
 @Composable
 private fun TvAi.rememberRuns(): Boolean? = produceState(if (fits) null else false, this) { value = runs() }.value
@@ -199,8 +213,7 @@ private fun Models(modifier: Modifier) {
         subtitle = when {
             tile == null -> null
             tile.state != TileState.NotSetUp -> tile.stateText()
-            else -> "Downloads ${sizeText(tile.sizeBytes ?: 0)} and takes ${tile.space} of the TV's storage in all. " +
-                "The download goes on when you leave this page."
+            else -> downloadText(tile.sizeBytes?.let(::sizeText), tile.space)
         },
         items = if (tile == null) emptyList() else panelActions(tile, tiles).mapNotNull { action ->
             val label = action.label ?: return@mapNotNull null
@@ -208,7 +221,7 @@ private fun Models(modifier: Modifier) {
                 if (action == PanelAction.Remove) {
                     question = Question(
                         title = "Delete ${tile.name}?",
-                        text = "This frees up to ${tile.space}. You can download it again.",
+                        text = deleteText(tile.space),
                         yes = "Delete",
                         icon = Icons.Default.Delete,
                     ) { viewModel.onPanelAction(action, tile.id) }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.home.TvHome
@@ -22,7 +23,7 @@ class DataPage(private val compose: AndroidComposeTestRule<*, out ComponentActiv
 
     fun show(page: @Composable () -> Unit) = compose.setContent {
         CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
-            TvTheme { page() }
+            WithNotifier { TvTheme { page() } }
         }
     }
 

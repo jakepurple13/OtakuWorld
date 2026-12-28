@@ -345,11 +345,14 @@ private class SwitchPresses {
     /** What the last press asked for. Null once that is what is stored. */
     private var asked: Boolean? = null
     private var time = 0L
+    private var failures = 0
 
     /** @param on what is stored, which can still be older than what the last presses asked for */
     fun next(on: Boolean, now: Long): Boolean {
-        val last = asked.takeIf { now - time < QUICK_PRESS_MILLIS } ?: on
+        // What wasn't stored won't come
+        val last = asked.takeIf { now - time < QUICK_PRESS_MILLIS && failures == failedSaves } ?: on
         time = now
+        failures = failedSaves
         return (!last).also { asked = it }
     }
 

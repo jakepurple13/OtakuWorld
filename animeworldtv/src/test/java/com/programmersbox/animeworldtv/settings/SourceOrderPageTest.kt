@@ -14,6 +14,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -83,7 +84,7 @@ class SourceOrderPageTest {
         val names = listOf("Ame", "Beni", "Cha", "Dango") + List((count - 4).coerceAtLeast(0)) { "Source $it" }
         install(names.take(count).map { Source(it) })
         stored.value = names.take(count).mapIndexed { index, name -> SourceOrder("package.$name", name, index) }
-        compose.setContent { TvTheme { if (shown) SourceOrderPage(sources, itemDao) } }
+        compose.setContent { WithNotifier { TvTheme { if (shown) SourceOrderPage(sources, itemDao) } } }
         waitForFocus("Ame")
     }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.programmersbox.animeworldtv.extensions.FakeSource
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -22,7 +24,6 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.PlayerSection
 import com.programmersbox.animeworldtv.settings.sections.PrivacySection
-import com.programmersbox.animeworldtv.settings.sections.stepHistoryLimit
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
@@ -65,6 +66,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -191,48 +193,59 @@ class PrivacySectionTest {
         assertEquals(Screen.IncognitoScreen, navigation.backStack.last())
     }
 
+    private fun focused() = compose.onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+
+    /** The rows of the open panel, from the first one. Focus is on the last one afterwards. */
+    private fun choices(): List<String> {
+        compose.press(Key.DirectionUp, times = 8)
+        return generateSequence(focused()) { last ->
+            compose.press(Key.DirectionDown)
+            focused().takeIf { it != last }
+        }.toList()
+    }
+
     @Test
     fun history_limit() {
         show()
         goDownTo("Keep in History")
         // The phone's default
         waitForValue("Keep in History", "50 titles")
-        compose.press(Key.DirectionRight)
-        waitForValue("Keep in History", "60 titles")
-        assertEquals(60, limit())
-        compose.press(Key.DirectionRight, times = 4)
-        waitForValue("Keep in History", "100 titles")
-        compose.press(Key.DirectionRight)
-        waitForValue("Keep in History", "No limit")
-        assertEquals(-1, limit())
-        compose.press(Key.DirectionRight)
-        waitForValue("Keep in History", "No limit")
-        compose.press(Key.DirectionLeft)
-        waitForValue("Keep in History", "100 titles")
-
         row("Keep in History").assert(hasText("Older titles go the next time you watch something"))
+        // Nothing is deleted on the way to another number
         compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionLeft)
+        assertEquals(50, limit())
+        compose.press(Key.DirectionRight)
+        goDownTo("Keep in History")
+
+        ok()
+        waitForFocus("50 titles")
+        assertEquals(listOf("No limit", "100 titles", "50 titles", "20 titles", "10 titles", "Nothing"), choices())
+        compose.press(Key.DirectionUp, times = 5)
+        ok()
+        compose.runUntil { limit() == -1 }
         waitForValue("Keep in History", "No limit")
+        waitForFocus("Keep in History")
         row("Keep in History").assert(hasText("Older titles stay"))
-        compose.press(Key.DirectionLeft, times = 11)
+
+        ok()
+        waitForFocus("No limit")
+        compose.press(Key.DirectionDown, times = 5)
+        ok()
+        compose.runUntil { limit() == 0 }
         waitForValue("Keep in History", "Nothing")
         row("Keep in History").assert(hasText("All of them go the next time you watch something. Continue watching stays."))
-
-        // From a phone, whose steps are smaller
-        runBlocking { DataStoreHandling().historySave.set(37) }
-        waitForValue("Keep in History", "37 titles")
-        compose.press(Key.DirectionRight)
-        waitForValue("Keep in History", "40 titles")
     }
 
     @Test
-    fun a_limit_between_two_steps_goes_to_the_next_one() {
-        assertEquals(listOf(40, 30), listOf(true, false).map { stepHistoryLimit(37, up = it) })
-        assertEquals(listOf(10, 0), listOf(true, false).map { stepHistoryLimit(1, up = it) })
-        assertEquals(listOf(100, 90), listOf(true, false).map { stepHistoryLimit(99, up = it) })
-        assertEquals(listOf(10, 0), listOf(true, false).map { stepHistoryLimit(0, up = it) })
-        assertEquals(listOf(-1, 90), listOf(true, false).map { stepHistoryLimit(100, up = it) })
-        assertEquals(listOf(-1, 100), listOf(true, false).map { stepHistoryLimit(-1, up = it) })
+    fun a_history_limit_of_the_phone_is_one_of_the_choices() {
+        runBlocking { DataStoreHandling().historySave.set(37) }
+        show()
+        goDownTo("Keep in History")
+        waitForValue("Keep in History", "37 titles")
+        ok()
+        waitForFocus("37 titles")
+        assertEquals(listOf("No limit", "100 titles", "50 titles", "37 titles", "20 titles", "10 titles", "Nothing"), choices())
     }
 
     @Test
@@ -294,6 +307,30 @@ class PrivacySectionTest {
         compose.onNode(nextStart).assertDoesNotExist()
         goDownTo("Never sent")
         row("Never sent").assert(hasText("Titles, links, searches", substring = true))
+    }
+
+    @Test
+    fun a_setting_that_cannot_be_stored_says_so_and_can_be_pressed_again() {
+        hasTelemetry = true
+        var isFull = true
+        val works = otakuDataStore
+        otakuDataStore = object : DataStore<Preferences> by works {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                if (isFull) throw IOException("No space left on device") else works.updateData(transform)
+        }
+        show()
+        goDownTo("Usage")
+        ok()
+        compose.runUntil { notifier.banners.value.isNotEmpty() }
+        assertEquals(listOf("Couldn't save that"), notifier.banners.value.map { it.title })
+        row("Usage").assertIsOn()
+
+        // At once, and it asks for the same again
+        isFull = false
+        ok()
+        compose.runUntil { runBlocking { !DataStoreHandling().shareUsageAnalytics.get() } }
+        compose.waitForIdle()
+        row("Usage").assertIsOff()
     }
 
     @Test

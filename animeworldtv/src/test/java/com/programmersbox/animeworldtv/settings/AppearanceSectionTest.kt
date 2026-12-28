@@ -65,6 +65,8 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
 import com.programmersbox.kmpuiviews.utils.backupproccesor.BackupSettingsProcessor
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import java.io.IOException
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
@@ -130,6 +132,7 @@ class AppearanceSectionTest {
                 single { settings }
                 single { TvAppearance(get()) }
                 single { DataStoreHandling() }
+                single<InAppNotifier> { DefaultInAppNotifier() }
             })
         }
         compose.setContent {

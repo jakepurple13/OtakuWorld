@@ -37,8 +37,12 @@ import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+
+/** How long a reset waits until the checks are on again. */
+private const val RESET_MILLIS = 15_000L
 
 private fun hours(count: Long) = if (count == 1L) "1 hour" else "$count hours"
 
@@ -70,6 +74,8 @@ internal object UpdatesSection : SectionContent {
         val sources by koinViewModel<UpdateSourcesViewModel>().rows.collectAsState()
         // A reset turns the checks off and on again. The rows stay meanwhile, or focus would leave the one that was pressed.
         var isResetting by remember { mutableStateOf(false) }
+        // They can still be off then, and its row stays for another try
+        var hasFailed by remember { mutableStateOf(false) }
         val isOn = checks?.shouldRun == true || isResetting
         val isOnNow by rememberUpdatedState(checks?.shouldRun == true)
         val scope = rememberCoroutineScope()
@@ -85,6 +91,7 @@ internal object UpdatesSection : SectionContent {
                     on = isOn,
                     onChange = {
                         isResetting = false
+                        hasFailed = false
                         viewModel.updateShouldCheck(it)
                     },
                 ),
@@ -138,18 +145,23 @@ internal object UpdatesSection : SectionContent {
                     icon = Icons.Default.RestartAlt,
                 ) {
                     if (isResetting) return@OpenRow
+                    val wasOn = isOnNow
                     isResetting = true
                     scope.launch {
                         try {
-                            viewModel.pruneWork()
-                            viewModel.restartUpdateChecks().join()
-                            notifier.success("Update checks were reset")
-                            snapshotFlow { isOnNow }.first { it }
+                            val isDone = withTimeoutOrNull(RESET_MILLIS) {
+                                viewModel.pruneWork()
+                                // After a reset that failed the checks are off, and the shared one does nothing then
+                                if (wasOn) viewModel.restartUpdateChecks().join() else viewModel.updateShouldCheck(true)
+                                snapshotFlow { isOnNow }.first { it }
+                            }
+                            hasFailed = isDone == null
+                            if (hasFailed) notifier.error("Couldn't reset the update checks") else notifier.success("Update checks were reset")
                         } finally {
                             isResetting = false
                         }
                     }
-                }.takeIf { isOn },
+                }.takeIf { isOn || hasFailed },
             ),
             modifier,
         )

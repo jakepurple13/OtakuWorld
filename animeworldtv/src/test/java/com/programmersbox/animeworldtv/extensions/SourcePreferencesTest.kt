@@ -31,6 +31,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceScreen
 import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
@@ -111,7 +112,7 @@ class SourcePreferencesTest {
         navigation.navigate(Screen.SourcePreferences(api.serviceName))
         compose.setContent {
             CompositionLocalProvider(LocalNavActions provides navigation) {
-                TvTheme { SourcePreferencesScreen(api.serviceName, sources, patience) }
+                WithNotifier { TvTheme { SourcePreferencesScreen(api.serviceName, sources, patience) } }
             }
         }
     }

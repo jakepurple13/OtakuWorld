@@ -6,25 +6,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 
-/** How long after a read that failed. */
+/** How long after a read that failed. Twice as long after each that follows, up to [MAX_AGAIN_MILLIS]. */
 private const val AGAIN_MILLIS = 2_000L
+private const val MAX_AGAIN_MILLIS = 60_000L
 
 /** Reads again after an error, which would end the changes. [onError] runs at each. */
-internal fun <T> Flow<T>.readAgain(onError: suspend () -> Unit = {}): Flow<T> = retryWhen { cause, _ ->
-    if (cause !is Exception) return@retryWhen false
-    Log.w("Settings", "Not read: ${cause::class.simpleName}")
-    onError()
-    delay(AGAIN_MILLIS)
-    true
+internal fun <T> Flow<T>.readAgain(onError: suspend () -> Unit = {}): Flow<T> = flow {
+    var wait = AGAIN_MILLIS
+    emitAll(
+        onEach { wait = AGAIN_MILLIS }.retryWhen { cause, _ ->
+            if (cause !is Exception) return@retryWhen false
+            Log.w("Settings", "Not read: ${cause::class.simpleName}")
+            onError()
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(MAX_AGAIN_MILLIS)
+            true
+        }
+    )
 }
 
 /**
@@ -37,11 +49,20 @@ internal fun <H : Any, T : Any> H.stored(flow: H.() -> Flow<T>): T? {
     return value
 }
 
-/** Runs what stores a setting, in the order of the calls and to its end, also when the page closes right after it. */
+/** How often something wasn't stored. Only for the main thread. */
+internal var failedSaves = 0
+    private set
+
+/**
+ * Runs what stores a setting, in the order of the calls and to its end, also when the page closes right after it.
+ *
+ * @param failed what the user is told when it didn't work
+ */
 @Composable
-internal fun rememberSave(): (suspend () -> Unit) -> Unit {
+internal fun rememberSave(failed: String = "Couldn't save that"): (suspend () -> Unit) -> Unit {
     val scope = rememberCoroutineScope()
-    return remember(scope) {
+    val notifier = koinInject<InAppNotifier>()
+    return remember(scope, notifier, failed) {
         { store ->
             // Starts at once, or closing the page could come before it
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -52,6 +73,9 @@ internal fun rememberSave(): (suspend () -> Unit) -> Unit {
                 } catch (e: Exception) {
                     // The row still shows what is stored
                     Log.w("Settings", "Not stored: ${e::class.simpleName}")
+                    failedSaves++
+                    // One at a time, or holding a key would fill the screen with them
+                    notifier.error(failed, key = "save")
                 }
             }
         }

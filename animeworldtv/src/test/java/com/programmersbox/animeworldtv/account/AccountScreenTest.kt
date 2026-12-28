@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.LinkedPhone
 import com.programmersbox.animeworldtv.link.LinkedPhones
@@ -363,7 +364,7 @@ class AccountScreenTest {
 
     @Test
     fun advanced() {
-        compose.setContent { TvTheme { SyncAdvancedScreen(repository) } }
+        compose.setContent { WithNotifier { TvTheme { SyncAdvancedScreen(repository) } } }
         // As a phone can have set it
         waitForFocus("7 minutes")
         compose.press(Key.DirectionRight)

@@ -24,6 +24,8 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.AiSection
+import com.programmersbox.animeworldtv.settings.sections.deleteText
+import com.programmersbox.animeworldtv.settings.sections.downloadText
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
@@ -329,6 +331,16 @@ class AiSectionTest {
         ok()
         compose.runUntil { models.calls.last() == "remove Qwen3Light" }
         waitForFocus("Qwen3 Light")
+    }
+
+    @Test
+    fun a_size_that_is_not_known_is_left_out() {
+        val end = "The download goes on when you leave this page."
+        assertEquals("Downloads 1 GB and takes 2 GB of the TV's storage in all. $end", downloadText("1 GB", "2 GB"))
+        assertEquals("Downloads 1 GB. $end", downloadText("1 GB", null))
+        assertEquals(end, downloadText(null, null))
+        assertEquals("This frees up to 2 GB. You can download it again.", deleteText("2 GB"))
+        assertEquals("You can download it again.", deleteText(null))
     }
 
     @Test

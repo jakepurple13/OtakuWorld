@@ -155,7 +155,7 @@ class TvStorage(
 @Composable
 fun StorageScreen(storage: TvStorage = koinInject()) {
     val stored by remember(storage) { storage.observe() }.collectAsStateWithLifecycle(null)
-    val save = rememberSave()
+    val save = rememberSave(failed = "Couldn't delete that")
     var running by remember { mutableStateOf<String?>(null) }
     // The key of the row where something couldn't be deleted
     var failed by remember { mutableStateOf<String?>(null) }

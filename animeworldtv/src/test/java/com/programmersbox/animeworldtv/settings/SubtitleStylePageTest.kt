@@ -26,6 +26,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleColor
 import com.programmersbox.anime.shared.subtitles.SubtitleEdge
 import com.programmersbox.anime.shared.subtitles.SubtitleFont
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
+import com.programmersbox.animeworldtv.WithNotifier
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -58,7 +59,7 @@ class SubtitleStylePageTest {
     private fun style() = runBlocking { repository.style.first() }
 
     private fun show() {
-        compose.setContent { TvTheme { SubtitleStylePage(repository) } }
+        compose.setContent { WithNotifier { TvTheme { SubtitleStylePage(repository) } } }
         compose.waitForIdle()
     }
 
