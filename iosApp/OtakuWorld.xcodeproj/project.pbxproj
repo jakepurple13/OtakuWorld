@@ -43,7 +43,7 @@
 		07A000000000000000000010 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Config; sourceTree = "<group>"; };
 		07A000000000000000000011 /* Scripts */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Scripts; sourceTree = "<group>"; };
 		07A000000000000000000012 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
-		07A000000000000000000013 /* OtakuWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OtakuWorldUITests; sourceTree = "<group>"; };
+		07A000000000000000000013 /* SharedUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = SharedUITests; sourceTree = "<group>"; };
 		07A000000000000000000103 /* MangaWorld */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MangaWorld; sourceTree = "<group>"; };
 		07A000000000000000000203 /* MangaWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MangaWorldUITests; sourceTree = "<group>"; };
 		07A000000000000000000403 /* NovelWorld */ = {isa = PBXFileSystemSynchronizedRootGroup; path = NovelWorld; sourceTree = "<group>"; };
@@ -59,7 +59,7 @@
 				07A000000000000000000010 /* Config */,
 				07A000000000000000000011 /* Scripts */,
 				07A000000000000000000012 /* Shared */,
-				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000013 /* SharedUITests */,
 				07A000000000000000000103 /* MangaWorld */,
 				07A000000000000000000203 /* MangaWorldUITests */,
 				07A000000000000000000403 /* NovelWorld */,
@@ -122,7 +122,7 @@
 				07A000000000000000000302 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000013 /* SharedUITests */,
 				07A000000000000000000203 /* MangaWorldUITests */,
 			);
 			name = MangaWorldUITests;
@@ -166,7 +166,7 @@
 				07A000000000000000000602 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000013 /* SharedUITests */,
 				07A000000000000000000503 /* NovelWorldUITests */,
 			);
 			name = NovelWorldUITests;
@@ -210,7 +210,7 @@
 				07A000000000000000000902 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				07A000000000000000000013 /* OtakuWorldUITests */,
+				07A000000000000000000013 /* SharedUITests */,
 				07A000000000000000000803 /* AnimeWorldUITests */,
 			);
 			name = AnimeWorldUITests;
