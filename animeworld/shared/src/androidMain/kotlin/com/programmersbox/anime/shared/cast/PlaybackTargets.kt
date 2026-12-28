@@ -45,9 +45,12 @@ class PlaybackTargets(
     /** From [chooseTv] until [stop]. Stays when the TV ends the session, whose error may still be on its way. */
     val chosenTv: StateFlow<String?> = _chosenTv.asStateFlow()
 
+    /** Only of the linked TV. Unlike [state], it leaves the Cast SDK alone. */
+    val tvState: StateFlow<CastUiState> get() = tv.state
+
     /** Null while the TV isn't used. */
-    private val tvState get() = if (chosenTv.value == null) null else tv.state.value.takeIf { it.connection.isActive }
-    private val current get() = if (tvState != null) tv else chromecast
+    private val activeTv get() = if (chosenTv.value == null) null else tv.state.value.takeIf { it.connection.isActive }
+    private val current get() = if (activeTv != null) tv else chromecast
 
     /**
      * Not a `stateIn`: the value must be right at once, as Chromecast's own is, and Chromecast's state must not be read before
@@ -57,7 +60,7 @@ class PlaybackTargets(
     override val state: StateFlow<CastUiState> = object : StateFlow<CastUiState> {
         override val value: CastUiState
             get() {
-                tvState?.let { return it }
+                activeTv?.let { return it }
                 val state = chromecast.state.value
                 val isHidden = state.connection == CastConnection.Unavailable || state.connection == CastConnection.NoDevices
                 return if (isHidden && tv.knownTvs.value.isNotEmpty()) state.copy(connection = CastConnection.Disconnected) else state
@@ -72,7 +75,7 @@ class PlaybackTargets(
     }
 
     override val playbackErrors: SharedFlow<String> = merge(
-        chromecast.playbackErrors.filter { tvState == null },
+        chromecast.playbackErrors.filter { activeTv == null },
         tv.playbackErrors.filter { chosenTv.value != null },
     ).shareIn(scope, SharingStarted.Eagerly)
 

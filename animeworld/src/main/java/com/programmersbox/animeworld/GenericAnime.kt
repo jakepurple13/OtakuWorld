@@ -96,6 +96,7 @@ import com.programmersbox.anime.shared.link.SetupSender
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.TvPairing
 import com.programmersbox.anime.shared.link.TvQrCode
+import com.programmersbox.anime.shared.link.TvSummary
 import com.programmersbox.anime.shared.link.TypeOnTv
 import com.programmersbox.anime.shared.link.TypeOnTvSheet
 import com.programmersbox.anime.shared.link.phoneName
@@ -187,7 +188,14 @@ class AnimeSearchItems : SearchRegistryItem {
             breadcrumb = listOf(Screen.Settings.Behavior, Screen.Settings.ContentReading),
             targetScreen = Screen.Settings.ContentReading,
             highlightKey = "battery_percent",
-        )
+        ),
+        SettingSearchItem(
+            displayName = "TV",
+            keywords = listOf("link a tv", "android tv", "google tv", "television"),
+            breadcrumb = listOf(Screen.Settings),
+            targetScreen = LinkTv,
+            highlightKey = "tv",
+        ),
     )
 }
 
@@ -430,6 +438,12 @@ class GenericAnime(
                 leadingContent = { Icon(Icons.Default.VideoLibrary, null) },
                 content = { Text(stringResource(R.string.video_menu_title)) },
             )
+            segmentedListItem(
+                onClick = { navController.navigate(LinkTv) },
+                leadingContent = { Icon(Icons.Default.Tv, null) },
+                supportingContent = { TvSummary() },
+                content = { Text(stringResource(R.string.tv_menu_title)) },
+            )
         }
 
         generalSettings {
@@ -465,15 +479,6 @@ class GenericAnime(
                             }
                         )
                     }
-                }
-
-                item {
-                    PreferenceSetting(
-                        settingTitle = { Text(stringResource(R.string.link_tv)) },
-                        summaryValue = { Text(stringResource(R.string.link_tv_description)) },
-                        settingIcon = { Icon(Icons.Default.Tv, null, modifier = Modifier.fillMaxSize()) },
-                        onClick = { navController.navigate(LinkTv) },
-                    )
                 }
 
                 item {

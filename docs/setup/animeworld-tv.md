@@ -175,7 +175,7 @@ A linked phone can set up the TV, play episodes on it, and type for it.
 
 1. On the TV, go to **Settings › Account and sync › Linked phones › Link a phone**. The TV shows a QR
    code.
-2. On the phone, open AnimeWorld and go to **Settings › Behavior › Content & Reading › Link a TV**.
+2. On the phone, open AnimeWorld and go to **Settings › TV**.
 3. Tap **Scan the code on your TV**.
 
 !!! note "Three things have to be true"
@@ -190,7 +190,7 @@ episodes you play now open on the TV, and the phone is the remote.
 **Type with the phone.** Open a text field on the TV, such as the search. The phone says that the TV is
 waiting for text. Tap **Type**.
 
-**Send your setup later.** On the phone, open **Link a TV** and tap **Set up this TV**. Nothing is
+**Send your setup later.** On the phone, open **Settings › TV** and tap **Set up this TV**. Nothing is
 deleted on the TV.
 
 **Open on phone.** Hold OK on a title and choose **Open on phone** to get a QR code for it. This
@@ -220,7 +220,7 @@ don't have a sync account yet, [set up sync](../sync.md) first.
 
 On the TV, go to **Settings › Account and sync › Sync account** and pick one:
 
-- **Sign in with your phone:** on the phone, open **Link a TV**, tap **Set up this TV**, and leave
+- **Sign in with your phone:** on the phone, open **Settings › TV**, tap **Set up this TV**, and leave
   **Your sync account** on. You can turn the rest off. The phone has to be signed in to sync with an
   email and password.
 - **Type it with the remote:** type the project address, the project key, your email, and your

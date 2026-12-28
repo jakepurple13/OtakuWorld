@@ -19,7 +19,11 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.programmersbox.anime.shared.cast.CastConnection
+import com.programmersbox.anime.shared.cast.CastRemoteRoute
+import com.programmersbox.anime.shared.cast.CastUiState
 import com.programmersbox.anime.shared.link.LinkException
 import com.programmersbox.anime.shared.link.LinkInvite
 import com.programmersbox.anime.shared.link.LinkTvScreen
@@ -32,6 +36,7 @@ import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.TvPairing
 import com.programmersbox.anime.shared.link.TvQrCode
+import com.programmersbox.anime.shared.link.TvSummary
 import com.programmersbox.anime.shared.link.newLinkSecret
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.runUntil
@@ -83,6 +88,7 @@ class LinkTvScreenTest {
         answer.await()
     }
     private val navigation = Navigation3Actions(Screen.RecentScreen)
+    private val playback = FakeTargets(scope)
     private val restoration = StateRestorationTester(compose)
     private val invite = LinkInvite(
         address = "192.168.1.20",
@@ -101,7 +107,7 @@ class LinkTvScreenTest {
 
     private fun show() = restoration.setContent {
         CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-            MaterialTheme { LinkTvScreen(pairing, link, tvs, sender) }
+            MaterialTheme { LinkTvScreen(pairing, link, tvs, sender, playback.targets) }
         }
     }
 
@@ -112,7 +118,7 @@ class LinkTvScreenTest {
     @Test
     fun without_a_tv_it_says_where_the_code_is() {
         show()
-        waitFor("No TV is linked yet.")
+        waitFor("Watch on the big screen")
         compose.onNodeWithText("Scan the code on your TV").performClick()
         assertEquals(Screen.ScanQrCodeScreen, navigation.backStack.last())
     }
@@ -149,7 +155,7 @@ class LinkTvScreenTest {
         compose.runOnUiThread { ShadowDialog.getLatestDialog().onBackPressed() }
         compose.runUntil { compose.onAllNodes(hasText("Set up Living room")).fetchSemanticsNodes().isEmpty() }
         restoration.emulateSavedInstanceStateRestore()
-        waitFor("Scan the code on your TV")
+        waitFor("Link another TV")
         compose.onNodeWithText("Set up Living room").assertDoesNotExist()
     }
 
@@ -171,7 +177,7 @@ class LinkTvScreenTest {
         var isOpen by mutableStateOf(true)
         compose.setContent {
             CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-                MaterialTheme { if (isOpen) LinkTvScreen(pairing, link, tvs, sender) }
+                MaterialTheme { if (isOpen) LinkTvScreen(pairing, link, tvs, sender, playback.targets) }
             }
         }
         answer.complete(Result.success(LinkedTv("living-room", "Living room", "token", "secret")))
@@ -189,7 +195,7 @@ class LinkTvScreenTest {
         fun setPage() = compose.runOnUiThread {
             compose.activity.setContent {
                 CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-                    MaterialTheme { LinkTvScreen(pairing, link, tvs, sender) }
+                    MaterialTheme { LinkTvScreen(pairing, link, tvs, sender, playback.targets) }
                 }
             }
         }
@@ -242,10 +248,42 @@ class LinkTvScreenTest {
         show()
         waitFor("Living room")
         compose.onNodeWithText("Not on this Wi-Fi, or the app isn't open").assertIsDisplayed()
-        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Remove Living room").performScrollTo().performClick()
         assertEquals(1, runBlocking { tvs.tvs.first() }.size)
         compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
-        waitFor("No TV is linked yet.")
+        waitFor("Watch on the big screen")
         assertEquals(emptyList<LinkedTv>(), runBlocking { tvs.tvs.first() })
+    }
+
+    @Test
+    fun a_playing_tv_leads_to_the_remote() {
+        runBlocking {
+            tvs.add(LinkedTv("bedroom", "Bedroom", "token", "secret"))
+            tvs.add(LinkedTv("living-room", "Living room", "token", "secret"))
+        }
+        playback.targets.chooseTv("bedroom")
+        playback.tvState.value =
+            CastUiState(CastConnection.Connected, "Bedroom", episodeName = "Episode 4", positionMs = 9, durationMs = 24, playing = true)
+        show()
+        waitFor("Playing Episode 4")
+        // The one that plays comes first, though the other was linked last
+        compose.onNodeWithText("Other TVs").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Living room").assertExists()
+        compose.onNodeWithText("Open the remote").performScrollTo().performClick()
+        assertEquals(CastRemoteRoute, navigation.backStack.last())
+
+        playback.tvState.value = CastUiState(CastConnection.Disconnected)
+        compose.runUntil { compose.onAllNodes(hasText("Open the remote")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun the_settings_say_what_the_tv_does() {
+        compose.setContent { MaterialTheme { TvSummary(link, tvs, playback.targets) } }
+        waitFor("Link a TV to set it up, play and type on it")
+        runBlocking { tvs.add(LinkedTv("living-room", "Living room", "token", "secret")) }
+        waitFor("Living room isn't open on this Wi-Fi")
+        playback.targets.chooseTv("living-room")
+        playback.tvState.value = CastUiState(CastConnection.Connected, "Living room", episodeName = "Episode 4", durationMs = 24, playing = true)
+        waitFor("Playing Episode 4")
     }
 }

@@ -59,8 +59,7 @@
     <string name="source_no_download">%s cannot download at the moment</string>
     <string name="video_menu_title">Videos</string>
     <string name="cast_menu_title">Cast</string>
-    <string name="link_tv">Link a TV</string>
-    <string name="link_tv_description">Set up, play and type on AnimeWorld TV</string>
+    <string name="tv_menu_title">TV</string>
     <string name="downloads_menu_title">Downloads</string>
     <string name="folder_location">Folder Location</string>
     <string name="choose_a_directory">Choose a Folder</string>

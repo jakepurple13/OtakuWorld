@@ -145,4 +145,25 @@ class TvPairingTest {
         assertTrue(isUnknownTo(tv, LinkStatus.Refused(tv, LinkRefusal.NotPaired)))
         assertFalse(isUnknownTo(tv, LinkStatus.Refused(tv, LinkRefusal.Busy)))
     }
+
+    @Test
+    fun the_settings_tell_an_open_tv_from_a_closed_one() {
+        val open = listOf(tv)
+        assertEquals("${tv.name} is open", tvSummary(tv, LinkStatus.Connected(tv), emptyList(), null))
+        assertEquals("${tv.name} is open", tvSummary(tv, LinkStatus.Off, open, null))
+        assertEquals("${tv.name} isn't open on this Wi-Fi", tvSummary(tv, LinkStatus.Lost(tv), open, null))
+        assertEquals("${tv.name} isn't open on this Wi-Fi", tvSummary(tv, LinkStatus.Off, emptyList(), null))
+        assertEquals("Scan the code of ${tv.name} again", tvSummary(tv, LinkStatus.Refused(tv, LinkRefusal.NotPaired), open, null))
+    }
+
+    @Test
+    fun the_tv_this_phone_is_busy_with_comes_first() {
+        val bedroom = tv.copy(deviceId = "bedroom")
+        val tvs = listOf(tv, bedroom)
+        assertEquals(tv, mainTv(tvs, listOf(null), emptyList()))
+        assertEquals(bedroom, mainTv(tvs, listOf(null), listOf(bedroom)))
+        assertEquals(bedroom, mainTv(tvs, listOf(null, "bedroom"), listOf(tv)))
+        assertEquals(tv, mainTv(tvs, listOf("removed"), emptyList()))
+        assertEquals(null, mainTv(emptyList(), listOf("removed"), emptyList()))
+    }
 }

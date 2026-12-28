@@ -53,7 +53,7 @@ class BackupScreenTest {
         show()
         page.row("Save to SanDisk USB drive").assertExists()
         // Without a phone that is connected
-        assertTrue(page.isShown("On your phone", "Link a TV"))
+        assertTrue(page.isShown("On your phone", "choose “TV” in its settings"))
         BackupParts.values.forEach {
             page.goTo(it)
             page.row(it).assertIsOn()

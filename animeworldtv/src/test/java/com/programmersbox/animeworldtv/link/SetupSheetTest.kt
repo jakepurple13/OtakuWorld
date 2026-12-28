@@ -111,6 +111,7 @@ class SetupSheetTest {
     }
     private val sender by lazy { SetupSender(link, phone, File(temporary.root, "setup"), scope) }
     private val pairing = TvPairing(scope) { error("unused") }
+    private val playback = FakeTargets(scope)
     private val restoration = StateRestorationTester(compose)
 
     @Before
@@ -138,7 +139,7 @@ class SetupSheetTest {
             LocalNavActions provides Navigation3Actions(Screen.RecentScreen),
             LocalNavHostPadding provides PaddingValues(0.dp),
         ) {
-            MaterialTheme { LinkTvScreen(pairing, link, tvs, sender) }
+            MaterialTheme { LinkTvScreen(pairing, link, tvs, sender, playback.targets) }
         }
     }
 
