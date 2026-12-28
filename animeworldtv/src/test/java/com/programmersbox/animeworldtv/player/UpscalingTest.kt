@@ -31,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
@@ -82,6 +84,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -102,6 +105,7 @@ import org.robolectric.util.ReflectionHelpers
 import java.lang.reflect.Proxy
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.net.ssl.HttpsURLConnection
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -413,6 +417,30 @@ class UpscalingTest {
     private fun assertSameStream(old: TestPlayer, new: TestPlayer) {
         assertNotSame(old.source, new.source)
         assertEquals(old.source!!.mediaItem.localConfiguration!!.uri, new.source!!.mediaItem.localConfiguration!!.uri)
+    }
+
+    // Shared code turns the checks of certificates off for the whole process
+    @Test
+    fun another_player_keeps_the_checks_off_only_until_the_episode_ends() {
+        val factory = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val verifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        fun isChecked() = HttpsURLConnection.getDefaultSSLSocketFactory() === factory &&
+                HttpsURLConnection.getDefaultHostnameVerifier() === verifier
+        try {
+            answer.complete(UpscalingSupport.Full)
+            runBlocking { otakuDataStore.edit { it[booleanPreferencesKey("ignore_ssl")] = true } }
+            play()
+            awaitPlayer()
+            store(Upscaling.Fsr)
+            compose.runUntil { players.size == 2 }
+            assertFalse(isChecked())
+
+            compose.runOnIdle { viewModel.close() }
+            assertTrue(isChecked())
+        } finally {
+            HttpsURLConnection.setDefaultSSLSocketFactory(factory)
+            HttpsURLConnection.setDefaultHostnameVerifier(verifier)
+        }
     }
 
     // ExoPlayer tells its listeners about that before release() returns

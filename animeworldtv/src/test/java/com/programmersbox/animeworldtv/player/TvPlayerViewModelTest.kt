@@ -38,7 +38,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -126,34 +125,66 @@ class TvPlayerViewModelTest {
 
     private fun ignoreSsl(ignore: Boolean) = preferences.tryEmit(preferencesOf(booleanPreferencesKey("ignore_ssl") to ignore))
 
-    // Shared code turns the checks off for the whole process
-    @Test
-    fun ignoring_ssl_errors_ends_with_the_next_stream() {
+    // region Shared code turns the checks of certificates off for the whole process
+
+    /** Runs [test] with checks of its own, which it can tell from the ones that accept everything. */
+    private fun withOwnChecks(test: (assertChecked: (Boolean) -> Unit) -> Unit) {
         val factory = HttpsURLConnection.getDefaultSSLSocketFactory()
         val verifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        val ownFactory = SSLContext.getInstance("TLS").apply { init(null, null, null) }.socketFactory
+        val ownVerifier = HostnameVerifier { _, _ -> false }
+        HttpsURLConnection.setDefaultSSLSocketFactory(ownFactory)
+        HttpsURLConnection.setDefaultHostnameVerifier(ownVerifier)
         try {
-            // Forgets what another test left behind
-            ignoreSsl(false)
-            Opened()
-            val ownFactory = SSLContext.getInstance("TLS").apply { init(null, null, null) }.socketFactory
-            val ownVerifier = HostnameVerifier { _, _ -> false }
-            HttpsURLConnection.setDefaultSSLSocketFactory(ownFactory)
-            HttpsURLConnection.setDefaultHostnameVerifier(ownVerifier)
-
-            ignoreSsl(true)
-            repeat(2) { Opened() }
-            assertNotSame(ownFactory, HttpsURLConnection.getDefaultSSLSocketFactory())
-            assertNotSame(ownVerifier, HttpsURLConnection.getDefaultHostnameVerifier())
-
-            ignoreSsl(false)
-            Opened()
-            assertSame(ownFactory, HttpsURLConnection.getDefaultSSLSocketFactory())
-            assertSame(ownVerifier, HttpsURLConnection.getDefaultHostnameVerifier())
+            test { checked ->
+                assertEquals(checked, HttpsURLConnection.getDefaultSSLSocketFactory() === ownFactory)
+                assertEquals(checked, HttpsURLConnection.getDefaultHostnameVerifier() === ownVerifier)
+            }
         } finally {
+            stores.forEach { it.clear() }
             HttpsURLConnection.setDefaultSSLSocketFactory(factory)
             HttpsURLConnection.setDefaultHostnameVerifier(verifier)
         }
     }
+
+    @Test
+    fun certificates_are_checked_again_after_the_episode() = withOwnChecks { assertChecked ->
+        ignoreSsl(true)
+        val a = Opened()
+        assertChecked(false)
+        a.viewModel.close()
+        assertChecked(true)
+        // Released again
+        a.store.clear()
+        assertChecked(true)
+    }
+
+    @Test
+    fun the_next_episode_keeps_the_checks_off_when_the_old_one_is_released() = withOwnChecks { assertChecked ->
+        ignoreSsl(true)
+        val a = Opened(episodes[0])
+        val b = Opened(episodes[1])
+        a.viewModel.close()
+        a.store.clear()
+        assertChecked(false)
+        b.store.clear()
+        assertChecked(true)
+    }
+
+    @Test
+    fun an_episode_that_checks_does_not_change_it_for_one_that_does_not() = withOwnChecks { assertChecked ->
+        ignoreSsl(true)
+        val a = Opened(episodes[0])
+        ignoreSsl(false)
+        val b = Opened(episodes[1])
+        assertChecked(false)
+        a.store.clear()
+        assertChecked(true)
+        b.store.clear()
+        assertChecked(true)
+    }
+
+    // endregion
 
     @Test
     fun closing_the_old_player_keeps_the_new_episode() {

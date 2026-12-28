@@ -483,7 +483,10 @@ class TvKoinTest {
         navigation.popBackStack()
         notifications.notify(12, Notification())
         koin.get<TvLinks>().follow(koin.updateLink(startDownload = true).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
-        runMainUntil { navigation.backStack.last() == updatePage }
+        // By then it would have opened the page
+        koin.get<TvLinks>().follow(Intent(Intent.ACTION_VIEW, koin.get<GenericAnimeTv>().deepLinkDailyOverviewUri()))
+        runMainUntil { navigation.backStack.last() == Screen.DailyOverview() }
+        assertFalse(updatePage in navigation.backStack)
         assertFalse(koin.get<WantedUpdate>().isWanted)
         assertEquals(1, shadowOf(notifications).size())
     }

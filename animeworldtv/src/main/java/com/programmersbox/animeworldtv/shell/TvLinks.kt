@@ -24,9 +24,9 @@ class TvLinks(
 
     fun follow(intent: Intent) {
         // The list of recent apps sends an old intent again, long after somebody chose it
-        val isNew = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         // The buttons of a notification don't take it away
-        if (isNew && intent.hasExtra(EXTRA_CANCEL_NOTIFICATION_ID)) {
+        if (intent.hasExtra(EXTRA_CANCEL_NOTIFICATION_ID)) {
             NotificationManagerCompat.from(context).cancel(intent.getIntExtra(EXTRA_CANCEL_NOTIFICATION_ID, 0))
         }
         when (intent.data ?: return) {
@@ -35,7 +35,7 @@ class TvLinks(
 
             info.deepLinkAppUpdateUri(startDownload = true) -> pages.openOnTop {
                 // The page starts it, or asks for what is missing. Only stored when it opens, or it would start some other day.
-                if (isNew) wanted.isWanted = true
+                wanted.isWanted = true
                 navigation.goToAppUpdate()
             }
         }

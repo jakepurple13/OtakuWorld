@@ -292,7 +292,7 @@ class TvPlayerViewModel(
     /** One for each player. The thread of a player that is slow to release may still have the last one. */
     private fun newSource(): MediaSource {
         val ignoreSsl = ignoreSsl == true
-        if (ignoreSsl) CertificateChecks.keep() else CertificateChecks.restore()
+        if (ignoreSsl) CertificateChecks.hold(this)
         return session.mediaSource(ignoreSsl)
     }
 
@@ -422,13 +422,16 @@ class TvPlayerViewModel(
         isClosed = true
         playing.cancel()
         remote.detach(this)
-        val player = session.player ?: return
-        pendingJump.finish(player)
-        reportProgress(player)
-        savePosition(player)
-        session.player = null
-        player.removeListener(listener)
-        player.release()
+        session.player?.let { player ->
+            pendingJump.finish(player)
+            reportProgress(player)
+            savePosition(player)
+            session.player = null
+            player.removeListener(listener)
+            player.release()
+        }
+        // After the player, which may still load until then
+        CertificateChecks.letGo(this)
     }
 
     // Android can end the activity while the process and the page live on. The page is then built again, and what a phone
@@ -482,17 +485,20 @@ internal fun buildExoPlayer(context: Context, renderers: RenderersFactory?): Exo
 
 /**
  * How the process checks certificates. [PlaybackSession.mediaSource] turns that off for everything in the process, and
- * never on again.
+ * never on again. The next episode begins before the last one is released, so they come back when nobody needs them off.
  */
 private object CertificateChecks {
+    private val holders = mutableSetOf<Any>()
     private var kept: Pair<SSLSocketFactory, HostnameVerifier>? = null
 
-    /** Call it before they are turned off. */
-    fun keep() {
-        if (kept == null) kept = HttpsURLConnection.getDefaultSSLSocketFactory() to HttpsURLConnection.getDefaultHostnameVerifier()
+    /** Call it before they are turned off. As often as you like. */
+    fun hold(holder: Any) {
+        if (holders.isEmpty()) kept = HttpsURLConnection.getDefaultSSLSocketFactory() to HttpsURLConnection.getDefaultHostnameVerifier()
+        holders += holder
     }
 
-    fun restore() {
+    fun letGo(holder: Any) {
+        if (!holders.remove(holder) || holders.isNotEmpty()) return
         val (factory, verifier) = kept ?: return
         HttpsURLConnection.setDefaultSSLSocketFactory(factory)
         HttpsURLConnection.setDefaultHostnameVerifier(verifier)

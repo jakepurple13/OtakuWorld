@@ -71,6 +71,7 @@ import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.SubtitleOverlay
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.settings.SubtitleStylePage
+import com.programmersbox.animeworldtv.settings.readAgain
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalColorVision
@@ -93,13 +94,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -254,7 +258,7 @@ fun PlayerScreen(
         player = player,
         pendingJump = viewModel.pendingJump,
         heldKey = heldKey,
-        style = videoPlayerStyle.stored { asFlow() },
+        style = videoPlayerStyle.stored { asFlow().orClassic() },
         episode = videoScreen.showName,
         show = viewModel.showTitle,
         subtitleSettings = viewModel.session.subtitleSettings,
@@ -301,6 +305,13 @@ fun PlayerScreen(
             Box(Modifier.onPreviewKeyEvent(::onKeyOverStyles)) { SubtitleStylePage(viewModel.session.subtitleSettings) }
         }
     }
+}
+
+/** Classic while the first read fails, because there are no bars before the style is known. */
+internal fun Flow<PlayerStyle>.orClassic(): Flow<PlayerStyle> = flow {
+    var isKnown = false
+    val styles = onEach { isKnown = true }.readAgain { if (!isKnown) emit(PlayerStyle.Classic) }
+    emitAll(styles)
 }
 
 /** Until this the [loader] waits for the player, and ignores every other episode. */
