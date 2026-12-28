@@ -28,6 +28,7 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
+import com.programmersbox.kmpuiviews.utils.cancelUnanswered
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -60,12 +61,14 @@ class DownloadAndInstallWorker(
 
         //TODO: Need to fix so it doesn't start up again when the app starts up after an update
 
+        val isExtension = tags.any { it.startsWith(LINK_TAG) }
         var lastStatus: DownloadAndInstallStatus? = null
         val result = runCatching {
             downloadAndInstaller.downloadAndInstall(
                 url = url,
                 confirmationType = ConfirmationType.IMMEDIATE
             )
+                .let { if (isExtension) it.cancelUnanswered(downloadAndInstaller.unansweredAfter) else it }
                 // Saving each percent is slow on some phones: "Downloading" was still shown after the install had begun
                 .conflate()
                 .onEach {
@@ -150,7 +153,6 @@ class DownloadAndInstallWorker(
         notificationManager.cancel(NOTIFICATION_ID + url.hashCode())
 
         // A failure would also fail every extension that waits behind this one, without a try
-        val isExtension = tags.any { it.startsWith(LINK_TAG) }
         return if (isExtension || result.isSuccess && lastStatus !is DownloadAndInstallStatus.Error) Result.success() else Result.failure()
     }
 
@@ -222,8 +224,14 @@ class DownloadAndInstallWorker(
             .getInstance(context)
             .getWorkInfosByTagFlow("downloadAndInstall")
             .map { list ->
-                // Finished ones first, because readers take the last entry of a link and a new try has the same one
-                list.sortedByDescending { it.state.isFinished }.map {
+                // The newest try of a link last, because that is the entry that readers take
+                list.sortedBy {
+                    when {
+                        it.state.isFinished -> 0
+                        it.state == WorkInfo.State.RUNNING -> 1
+                        else -> 2
+                    }
+                }.map {
                     val url = it.progress.getString("url")
                     DownloadAndInstallState(
                         // WorkManager has no progress before the work runs and deletes it at the end; the tag stays

@@ -60,6 +60,8 @@ class ExtensionListViewModel(
     /** Links sent to the downloader that haven't reported a terminal status; queued jobs carry no url. */
     private var requested by mutableStateOf(emptySet<String>())
 
+    private var refused = emptySet<String>()
+
     /** Installed versions, looked up once per source list change instead of on every progress update. */
     private val installedVersions by derivedStateOf {
         installedSources.associate { it.packageName to sourceInfoRepository.versionName(it) }
@@ -130,8 +132,14 @@ class ExtensionListViewModel(
     private fun request(link: String) {
         if (link.isBlank()) return
         requested = requested + link
+        refused = refused - link
         downloadStateRepository.downloadAndInstall(link)
     }
+
+    /** Goes on with what Android refused, once this app may install others. */
+    fun installRefused() = refused.forEach(::request)
+
+    fun showInstallPrompt(link: String) = downloadStateRepository.showInstallPrompt(link)
 
     fun retry(catalog: String) {
         viewModelScope.launch { remoteCatalogs.retry(catalog) }
@@ -162,7 +170,8 @@ class ExtensionListViewModel(
         downloadStateRepository.downloadList
             .onEach {
                 downloads.clear()
-                downloads.addAll(it)
+                refused = refusedAfter(refused, it)
+                downloads.addAll(it + refused.map { link -> DownloadAndInstallState(link, "", "", DownloadAndInstallStatus.PermissionRequired) })
                 requested = pendingAfter(requested, it)
             }
             .launchIn(viewModelScope)

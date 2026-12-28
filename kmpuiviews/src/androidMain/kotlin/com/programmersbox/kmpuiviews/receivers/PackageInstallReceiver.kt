@@ -43,6 +43,7 @@ class PackageInstallReceiver : BroadcastReceiver(), KoinComponent {
                 val shown = confirmation != null && runCatching {
                     context.startActivity(confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess
+                if (shown) installStatusRepository.registerPrompt(sessionId, confirmation)
                 if (!shown) {
                     installStatusRepository.update(
                         sessionId,

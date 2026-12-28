@@ -1,8 +1,13 @@
 package com.programmersbox.kmpuiviews.utils
 
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.serialization.Serializable
+import kotlin.time.Duration
 
 expect class DownloadAndInstaller {
     suspend fun uninstall(packageName: String)
@@ -23,6 +28,20 @@ expect class DownloadAndInstaller {
         confirmationType: ConfirmationType = ConfirmationType.DEFERRED,
     ): Flow<DownloadAndInstallStatus>
 }
+
+/** Ends with [DownloadAndInstallStatus.Cancelled] if the user hasn't answered [after] being asked. */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun Flow<DownloadAndInstallStatus>.cancelUnanswered(after: Duration): Flow<DownloadAndInstallStatus> =
+    transformLatest {
+        emit(it)
+        if (it == DownloadAndInstallStatus.PendingUserAction) {
+            delay(after)
+            emit(DownloadAndInstallStatus.Cancelled)
+        }
+    }.transformWhile {
+        emit(it)
+        it != DownloadAndInstallStatus.Cancelled
+    }
 
 @Serializable
 sealed class DownloadAndInstallStatus {

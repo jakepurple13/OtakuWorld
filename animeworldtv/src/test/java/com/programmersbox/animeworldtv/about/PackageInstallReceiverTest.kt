@@ -107,6 +107,27 @@ class PackageInstallReceiverTest {
     }
 
     @Test
+    fun a_prompt_that_was_left_can_be_opened_again() {
+        val installer = DownloadAndInstaller(context, PackageInstallEngine(context), statuses)
+        start(installer)
+        val url = "https://repo.example/${file.name.removeSuffix(".apk")}"
+        val session = session()
+        statuses.registerTempFile(session, file)
+        installer.showPrompt(url)
+        assertNull(shadowOf(context).nextStartedActivity)
+        androidAsks(session)
+        assertAsked(session)
+        installer.showPrompt("https://repo.example/other")
+        assertNull(shadowOf(context).nextStartedActivity)
+        installer.showPrompt(url)
+        assertAsked(session)
+        // It was answered
+        statuses.clear(session)
+        installer.showPrompt(url)
+        assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    @Test
     fun the_tv_asks_when_nobody_is_busy() {
         start(tvInstaller)
         val session = session()

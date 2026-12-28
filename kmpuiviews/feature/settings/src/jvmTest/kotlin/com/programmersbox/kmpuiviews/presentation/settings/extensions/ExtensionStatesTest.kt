@@ -201,6 +201,18 @@ class ExtensionStatesTest {
     }
 
     @Test
+    fun refusedLinksStayUntilSomethingNewIsReported() {
+        fun entry(status: DownloadAndInstallStatus) = listOf(DownloadAndInstallState("a", "", "1", status))
+        val refused = refusedAfter(emptySet(), entry(DownloadAndInstallStatus.PermissionRequired))
+        assertEquals(setOf("a"), refused)
+        // How a job that has ended is listed
+        assertEquals(setOf("a"), refusedAfter(refused, entry(DownloadAndInstallStatus.Cancelled)))
+        assertEquals(setOf("a"), refusedAfter(refused, emptyList()))
+        assertEquals(emptySet(), refusedAfter(refused, entry(DownloadAndInstallStatus.Downloading(0f))))
+        assertEquals(emptySet(), refusedAfter(emptySet(), entry(DownloadAndInstallStatus.Cancelled)))
+    }
+
+    @Test
     fun failedUpdateCanBeRetriedFromUpdateAll() {
         val err = DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "boom")
         val downloads = listOf(DownloadAndInstallState("https://repo/dex.apk", "dex", "1", err))
