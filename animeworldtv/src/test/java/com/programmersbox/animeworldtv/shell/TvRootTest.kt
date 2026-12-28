@@ -56,6 +56,12 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.LinkInvite
+import com.programmersbox.anime.shared.link.openAsPhone
+import com.programmersbox.anime.shared.link.OpenResult
+import com.programmersbox.anime.shared.link.MatchRequest
+import com.programmersbox.anime.shared.link.MatchConfirmed
+import com.programmersbox.anime.shared.link.LinkMode
+import com.programmersbox.anime.shared.link.LINK_PATH
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.OpenTv
@@ -93,6 +99,7 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkServerTest
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.LinkedPhonesKey
@@ -255,6 +262,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -821,7 +832,7 @@ class TvRootTest {
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Account and sync"))
-        waitFor(isFocused() and hasText("No linked phones"))
+        waitFor(isFocused() and hasText("No linked devices"))
         assertEquals(TvDestination.Settings.key, actions.backStack.last())
 
         compose.pressBack()
@@ -861,12 +872,12 @@ class TvRootTest {
         compose.press(Key.DirectionRight)
         waitFor(isFocused() and hasText("Sync account") and hasText("Not signed in"))
         compose.press(Key.DirectionDown, times = 2)
-        waitFor(isFocused() and hasText("Linked phones"))
+        waitFor(isFocused() and hasText("Linked devices"))
         ok()
         waitForFocus("Link a phone")
         assertEquals(listOf(TvHome, Screen.Settings, LinkedPhonesKey), actions.backStack.toList())
         compose.pressBack()
-        waitForFocus("Linked phones")
+        waitForFocus("Linked devices")
 
         compose.pressBack()
         waitForFocus("Account and sync")
@@ -3103,6 +3114,41 @@ class TvRootTest {
     }
 
     // endregion
+
+    // The open menu holds on to its focus, and everything else has to wait for it
+    @Test
+    fun a_computer_asks_over_the_open_menu() {
+        server.mayAsk = { true }
+        server.start("127.0.0.1")
+        showHome("Hoshi 0")
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        waitForFocus("Search")
+        val client = HttpClient(CIO) { install(WebSockets) }
+        try {
+            val computer = phoneScope.async {
+                val session = client.webSocketSession(host = "127.0.0.1", port = server.port!!, path = LINK_PATH)
+                val opened = openAsPhone(LinkServerTest.KtorTransport(session), "mac", LinkMode.Match, null) as OpenResult.Open
+                opened.also { it.channel.send(MatchRequest("MacBook")) }
+            }
+            waitForFocus("Don't link")
+            val opened = computer.getCompleted()
+            compose.onNodeWithText(opened.match!!.number).assertIsDisplayed()
+            compose.onNodeWithText("“MacBook”").assertIsDisplayed()
+
+            compose.passTime(1_000)
+            compose.press(Key.DirectionRight)
+            waitForFocus("Link")
+            ok()
+            waitFor(hasText("Now confirm on the computer."))
+            runBlocking { opened.channel.send(MatchConfirmed) }
+            compose.runUntil { server.connected.value == setOf("mac") }
+            waitForFocus("Search")
+            assertEquals(listOf(TvHome), actions.backStack.toList())
+        } finally {
+            client.close()
+        }
+    }
 
     @OptIn(KoinExperimentalAPI::class)
     @Test

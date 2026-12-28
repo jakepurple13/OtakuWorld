@@ -286,7 +286,7 @@ private fun NoTv(canScan: Boolean, onScan: () -> Unit) {
     Section("How to link it") {
         listOf(
             "Install AnimeWorld TV on your TV.",
-            "On the TV, choose Set up with phone. Or later, go to Settings, Account and sync, Linked phones, and choose Link a phone.",
+            "On the TV, choose Set up with phone. Or later, go to Settings, Account and sync, Linked devices, and choose Link a phone.",
             "Scan the code it shows. Both devices must be on the same Wi-Fi.",
         ).forEachIndexed { index, step ->
             item {

@@ -231,7 +231,12 @@ val tvAppModule = module {
     single { DownloadSidecarRoots { get<EpisodeFiles>().drives().map { it.folder.path } } }
     single { LinkStore(get<Context>()) }
     single { LinkedPhones { get<LinkStore>().dataStore } }
-    single { LinkServer(get(), tvName(get())) }
+    single {
+        LinkServer(get(), tvName(get())).apply {
+            // On the server's threads. The field is that of the search too, which has no panel.
+            mayAsk = { get<TvFront>().isFree && get<LinkTyping>().field.value == null }
+        }
+    }
     single { LinkHost(get(), get()) }
     single { LinkTyping(get()) }
     single { PlayerRemote(get<Context>()) }

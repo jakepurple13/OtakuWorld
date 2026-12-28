@@ -199,7 +199,8 @@ internal fun SideMenu(
                             // The menu stays closed, and the page takes focus once it can.
                         }
                     }
-                    onExit = { if (state.isOpen) cancelFocusChange() }
+                    // A question can open by itself, and needs focus then
+                    onExit = { if (state.isOpen && !state.isBehindPanel) cancelFocusChange() }
                 }
                 .focusGroup()
                 .padding(horizontal = 10.dp, vertical = TvSizes.SafeY),

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
@@ -43,8 +44,17 @@ class TvFront(
     /** No page may open by itself now. */
     val isBusy: Boolean get() = isWatching || textPanels > 0
 
-    /** A page of Android may open now: this app is in front, and the user isn't busy. */
-    val isFree: Boolean get() = isResumed.value && !isBusy
+    /** A page of Android may open now: this app is in front, and the user isn't busy. On any thread. */
+    val isFree: Boolean
+        get() {
+            // All of one moment, or a page that goes meanwhile could be read after it is gone
+            val now = Snapshot.takeSnapshot()
+            return try {
+                now.enter { isResumed.value && !isBusy }
+            } finally {
+                now.dispose()
+            }
+        }
 
     fun follow(lifecycle: Lifecycle) = lifecycle.addObserver(
         LifecycleEventObserver { _, event ->

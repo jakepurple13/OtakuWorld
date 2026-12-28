@@ -94,7 +94,7 @@ class LinkServerTest {
         sockets.forEach(Socket::close)
     }
 
-    private class KtorTransport(val session: WebSocketSession) : LinkTransport {
+    internal class KtorTransport(val session: WebSocketSession) : LinkTransport {
         override suspend fun send(frame: ByteArray) = session.send(Frame.Binary(true, frame))
         override suspend fun receive() = (session.incoming.receiveCatching().getOrNull() as? Frame.Binary)?.readBytes()
         override suspend fun close() = session.close()

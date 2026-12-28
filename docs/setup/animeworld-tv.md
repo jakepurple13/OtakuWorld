@@ -173,7 +173,7 @@ turn it off for good, go to **Settings › Player › Autoplay next episode**.
 
 A linked phone can set up the TV, play episodes on it, and type for it.
 
-1. On the TV, go to **Settings › Account and sync › Linked phones › Link a phone**. The TV shows a QR
+1. On the TV, go to **Settings › Account and sync › Linked devices › Link a phone**. The TV shows a QR
    code.
 2. On the phone, open AnimeWorld and go to **Settings › TV**.
 3. Tap **Scan the code on your TV**.
@@ -196,7 +196,7 @@ deleted on the TV.
 **Open on phone.** Hold OK on a title and choose **Open on phone** to get a QR code for it. This
 doesn't need a linked phone.
 
-To remove a phone, press OK on it in **Linked phones** and choose **Remove this phone**.
+To remove a phone, press OK on it in **Linked devices** and choose **Remove this device**.
 
 ## Download episodes
 

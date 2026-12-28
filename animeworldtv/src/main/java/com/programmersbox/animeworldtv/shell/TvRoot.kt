@@ -44,6 +44,8 @@ import androidx.tv.material3.MaterialTheme
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.link.LinkQuestionHost
+import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LocalLinkTyping
 import com.programmersbox.animeworldtv.player.LoadingHost
@@ -179,6 +181,7 @@ fun TvRoot() {
                                 missingPageEntry(key)
                             }
                         }
+                        LinkQuestionHost(koinInject<LinkServer>().question, front)
                     }
                 }
             }

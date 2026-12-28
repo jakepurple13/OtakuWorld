@@ -9,11 +9,13 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -98,6 +100,22 @@ class TvFrontTest {
         change { navigation.popBackStack() }
         activity.lifecycle.currentState = Lifecycle.State.STARTED
         assertFalse(front.isFree)
+    }
+
+    // The server of the link asks on its own threads
+    @Test
+    fun another_thread_may_ask_while_pages_come_and_go() {
+        val front = front()
+        activity.lifecycle.currentState = Lifecycle.State.RESUMED
+        val asking = scope.async(Dispatchers.Default) { while (isActive) front.isFree }
+        repeat(100_000) {
+            navigation.navigate(video)
+            navigation.popBackStack()
+        }
+        asking.cancel()
+        runBlocking { asking.join() }
+        // Not what it may have failed with
+        assertTrue(asking.getCompletionExceptionOrNull().toString(), asking.getCompletionExceptionOrNull() is CancellationException)
     }
 
     @Test
