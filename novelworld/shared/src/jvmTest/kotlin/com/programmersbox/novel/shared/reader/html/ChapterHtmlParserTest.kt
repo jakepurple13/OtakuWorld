@@ -154,6 +154,13 @@ class ChapterHtmlParserTest {
     fun imageAddresses() {
         assertEquals(listOf("https://novels.example/a.png"), images("<img data-src='/a.png'>"))
         assertEquals(listOf("https://novels.example/a.png"), images("<img src='data:image/gif;base64,AAAA' data-src='/a.png'>"))
+        val lazy = "data-src='/1' data-lazy-src='/2' data-original='/3' src='/4' srcset='/5 2x'"
+        fun address(attributes: String) = images("<img $attributes>").single().substringAfterLast('/')
+        assertEquals("1", address(lazy))
+        assertEquals("2", address(lazy.replace("'/1'", "'data:,'")))
+        assertEquals("3", address(lazy.replace("'/1'", "''").replace("'/2'", "'file:///2'")))
+        assertEquals("4", address("data-src='' src='/4' srcset='/5 2x'"))
+        assertEquals("5", address("src='data:,' srcset='/5 2x'"))
         assertEquals(listOf("https://cdn.example/a.png"), images("<img src='//cdn.example/a.png'>"))
         assertEquals(listOf("http://cdn.example/a.png"), images("<img src=' http://cdn.example/a.png '>"))
         assertEquals(
@@ -215,7 +222,87 @@ class ChapterHtmlParserTest {
             listOf("cap", "a | b", "c | d"),
             lines("<table><caption>cap</caption><tr><th>a</th><td> b </td></tr><tr><td></td><td>c</td><td></td><td>d</td></tr></table>"),
         )
-        assertEquals(listOf("a", "b", "c"), lines("<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>"))
+    }
+
+    @Test
+    fun tableRowStaysOneLineWithBlocksInCells() {
+        fun table(rows: String) = lines("<table>$rows</table>")
+        assertEquals(listOf("a | b", "c | d"), table("<tr><td><p>a</p></td><td><p>b</p></td></tr><tr><td><p>c</p></td> <td> <p>d</p> </td></tr>"))
+        assertEquals(listOf("HP | 10"), table("<tr><td><div>HP</div></td><td><div>10</div></td></tr>"))
+        assertEquals(listOf("a b | c d"), table("<tr><td><p>a</p><p>b</p></td><td>c<hr>d</td></tr>"))
+        assertEquals(listOf("a | b c"), table("<tr><td>a<br></td><td><br>b<br><br>c</td></tr>"))
+        assertEquals(listOf("a | c"), table("<tr><td><p>a</p></td><td><p>&nbsp;</p></td><td><p>c</p></td></tr>"))
+        assertEquals(listOf("a | c"), table("<tr><td>&nbsp;</td><td>a</td><td></td><td>c</td></tr>"))
+        assertEquals(listOf("Name | Lv"), table("<tr><th><h3>Name</h3></th><th><blockquote>Lv</blockquote></th></tr>"))
+        assertEquals(listOf("a", "in | ner", "b | c"), table("<tr><td>a<table><tr><td>in</td><td>ner</td></tr></table>b</td><td>c</td></tr>"))
+    }
+
+    @Test
+    fun layoutTableKeepsItsParagraphs() {
+        val paragraphs = (1..50).joinToString("") { "<p>p$it</p>" }
+        val expected = (1..50).map { "p$it" }
+        assertEquals(expected, lines("<table><tr><td>$paragraphs</td></tr></table>"))
+        assertEquals(expected, lines("<table><tr><td>&nbsp;</td><td>$paragraphs</td><td><p hidden>no</p></td></tr></table>"))
+        assertEquals(listOf("a", "b"), lines("<table><tr><td>a<br><br>b</td></tr></table>"))
+        assertEquals(listOf("h"), parse("<table><tr><td><h2>h</h2></td></tr></table>").map { (it as Heading).text.text })
+    }
+
+    @Test
+    fun separatorsCarryNoStyleOrLink() {
+        val row = (parse("<table><tr><td><b>a</b></td><td><a href='/x'>b</a></td><td><a href='/x'>c</a></td></tr></table>")
+            .single() as Paragraph).text
+        assertEquals("a | b | c", row.text)
+        assertEquals("a", row.styled { it.fontWeight == FontWeight.Bold })
+        assertEquals(listOf("b", "c"), row.links().map { it.first })
+        val broken = single("<p><b>a<br></b><a href='/x'>b</a><br><a href='/y'>c</a></p>")
+        assertEquals("a", broken.styled { it.fontWeight == FontWeight.Bold })
+        assertEquals(listOf("b", "c"), broken.links().map { it.first })
+        assertEquals("a\nb", single("<p><b>a<br>b</b></p>").styled { it.fontWeight == FontWeight.Bold })
+    }
+
+    @Test
+    fun blankLinesBetweenBreaksSeparateParagraphs() {
+        assertEquals(listOf("a", "b"), lines("a<br>&nbsp;<br>b"))
+        assertEquals(listOf("a", "b"), lines("<div>a<br>\n &nbsp; &#8203;\n<br>b</div>"))
+        assertEquals(listOf("a\n\u00a0\u00a0b"), lines("a<br>&nbsp;&nbsp;b"))
+        assertEquals(listOf("a", "\u00a0b"), lines("a<br><br>&nbsp;b"))
+        assertEquals(listOf("a\n\nb"), lines("<p>a<br>&nbsp;<br>b</p>"))
+    }
+
+    @Test
+    fun zeroWidthOnlyBlocksAreDropped() {
+        assertEquals(listOf("a"), lines("<p>&#8203;</p><p>&#xfeff; &nbsp;</p><p>a</p>"))
+    }
+
+    @Test
+    fun listMarkerSurvivesAHeadingQuoteOrPreFirst() {
+        val items = parse(
+            "<ol><li><h3>head</h3>tail</li><li><blockquote><p>q</p></blockquote></li>" +
+                "<li><pre>  x\n  y\n</pre></li><li>t<h3>later</h3></li></ol>"
+        )
+        assertEquals(listOf("1. head", "tail", "2. q", "3.   x\n  y", "4. t", "later"), items.map { listOf(it).plainText() })
+        assertTrue(items.last() is Heading)
+    }
+
+    @Test
+    fun otherBlockElementsSeparateText() {
+        for (tag in listOf("legend", "dialog", "hgroup", "dir", "listing", "search")) {
+            assertEquals(listOf("a", "b"), lines("a<$tag>b</$tag>").take(2), tag)
+        }
+        assertEquals(listOf("  a  b"), lines("<listing>  a  b</listing>"))
+        // <plaintext> has no end tag: everything after it is text.
+        assertEquals(listOf("a", "b</p>"), lines("a<plaintext>b</p>"))
+    }
+
+    @Test
+    fun mediaAndOptionsAreDropped() {
+        assertEquals(
+            listOf("ab"),
+            lines(
+                "a<audio>no</audio><video><p>no</p></video><canvas>no</canvas><datalist><option>no</option></datalist>" +
+                    "<option>no</option><optgroup label='g'><option>no</option></optgroup>b"
+            ),
+        )
     }
 
     @Test

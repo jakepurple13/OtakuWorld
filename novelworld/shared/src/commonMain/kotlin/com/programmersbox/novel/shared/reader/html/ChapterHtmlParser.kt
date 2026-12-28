@@ -24,14 +24,16 @@ fun parseChapterHtml(html: String, baseUrl: String): List<ChapterBlock> =
 
 private val droppedTags = setOf(
     "script", "style", "template", "iframe", "object", "embed", "svg",
-    "input", "button", "select", "textarea", "head", "rp",
+    "input", "button", "select", "textarea", "datalist", "option", "optgroup", "head", "rp",
+    "audio", "video", "canvas",
 )
 
 /** Elements that end the paragraph before and after them. Everything unknown is inline. */
 private val blockTags = setOf(
     "html", "body", "div", "p", "section", "article", "center", "header", "footer", "main", "nav", "aside",
     "figure", "figcaption", "form", "fieldset", "address", "details", "summary", "dl", "dt", "dd",
-    "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "menu", "li", "pre", "xmp",
+    "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "menu", "dir", "li",
+    "pre", "xmp", "listing", "plaintext", "legend", "dialog", "hgroup", "search",
     "table", "caption", "tr",
 )
 
@@ -88,9 +90,12 @@ private data class Context(
     val list: ListState? = null,
     val listDepth: Int = 0,
     val inParagraph: Boolean = false,
-) {
-    val preformatted get() = kind == Kind.Preformatted
-}
+    val preformatted: Boolean = false,
+    /** In a row with text in more than one cell, which stays one line. Other rows only lay the page out. */
+    val dataRow: Boolean = false,
+    /** In a cell of such a row, where block edges and line breaks are only spaces. */
+    val inCell: Boolean = false,
+)
 
 private class ChapterHtmlParser(private val baseUrl: String) {
     private val blocks = mutableListOf<ChapterBlock>()
@@ -107,6 +112,7 @@ private class ChapterHtmlParser(private val baseUrl: String) {
     private var space: Format? = null
     private var lineBreaks = 0
     private var cellSeparator = false
+    private val heldBlanks = StringBuilder() // &nbsp; after a <br>: indentation, or a blank line
     private var unopenedReadings = 0
 
     private var lastImageFailed = false
@@ -132,29 +138,33 @@ private class ChapterHtmlParser(private val baseUrl: String) {
 
     private fun element(element: Element, context: Context) {
         val tag = element.normalName()
-        if (tag in droppedTags || element.hasAttr("hidden") || hiddenStyle.containsMatchIn(element.attr("style"))) return
+        if (element.isDropped()) return
         when (tag) {
             "br" -> lineBreak(context)
             "img" -> image(element)
             "noscript" -> noscript(element)
-            "hr" -> {
+            "hr" -> if (context.inCell) {
+                addSpace(context)
+            } else {
                 flush()
                 blocks.add(ChapterBlock.Divider)
             }
 
             "rt" -> ruby(element, context)
             "td", "th" -> {
-                if (text.isNotEmpty()) {
+                if (context.dataRow && text.isNotEmpty()) {
                     cellSeparator = true
                     lineBreaks = 0
                 }
-                visitChildren(element, context)
+                visitChildren(element, context.copy(inCell = context.dataRow))
             }
 
             else -> {
                 if (tag in blockTags) {
-                    blockEdge(context)
-                    pending.addLast { blockEdge(context) }
+                    // A row and a table always end the line, even inside a cell.
+                    val edge = if (tag == "tr" || tag == "table") context.copy(inCell = false) else context
+                    blockEdge(edge)
+                    pending.addLast { blockEdge(edge) }
                 }
                 visitChildren(element, childContext(element, tag, context))
             }
@@ -163,8 +173,10 @@ private class ChapterHtmlParser(private val baseUrl: String) {
 
     private fun childContext(element: Element, tag: String, context: Context): Context {
         val format = context.format
-        // Preformatted text stays preformatted whatever is inside it.
-        fun kind(kind: Kind) = if (context.preformatted) context else context.copy(kind = kind)
+        // A list item whose marker is still to be written stays one, so that the marker is not lost.
+        val markerWaiting = (context.kind as? Kind.ListItem)?.item?.markerUsed == false
+        // Preformatted text and table cells keep their kind whatever is inside them.
+        fun kind(kind: Kind) = if (context.preformatted || context.inCell) context else context.copy(kind = kind)
         return when (tag) {
             "b", "strong" -> context.copy(format = format.copy(bold = true))
             "i", "em", "cite" -> context.copy(format = format.copy(italic = true))
@@ -178,9 +190,18 @@ private class ChapterHtmlParser(private val baseUrl: String) {
                 ?: context
 
             "p" -> context.copy(inParagraph = true)
-            "h1", "h2", "h3", "h4", "h5", "h6" -> kind(Kind.Heading(tag[1].digitToInt()))
-            "blockquote" -> kind(Kind.Quote)
-            "pre" -> context.copy(kind = Kind.Preformatted)
+            "h1", "h2", "h3", "h4", "h5", "h6" ->
+                if (markerWaiting) context else kind(Kind.Heading(tag[1].digitToInt()))
+
+            "blockquote" -> if (markerWaiting) context else kind(Kind.Quote)
+            "pre", "xmp", "listing", "plaintext" -> when {
+                context.inCell -> context
+                markerWaiting -> context.copy(preformatted = true)
+                else -> context.copy(kind = Kind.Preformatted, preformatted = true)
+            }
+
+            "table" -> context.copy(dataRow = false, inCell = false)
+            "tr" -> context.copy(dataRow = element.isDataRow(), inCell = false)
             "ul", "ol", "menu" -> context.copy(
                 list = ListState(tag == "ol", element.attr("start").trim().toIntOrNull() ?: 1),
                 listDepth = context.listDepth + 1,
@@ -197,27 +218,38 @@ private class ChapterHtmlParser(private val baseUrl: String) {
     }
 
     private fun blockEdge(context: Context) {
-        // Inside <pre> a block only starts a new line.
-        if (context.preformatted && kind == Kind.Preformatted && text.isNotEmpty()) {
-            lineBreaks = 1
-        } else {
-            flush()
+        when {
+            context.inCell -> addSpace(context)
+            // Inside <pre> a block only starts a new line.
+            context.preformatted && text.isNotEmpty() -> lineBreaks = 1
+            else -> flush()
         }
     }
 
+    private fun addSpace(context: Context) {
+        if (space == null && lineBreaks == 0) space = context.format
+    }
+
     private fun lineBreak(context: Context) {
-        if (context.preformatted) {
-            append("\n", context)
-        } else {
-            lineBreaks++
-            space = null
+        when {
+            context.inCell -> addSpace(context)
+            context.preformatted -> append("\n", context)
+            else -> {
+                lineBreaks++
+                space = null
+                heldBlanks.clear()
+            }
         }
     }
 
     private fun append(value: String, context: Context) {
         for (char in value) {
             if (!context.preformatted && char.isHtmlSpace()) {
-                if (space == null && lineBreaks == 0) space = context.format
+                addSpace(context)
+            } else if (context.inCell && (cellSeparator || text.isEmpty()) && char.isBlankText()) {
+                continue // an &nbsp; that only fills a cell
+            } else if (lineBreaks > 0 && !context.preformatted && char.isBlankText()) {
+                heldBlanks.append(char)
             } else {
                 write(char, context)
             }
@@ -225,12 +257,22 @@ private class ChapterHtmlParser(private val baseUrl: String) {
     }
 
     private fun write(char: Char, context: Context) {
+        // Outside <p>, sites separate paragraphs with two or more <br>.
+        val indent = heldBlanks.toString()
+        if (lineBreaks >= 2 && !context.inParagraph && !context.preformatted) flush()
         if (text.isNotEmpty()) {
             when {
-                // Outside <p>, sites separate paragraphs with two or more <br>.
-                lineBreaks >= 2 && !context.inParagraph && !context.preformatted -> flush()
-                lineBreaks > 0 -> repeat(lineBreaks) { text.append('\n') }
-                cellSeparator -> text.append(" | ")
+                cellSeparator -> {
+                    mark(Format())
+                    text.append(" | ")
+                }
+
+                lineBreaks > 0 -> {
+                    // A style or link covers the line break only if it goes on after it.
+                    if (formats.lastOrNull()?.second != context.format) mark(Format())
+                    repeat(lineBreaks) { text.append('\n') }
+                }
+
                 // No space before a ruby reading.
                 else -> space?.takeIf { unopenedReadings == 0 }?.let {
                     if (text.last() != '\n') {
@@ -243,9 +285,11 @@ private class ChapterHtmlParser(private val baseUrl: String) {
         space = null
         lineBreaks = 0
         cellSeparator = false
+        heldBlanks.clear()
         lastImageFailed = false
         if (text.isEmpty()) kind = context.kind
         mark(context.format)
+        text.append(indent)
         repeat(unopenedReadings) { text.append('(') }
         unopenedReadings = 0
         text.append(char)
@@ -256,7 +300,9 @@ private class ChapterHtmlParser(private val baseUrl: String) {
     }
 
     private fun flush() {
-        if (text.any { !it.isWhitespace() && it != '\u00a0' }) {
+        // Only preformatted text can end in a newline.
+        while (text.endsWith('\n')) text.setLength(text.length - 1)
+        if (text.any { !it.isBlankText() }) {
             blocks.add(
                 when (val kind = kind) {
                     Kind.Paragraph -> ChapterBlock.Paragraph(annotated())
@@ -268,7 +314,7 @@ private class ChapterHtmlParser(private val baseUrl: String) {
                         ChapterBlock.ListItem(marker, kind.item.depth, annotated())
                     }
 
-                    Kind.Preformatted -> ChapterBlock.Preformatted(text.toString().trimEnd('\n'))
+                    Kind.Preformatted -> ChapterBlock.Preformatted(text.toString())
                 }
             )
         }
@@ -277,6 +323,7 @@ private class ChapterHtmlParser(private val baseUrl: String) {
         space = null
         lineBreaks = 0
         cellSeparator = false
+        heldBlanks.clear()
     }
 
     private fun annotated(): AnnotatedString {
@@ -301,8 +348,9 @@ private class ChapterHtmlParser(private val baseUrl: String) {
     }
 
     private fun image(element: Element) {
-        val url = webUrl(element.attr("src"))
-            ?: webUrl(element.attr("data-src"))
+        // Lazy loaders often put a placeholder file in src, so their own attributes come first.
+        val url = listOf("data-src", "data-lazy-src", "data-original", "src")
+            .firstNotNullOfOrNull { webUrl(element.attr(it)) }
             ?: largestFromSrcset(element.attr("srcset"))
         lastImageFailed = url == null
         if (url != null) {
@@ -368,5 +416,29 @@ private class ChapterHtmlParser(private val baseUrl: String) {
         }
     }
 }
+
+private fun Element.isDropped() =
+    normalName() in droppedTags || hasAttr("hidden") || hiddenStyle.containsMatchIn(attr("style"))
+
+private fun Element.isDataRow(): Boolean {
+    val cells = childNodes().filterIsInstance<Element>().filter { it.normalName() == "td" || it.normalName() == "th" }
+    // The count check first: layouts nest one-cell tables, and looking for text walks the whole cell.
+    return cells.size > 1 && cells.count { it.showsText() } > 1
+}
+
+private fun Element.showsText(): Boolean {
+    val nodes = ArrayDeque<Node>()
+    nodes.add(this)
+    while (nodes.isNotEmpty()) {
+        when (val node = nodes.removeLast()) {
+            is TextNode -> if (node.getWholeText().any { !it.isBlankText() }) return true
+            is Element -> if (!node.isDropped()) nodes.addAll(node.childNodes())
+        }
+    }
+    return false
+}
+
+/** Characters that show nothing on their own. */
+private fun Char.isBlankText() = isWhitespace() || this == '\u00a0' || this == '\u200b' || this == '\ufeff'
 
 private fun Char.isHtmlSpace() = this == ' ' || this == '\n' || this == '\t' || this == '\r' || this == '\u000c'
