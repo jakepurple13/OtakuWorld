@@ -25,7 +25,6 @@ class DetailsUiState {
     var showLists by mutableStateOf(false)
     var showNote by mutableStateOf(false)
     var showShare by mutableStateOf(false)
-    var showCover by mutableStateOf(false)
 }
 
 /**

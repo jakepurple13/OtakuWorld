@@ -81,8 +81,6 @@ import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.NormalOtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
-import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
-import com.programmersbox.kmpuiviews.presentation.notes.NoteBottomSheet
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -371,8 +369,6 @@ private fun DetailsLandscapeContent(
                         blurHash = blurHash,
                         onBitmapSet = onBitmapSet,
                         moodRow = { MoodRow(moods) },
-                        showCover = ui.showCover,
-                        onShowCoverChange = { ui.showCover = it },
                         possibleDescription = {
                             Column(Modifier.navStaggerIn(1)) {
                                 if (info.description.isNotEmpty()) {
