@@ -397,3 +397,22 @@ up the release of the other apps.
 
 In Task 11, before the PR is opened: `python3 scripts/ci/affected_targets.py --base origin/develop --explain`, and
 `CI=true ./gradlew ciModuleGraph --check`. In the PR, check that the TV's tests ran, and how long the job took.
+
+### Task 13: Make the TV app's tests faster
+
+Added on the user's request, 2026-12-28. Done right after Task 3. Measured before: 1989 tests in 124 classes, 10.4 minutes, in one
+process. `TvAppearanceTest` takes 139 s for 15 tests, then `TvRootTest` 78 s, `SyncSignInTest` 73 s, `DataStepTest` 54 s,
+`LookStepTest` 40 s, `DoneStepTest` 37 s.
+
+**Files:**
+- Modify: `animeworldtv/build.gradle.kts`, the slow tests, and `docs/CI.md` if it names a duration
+
+- [ ] Find out what the tests of `TvAppearanceTest` wait for, with a profile or thread dumps rather than a guess. Look at the other
+      five for the same cause. Fix the cause in the tests: no test or assertion is removed or weakened, and production code
+      changes only if it is the real cause, which is then reported first.
+- [ ] Run the test classes in up to 4 processes: `maxParallelForks` = half of the available processors, at least 1 and at most 4.
+      It holds for this module only. Check what the processes share: files, ports, Robolectric's downloads.
+- [ ] Run the whole suite 3 times with `--rerun`. Expected: the same number of tests as before, 0 failures each time. Note the
+      times.
+- [ ] Run it once with 2 processes, which is what a small CI machine gets. Expected: PASS.
+- [ ] Commit: `test(tv): run the tests in parallel and stop needless waiting`
