@@ -2954,6 +2954,57 @@
                 }
             }
         },
+        ":source_utilities:lnreader": {
+            "dir": "source_utilities/lnreader",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":source_utilities:lnreader"
+                    ]
+                }
+            }
+        },
         ":telemetry": {
             "dir": "telemetry",
             "kind": "kmp",
