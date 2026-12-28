@@ -1,7 +1,10 @@
 package com.programmersbox.animeworldtv.onboarding
 
 import android.app.Application
+import android.os.Bundle
 import android.os.Looper
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.SetupKind
@@ -24,6 +27,7 @@ import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.InstallStatus
 import com.programmersbox.animeworldtv.setup.SetupState
+import com.programmersbox.animeworldtv.setup.SetupStepsKey
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
@@ -58,6 +62,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -68,13 +74,15 @@ class TvOnboardingTest {
     private val sources = SourceRepository()
     private val scope = CoroutineScope(Dispatchers.Default)
 
+    private var isAllowed = true
+
     /** How each install goes. One without an answer never ends. */
     private var answers = mapOf<String, DownloadAndInstallStatus>()
     private val installer = object : ExtensionInstaller {
         override suspend fun refresh() = Unit
         override val catalogs = flowOf(mapOf("Test" to CatalogUi.Loaded(listOf(remoteItem("a"), remoteItem("b")))))
         override suspend fun installed() = emptySet<String>()
-        override fun canInstallApks() = true
+        override fun canInstallApks() = isAllowed
         override suspend fun awaitFront() = true
         override fun install(remote: KmpRemoteSources) = flow {
             emit(DownloadAndInstallStatus.Installing)
@@ -98,6 +106,14 @@ class TvOnboardingTest {
 
     private fun onboarding(steps: Set<OnboardingStep> = AllSteps.toSet()) =
         TvOnboarding(navigation, DataStoreHandling(), setups, extensions, installs, sources, steps)
+
+    /** The same TV in a new process, which knows nothing of the phone's setup. */
+    private fun newProcess(state: Bundle?) {
+        setups.value = null
+        navigation.navBackStack.replaceStack(listOf(TvHome))
+        onboarding = onboarding()
+        onboarding.restoreFrom(state)
+    }
 
     private fun runUntil(condition: () -> Boolean) = runBlocking {
         withTimeout(10_000) {
@@ -285,6 +301,88 @@ class TvOnboardingTest {
         onboarding.followPhone()
         assertWay(Look, Player, Updates, Tips)
         assertEquals(Look, onboarding.step.value)
+    }
+
+    @Test
+    fun a_new_process_goes_on() {
+        setup(SetupKind.Backup to SetupStatus.Done)
+        onboarding.start(withPhone = true)
+        onboarding.next()
+        onboarding.next()
+        assertEquals(Player, onboarding.step.value)
+        val state = Bundle().also(onboarding::saveTo)
+        newProcess(state)
+        assertTrue(onboarding.goOn())
+        assertEquals(Player, onboarding.step.value)
+        // The data is still on the TV
+        assertWay(Look, Sources, Player, Updates, Tips)
+        navigation.navBackStack.replaceStack(listOf(WelcomeKey, OnboardingKey))
+        onboarding.back()
+        assertEquals(Sources, onboarding.step.value)
+    }
+
+    @Test
+    fun only_a_new_process_goes_on_and_only_with_a_step() {
+        assertFalse(onboarding.goOn())
+        val none = Bundle().also(onboarding::saveTo)
+        onboarding.start(withPhone = false)
+        val state = Bundle().also(onboarding::saveTo)
+        newProcess(none)
+        assertFalse(onboarding.goOn())
+        // Another activity of the same process
+        onboarding.restoreFrom(state)
+        assertFalse(onboarding.goOn())
+        // Of another version
+        newProcess(Bundle(state).apply { keySet().toList().forEach { putString(it, "{}") } })
+        assertFalse(onboarding.goOn())
+    }
+
+    @Test
+    fun what_waits_for_the_permission_is_not_being_installed() {
+        isAllowed = false
+        installFromPhone("a", "b") { extensions.needsPermission.value }
+        setup(SetupKind.Extensions to SetupStatus.NeedsYou, isOver = false, names = listOf("a", "b"))
+        onboarding.start(withPhone = true)
+        assertWay(Look, Sources, Player, Data, Updates, Tips)
+    }
+
+    @Test
+    fun data_stays_when_a_second_setup_has_none() {
+        for (kind in listOf(SetupKind.Backup, SetupKind.Sync)) {
+            onboarding = onboarding()
+            navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+            setup(kind to SetupStatus.Done)
+            onboarding.start(withPhone = true)
+            assertWay(Look, Sources, Player, Updates, Tips)
+            setup(SetupKind.Extensions to SetupStatus.Failed, names = listOf("a"))
+            assertEquals(listOf(Look, Sources, Player, Updates, Tips), walk())
+        }
+    }
+
+    @Test
+    fun a_late_next_does_nothing_below_another_page() {
+        onboarding.start(withPhone = false)
+        navigation.navigate(SetupStepsKey)
+        onboarding.next()
+        assertEquals(Look, onboarding.step.value)
+    }
+
+    @Test
+    fun an_end_that_could_not_be_stored_is_tried_again() {
+        val stored = otakuDataStore
+        var failures = 2
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                if (failures-- > 0) throw IOException("full") else stored.updateData(transform)
+        }
+        onboarding = onboarding()
+        onboarding.start(withPhone = false)
+        onboarding.skip()
+        runUntil { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); navigation.backStack.toList() == listOf(TvHome) }
+        runUntil {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+            runBlocking { DataStoreHandling().hasGoneThroughOnboarding.get() }
+        }
     }
 
     @Test

@@ -28,11 +28,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -96,20 +98,23 @@ private val RowsStart = 448.dp
  * What all steps have in common: on the left the text and the buttons, on the right the rows of the step. Only the rows are
  * new on each step, so Next keeps its focus.
  *
- * @param onNext gets the step that the press was for
+ * @param onNext gets the step that the press was for, and returns whether it still counts
+ * @param isEnding whether presses do nothing anymore
  */
 @Composable
 internal fun OnboardingFrame(
     step: OnboardingStep,
     way: List<OnboardingStep>,
     content: StepContent,
-    onNext: (from: OnboardingStep) -> Unit,
+    onNext: (from: OnboardingStep) -> Boolean,
     onBack: () -> Unit,
     onSkip: () -> Unit,
+    isEnding: () -> Boolean,
 ) {
     val memory = rememberTvFocusMemory()
-    // Which side has focus, or gets it once it has something to focus
-    var inRows by rememberSaveable { mutableStateOf(false) }
+    // Which side has focus, or gets it once it has something to focus. What was saved is only for the step it was saved on.
+    val rowsSaver = Saver<MutableState<Boolean>, String>({ if (it.value) step.name else "" }, { mutableStateOf(it == step.name) })
+    var inRows by rememberSaveable(saver = rowsSaver) { mutableStateOf(false) }
     var asksToSkip by remember { mutableStateOf(false) }
     val presses = remember { StepPresses() }
     LaunchedEffect(presses.count) {
@@ -131,9 +136,10 @@ internal fun OnboardingFrame(
 
     val next = key(step) {
         content.onNext {
-            presses.begin()
-            leaveRows()
-            onNext(step)
+            if (onNext(step)) {
+                presses.begin()
+                leaveRows()
+            }
         }
     }
 
@@ -150,6 +156,7 @@ internal fun OnboardingFrame(
         Modifier
             .fillMaxSize()
             .semantics { paneTitle = content.title }
+            .onPreviewKeyEvent { isEnding() }
             .ignoreHeldOk(step, quietMillis = 0)
             .drawBehind {
                 val radius = 420.dp.toPx()

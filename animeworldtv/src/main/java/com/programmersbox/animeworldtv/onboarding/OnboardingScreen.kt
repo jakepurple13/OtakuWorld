@@ -44,8 +44,9 @@ internal fun OnboardingScreen(onboarding: TvOnboarding = koinInject(), contents:
         way = way,
         content = contents.getValue(step),
         // Not the step on screen, which can be one behind
-        onNext = { from -> if (onboarding.step.value == from) onboarding.next() },
+        onNext = { from -> onboarding.isOn(from).also { if (it) onboarding.next() } },
         onBack = onboarding::back,
         onSkip = onboarding::skip,
+        isEnding = onboarding::isEnding,
     )
 }

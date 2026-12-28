@@ -103,18 +103,26 @@ private fun missingRepos(repos: ReposViewModel): String? {
 private fun extensionsRow(onClick: () -> Unit): OpenRow {
     val sources by koinInject<SourceRepository>().sources.collectAsState(emptyList())
     val installs by koinInject<ExtensionInstalls>().states.collectAsState()
-    val fromPhone by koinInject<ExtensionSetup>().rows.collectAsState()
+    val setup = koinInject<ExtensionSetup>()
+    val fromPhone by setup.rows.collectAsState()
+    val needsPermission by setup.needsPermission.collectAsState()
 
     // One of them can have many sources
     val installed = sources.ofUser().distinctBy { it.packageName.ifBlank { it.name } }
     val packages = sources.mapTo(HashSet()) { it.packageName }
-    val installing = installs.values.count { !it.canStartAgain } + fromPhone.count { it.isOpen }
+    val (running, waiting) = fromPhone.open(needsPermission)
+    val installing = installs.values.count { !it.canStartAgain } + running.size
     val missing = fromPhone.count { !it.isOpen && it.packageName !in packages }
     return OpenRow(
         key = "extensions",
         title = "Pick extensions",
         detail = listOfNotNull(
             (if (installed.isEmpty()) "Installing $installing" else "Installing $installing more").takeIf { installing > 0 },
+            when (waiting.size) {
+                0 -> null
+                1 -> "1 waits until you allow installs"
+                else -> "${waiting.size} wait until you allow installs"
+            },
             if (missing == 1) "1 from your phone isn't here" else "$missing from your phone aren't here".takeIf { missing > 0 },
         ).joinToString(". ").ifEmpty { null },
         icon = Icons.Default.Extension,

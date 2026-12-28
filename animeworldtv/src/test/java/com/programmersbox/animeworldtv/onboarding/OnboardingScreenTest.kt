@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.onboarding.OnboardingStep.Look
@@ -53,6 +57,7 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
@@ -99,11 +104,13 @@ class OnboardingScreenTest {
         navigation.navBackStack.replaceStack(listOf(WelcomeKey))
     }
 
+    private fun newOnboarding() = TvOnboarding(
+        navigation, DataStoreHandling(), MutableStateFlow(null), ExtensionSetup(installer), ExtensionInstalls(installer), SourceRepository(),
+        contents.keys,
+    )
+
     private fun show(fontScale: Float = 1f, cards: TvCardSize = TvCardSize.Normal, isReduced: Boolean = true, settled: Boolean = true) {
-        onboarding = TvOnboarding(
-            navigation, DataStoreHandling(), MutableStateFlow(null), ExtensionSetup(installer), ExtensionInstalls(installer), SourceRepository(),
-            contents.keys,
-        )
+        onboarding = newOnboarding()
         onboarding.start(withPhone = false)
         compose.setContent {
             CompositionLocalProvider(
@@ -281,6 +288,54 @@ class OnboardingScreenTest {
         compose.runUntil { navigation.backStack.toList() == listOf(TvHome) }
     }
 
+    @Test
+    fun a_second_press_on_skip() {
+        val stored = otakuDataStore
+        val disk = CompletableDeferred<Unit>()
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                disk.await()
+                return stored.updateData(transform)
+            }
+        }
+        show()
+        compose.press(Key.DirectionRight)
+        ok()
+        compose.press(Key.DirectionDown)
+        assertFocused("Skip")
+        ok()
+        repeat(2) {
+            compose.passTime(500)
+            ok()
+            compose.onNodeWithText("Skip the setup?").assertDoesNotExist()
+        }
+        assertEquals(listOf(WelcomeKey, OnboardingKey), navigation.backStack.toList())
+        disk.complete(Unit)
+        compose.runUntil { navigation.backStack.toList() == listOf(TvHome) }
+    }
+
+    /** The same place in a new activity, but the way is at another step there. */
+    @Test
+    fun a_saved_row_is_only_for_its_step() {
+        val restoration = StateRestorationTester(compose)
+        onboarding = newOnboarding()
+        onboarding.start(withPhone = false)
+        val later = newOnboarding()
+        restoration.setContent {
+            val current = remember { onboarding.also { onboarding = later } }
+            TvTheme { Box(Modifier.focusGroup()) { OnboardingScreen(current, contents) } }
+        }
+        compose.waitForIdle()
+        compose.press(Key.DirectionUp)
+        assertFocused("Look 1")
+        later.start(withPhone = false)
+        later.next()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Step Sources").assertIsDisplayed()
+        assertFocused("Next")
+    }
+
     /** What a step does before it lets the user go on, such as asking for something. */
     @Test
     fun a_step_can_hold_next() {
@@ -299,9 +354,12 @@ class OnboardingScreenTest {
         compose.runOnIdle { goOn() }
         assertStep(Sources)
         settle()
-        // An answer that comes late doesn't move another step
+        // An answer that comes late moves neither another step nor its focus
+        compose.press(Key.DirectionUp)
         compose.runOnIdle { goOn() }
+        compose.waitForIdle()
         assertStep(Sources)
+        assertFocused("Sources 1")
     }
 
     private fun picture(): PixelMap = compose.onNode(isRoot()).captureToImage().toPixelMap()

@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.onboarding
 
+import android.os.Bundle
 import android.util.Log
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.link.SetupKind
@@ -8,7 +9,9 @@ import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.canStartAgain
 import com.programmersbox.animeworldtv.extensions.isBuiltIn
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.setup.ExtensionInstall
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
+import com.programmersbox.animeworldtv.setup.InstallStatus
 import com.programmersbox.animeworldtv.setup.SetupState
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.isExample
@@ -22,19 +25,29 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "TvOnboarding"
+private const val SAVED_WAY = "onboarding"
+
+/** After the disk hasn't taken something. */
+private val TRY_AGAIN = 5.seconds
 
 /** The steps between Welcome and Home. One page for all of them, which shows [TvOnboarding.step]. */
 @Serializable
@@ -42,6 +55,14 @@ data object OnboardingKey : NavKey
 
 /** In the order of the way. */
 enum class OnboardingStep { Look, Sources, Player, Data, Updates, Tips, Done }
+
+/** What Android keeps of the way when it ends the process. */
+@Serializable
+private data class SavedWay(val step: OnboardingStep, val reached: Set<OnboardingStep>, val withPhone: Boolean, val hasData: Boolean)
+
+/** Those that are being installed, and those that don't go on before the user allows installs. */
+internal fun List<ExtensionInstall>.open(needsPermission: Boolean) =
+    filter { it.isOpen }.partition { !needsPermission || it.status == InstallStatus.Installing }
 
 /** The extensions that the user has: those that run, and those that only wait for the user's trust. */
 internal fun List<KmpSourceInformation>.ofUser() = filter {
@@ -78,9 +99,32 @@ class TvOnboarding(
     /** Whether a phone sends what it has, so that some steps may have nothing left to do. */
     private val withPhone = MutableStateFlow(false)
 
+    /** Whether a phone has brought a backup or an account. A later setup without them takes nothing away. */
+    private val hasData = MutableStateFlow(false)
+
+    private var isRestored = false
+    private var saved: SavedWay? = null
+
+    /** What is to be stored about the first run. Null before the first end. */
+    private val isOver = MutableStateFlow<Boolean?>(null)
+
+    /** The last of it that the disk was asked to take, even if it couldn't. */
+    private val tried = MutableStateFlow<Boolean?>(null)
+
+    /** The [place] that Home is about to replace. */
+    private var ending: Any? = null
+
+    /** Whether Home comes next, so that nothing else may. */
+    val isEnding get() = ending != null && ending == place()
+
+    init {
+        scope.launch { isOver.filterNotNull().collect(::store) }
+        scope.launch { setup.collect { if (it.bringsData) hasData.value = true } }
+    }
+
     /** The steps of the way the user is on, without [OnboardingStep.Done]. For the progress bar. */
     val way: StateFlow<List<OnboardingStep>> = combine(
-        step, reached, withPhone, setup, extensions.rows, extensions.isSkipped, installs.states, sources.sources,
+        step, reached, withPhone, setup, extensions.rows, extensions.isSkipped, extensions.needsPermission, installs.states, sources.sources,
     ) { currentWay() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private fun currentWay() = OnboardingStep.entries.filter {
@@ -93,6 +137,7 @@ class TvOnboarding(
      * @param withPhone leaves out what a phone has brought
      */
     fun start(withPhone: Boolean) {
+        if (isEnding) return
         this.withPhone.value = withPhone
         reached.value = emptySet()
         val first = nextStep(after = null) ?: return finish()
@@ -106,12 +151,17 @@ class TvOnboarding(
         withPhone.value = true
     }
 
+    /** Whether a press on [step] still counts. It can come late. */
+    fun isOn(step: OnboardingStep) = !isEnding && step == this.step.value && navigation.backStack.last() == OnboardingKey
+
     fun next() {
+        if (!isOn(step.value)) return
         nextStep(after = step.value)?.let(::go) ?: finish()
     }
 
     /** To the step before, or from the first one to the page below. */
     fun back() {
+        if (isEnding) return
         val before = reached.value.filter { it < step.value }.maxOrNull()
         if (before != null) _step.value = before else navigation.remove(OnboardingKey)
     }
@@ -121,19 +171,74 @@ class TvOnboarding(
 
     /** Goes to Home. The first run doesn't come again. */
     fun finish() {
-        val page = navigation.backStack.last()
-        val step = step.value
-        val setup = setup.value?.key
-        // On its own, so that a slow one goes on when nobody waits for it anymore
-        val saving = scope.launch { settings.endTvSetup() }
+        if (isEnding) return
+        val place = place()
+        ending = place
+        isOver.value = true
         scope.launch {
             // First, so that nothing that happens on Home can bring the first run back
-            withTimeoutOrNull(patience) { saving.join() }
-            // The user has gone back, or something from a phone has opened. The way ends there again.
-            val isSamePage = navigation.backStack.last() == page && this@TvOnboarding.step.value == step
-            if (isSamePage && this@TvOnboarding.setup.value?.key == setup) navigation.homeScreenNavigate(TvHome)
+            withTimeoutOrNull(patience) { tried.first { it == true } }
+            // Another end has begun since
+            if (ending !== place) return@launch
+            if (isEnding) {
+                navigation.homeScreenNavigate(TvHome)
+            } else {
+                // Something from a phone has opened. The way ends there again, unless the first run is gone from the stack.
+                isOver.value = WelcomeKey !in navigation.backStack
+            }
+            ending = null
         }
     }
+
+    /** Where the user is, and what the phone has sent. An end that began at another place doesn't count. */
+    private fun place() = Triple(navigation.backStack.last(), step.value, setup.value?.key)
+
+    /** Until the disk has it, or a later one takes its place. */
+    private suspend fun store(isOver: Boolean) {
+        while (this.isOver.value == isOver) {
+            val isStored = try {
+                if (isOver) settings.endTvSetup() else settings.tvSetupStarted.set(true)
+                true
+            } catch (e: IOException) {
+                Log.w(TAG, "Couldn't be stored: ${e::class.simpleName}")
+                false
+            }
+            tried.value = isOver
+            if (isStored) return
+            delay(TRY_AGAIN)
+        }
+    }
+
+    // region When Android ends the process
+
+    /** For [restoreFrom]. Nothing while the user isn't on the way. */
+    fun saveTo(state: Bundle) {
+        if (OnboardingKey !in navigation.backStack) return
+        state.putString(SAVED_WAY, Json.encodeToString(SavedWay(step.value, reached.value, withPhone.value, hasArrived)))
+    }
+
+    /** Call it for each new activity. Only the first one of a process can bring something back. */
+    fun restoreFrom(state: Bundle?) {
+        if (isRestored) return
+        isRestored = true
+        saved = state?.getString(SAVED_WAY)?.let {
+            // Of another version of the app
+            try { Json.decodeFromString<SavedWay>(it) } catch (_: SerializationException) { null }
+        }?.takeIf { it.step in steps }
+    }
+
+    /** To the step from [restoreFrom]. False if there is none. The caller opens the page. */
+    fun goOn(): Boolean {
+        val way = saved ?: return false
+        saved = null
+        reached.value = way.reached
+        withPhone.value = way.withPhone
+        hasData.value = way.hasData
+        _step.value = way.step
+        return true
+    }
+
+    // endregion
 
     private fun go(step: OnboardingStep) {
         reached.value += step
@@ -147,9 +252,7 @@ class TvOnboarding(
     /** Asked when a step would be next, because a phone's setup goes on during the steps before. */
     private fun isNeeded(step: OnboardingStep) = !withPhone.value || when (step) {
         OnboardingStep.Sources -> sources.list.ofUser().isEmpty() && !isInstalling()
-        OnboardingStep.Data -> setup.value?.steps.orEmpty()
-            .none { (it.kind == SetupKind.Backup || it.kind == SetupKind.Sync) && it.status == SetupStatus.Done }
-
+        OnboardingStep.Data -> !hasArrived
         else -> true
     }
 
@@ -159,6 +262,13 @@ class TvOnboarding(
             !setup.isOver && setup.extensions.isNotEmpty() && !extensions.isSkipped.value &&
                 setup.steps.any { it.kind == SetupKind.Extensions && it.status == SetupStatus.Waiting && it.detail == null }
         } == true
-        return isComing || extensions.rows.value.any { it.isOpen } || installs.states.value.values.any { !it.canStartAgain }
+        val (running, _) = extensions.rows.value.open(extensions.needsPermission.value)
+        return isComing || running.isNotEmpty() || installs.states.value.values.any { !it.canStartAgain }
     }
+
+    /** Also when nobody has collected the setup yet. */
+    private val hasArrived get() = hasData.value || setup.value.bringsData
+
+    private val SetupState?.bringsData
+        get() = this?.steps.orEmpty().any { (it.kind == SetupKind.Backup || it.kind == SetupKind.Sync) && it.status == SetupStatus.Done }
 }

@@ -110,15 +110,21 @@ class SetupPages(
         val isNew = withTimeoutOrNull(patience) { isNew() }
         when {
             // Somebody with many extensions shouldn't be welcomed. A new TV asks again at its next start.
-            isNew == null -> scope.launch { isNew() }
+            isNew == null -> scope.launch { if (isNew()) letInWithoutWelcome() }
+            !isNew -> Unit
             // Not over something from a phone
-            isNew && navigation.backStack.toList() == listOf(TvHome) -> {
-                navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+            navigation.backStack.toList() != listOf(TvHome) -> scope.launch { letInWithoutWelcome() }
+            else -> {
+                // Android had ended the process on a step
+                navigation.navBackStack.replaceStack(if (onboarding.goOn()) listOf(WelcomeKey, OnboardingKey) else listOf(WelcomeKey))
                 // Not before Welcome is there: somebody who was let in without it has a TV in use. Nor does Welcome wait for it.
                 scope.launch { settings.tvSetupStarted.set(true) }
             }
         }
     }
+
+    /** The user can use the TV now, so the next start has to look at that and not at the mark of an earlier one. */
+    private suspend fun letInWithoutWelcome() = settings.tvSetupStarted.clear()
 
     private suspend fun isNew(): Boolean {
         // Before the other one, which a restore can bring in the middle of the setup

@@ -34,6 +34,7 @@ import com.programmersbox.animeworldtv.extensions.FakeSource
 import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.extensions.UntrustedSource
 import com.programmersbox.animeworldtv.extensions.remote
+import com.programmersbox.animeworldtv.extensions.remoteItem
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -64,10 +65,14 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReduced
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -120,11 +125,12 @@ class SourcesStepTest {
         override suspend fun getRemoteSources(customUrls: List<String>) =
             if (customUrls.any { "repo.example" in it }) listOf(remote("a"), remote("b")) else emptyList()
     }
+    private var offered = emptyMap<String, CatalogUi>()
     private val installer = object : ExtensionInstaller {
         override suspend fun refresh() = Unit
-        override val catalogs = flowOf(emptyMap<String, CatalogUi>())
+        override val catalogs = flow { emit(offered) }
         override suspend fun installed() = emptySet<String>()
-        override fun canInstallApks() = true
+        override fun canInstallApks() = false
         override suspend fun awaitFront() = true
         override fun install(remote: KmpRemoteSources) = flow<DownloadAndInstallStatus> { awaitCancellation() }
     }
@@ -278,6 +284,21 @@ class SourcesStepTest {
         compose.press(Key.DirectionDown, times = 2)
         ok()
         assertEquals(listOf(WelcomeKey, OnboardingKey, Screen.ExtensionListScreen), navigation.backStack.toList())
+    }
+
+    @Test
+    fun what_waits_for_the_permission() {
+        offered = mapOf("Test" to CatalogUi.Loaded(listOf(remoteItem("a"), remoteItem("b"))))
+        val scope = CoroutineScope(Dispatchers.Default)
+        try {
+            scope.launch { extensions.setUp(listOf("a", "b").map { LinkExtension("package.$it", it) }) }
+            compose.runUntil { extensions.needsPermission.value }
+            show()
+            waitForRow(PICK, "2 wait until you allow installs")
+            compose.onNodeWithText("Installing", substring = true).assertDoesNotExist()
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
