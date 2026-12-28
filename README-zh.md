@@ -36,6 +36,7 @@
 |---|---|---|---|
 | <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld（漫画世界）** | 用列表或翻页阅读器看漫画，可下载章节离线阅读。使用 [Mihon](https://mihon.app/)/Tachiyomi 扩展。 | Android、Windows、macOS、Linux |
 | <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld（动漫世界）** | 使用内置播放器播放和下载动漫，支持字幕和 Chromecast 投屏。使用 [Aniyomi](https://aniyomi.org/) 扩展和 [CloudStream](https://github.com/recloudstream/cloudstream) 插件。 | Android、Windows、macOS、Linux |
+| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld TV** | 电视版 AnimeWorld，用遥控器操作。可连接手机来完成设置、在电视上播放和输入文字。 | Android TV、Google TV |
 | <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld（小说世界）** | 在简洁的阅读器中阅读网络小说。 | Android、Windows、macOS、Linux |
 
 这些应用本身不包含任何来源。来源以扩展形式在应用内的 **扩展** 页面添加。参见帮助网站上的
@@ -166,6 +167,10 @@
 - 投屏到 Chromecast 和 Google TV，带遥控页面、迷你播放器和电视端字幕（仅限 Android）
 - 桌面端：应用内置 libVLC 播放器、渐进式/HLS/DASH 下载、本地视频库文件夹，以及使用 whisper.cpp 生成字幕
 
+### AnimeWorld TV
+- 只用遥控器就能在 Android TV 和 Google TV 上播放和下载动漫
+- [安装和使用方法](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)（英文）
+
 ### 小说世界
 - 在 Android 和桌面端的内置阅读器中阅读已安装扩展的小说
 
@@ -272,41 +277,17 @@ VLC）及键盘快捷键（在播放器中按 `?`）、字幕、渐进式/HLS/DA
 - 这些步骤通常用于开发团队协作，帮助提升应用程序的功能和质量
 
 <details>
-<summary><b>AnimeWorldTV 和宅文化管理者（目前未构建）</b></summary>
+<summary><b>宅文化管理者（目前未构建）</b></summary>
 
-AnimeWorldTV、宅文化管理者（Otaku Manager）和 `app` 同步管理器已在 `settings.gradle.kts` 中被注释掉，目前不会构建。
+宅文化管理者（Otaku Manager）和 `app` 同步管理器已在 `settings.gradle.kts` 中被注释掉，目前不会构建。
 以下说明仅供参考。
-
-动漫世界电视：
-- 从多个不同的视频网站上播放动漫、电视剧和电影
-- 在内置视频播放器中观看
-- 将收藏夹与AnimeWorld同步
-- 包含跳过片头（直接跳过90秒）
-- 仅适用于Android TV设备
 
 宅文化管理者：
 - 查看所有OtakuWorld应用程序中的所有收藏夹。需要您登录
 - 使用纯粹的Jetpack Compose编写。没有任何视图的XML
 
-#### 安装或更新 AnimeWorldTV 的指南
-1. 下载 animeworldtv-release.apk
-
- 如果使用 `adb`:
-
-2.
-```sh
-adb install animeworldtv-release.apk
-```
-
- 如果不使用 `adb`:
-
-2. 按照 [Android Authority][aa] 的步骤操作
-
 </details>
 
 免责声明：我与 Tachiyomi 应用或任何托管在 GitHub 上的分支无关。
-
-[//]: # (参考链接)
-  [aa]: <https://www.androidauthority.com/sideloading-apps-on-android-tv-1189896/>
 
 - 本翻译由ChatGPT 3.5提供翻译支持,如果翻译错误，请(@kwxmxb) 进行更改或者变更翻译

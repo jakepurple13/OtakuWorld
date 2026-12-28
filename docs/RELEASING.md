@@ -11,7 +11,7 @@ Desktop, and of AnimeWorld TV.
 | `CHANGELOG.md`                             | repo root                               | Release notes, one `## [X.Y.Z] - YYYY-MM-DD` section per release.                                |
 | `vX.Y.Z` tag                               | `develop`                               | Pushing it triggers `.github/workflows/main_release.yml`.                                        |
 | `main_release.yml`                         | `.github/workflows/`                    | Builds the Android APKs and the Desktop installers, then creates the GitHub release.            |
-| `update.json`                              | `master` branch                         | Drives the in-app update prompt on Android. Only `update_real_version` is used for the check.   |
+| `update.json`                              | `master` branch                         | Drives the in-app update prompt on Android. Only `update_real_version` is used for the check. AnimeWorld TV also reads `update_url` and its file names (`animetv_file`, `animetv_no_firebase_file`): if one is wrong, the TV never offers the update. |
 
 The Desktop apps update themselves from the per-app update `.yml` files that the release workflow
 uploads to the GitHub release. They need no manual step.
@@ -132,6 +132,7 @@ Copy this into the release PR or an issue.
 **In-app update (`master`)**
 - [ ] `update.json`: `update_real_version` = `X.Y.Z`
 - [ ] `update.json`: `update_url` points at `.../releases/download/vX.Y.Z/`
+- [ ] `update.json`: `animetv_file` and `animetv_no_firebase_file` match the TV's files in the release
 - [ ] Pushed to `master`
 - [ ] `curl` of the raw `update.json` shows the new version
 

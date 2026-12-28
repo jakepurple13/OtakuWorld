@@ -174,6 +174,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 - The cast remote uses two columns when you hold your phone sideways, so all its controls fit
 
+#### Bug Fixes
+
+- The old Aniyomi bridge no longer crashes AnimeWorld on your phone or TV when it is installed. The app
+  runs Aniyomi extensions itself, so you can uninstall the bridge in **Extensions**
+
 ### Android TV
 
 #### New Features
