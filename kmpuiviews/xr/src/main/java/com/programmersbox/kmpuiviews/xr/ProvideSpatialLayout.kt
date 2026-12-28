@@ -62,7 +62,10 @@ private fun XrHost(content: @Composable () -> Unit) {
         content()
         ApplyOpenIn(controller)
         // Beside the content, so that switching never rebuilds the app's screens.
-        if (inFullSpace) XrSpatialRoot(slots)
+        if (inFullSpace) {
+            XrSpatialRoot(slots)
+            XrSurroundings()
+        }
     }
 }
 
