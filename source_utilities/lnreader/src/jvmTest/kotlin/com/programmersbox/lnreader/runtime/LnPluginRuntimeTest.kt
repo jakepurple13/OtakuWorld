@@ -7,29 +7,19 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
 /** The parts of the runtime that the real plugins do not reach, with tiny inline plugins. */
-class LnPluginRuntimeTest {
-    private val storage = MapStorage()
-    private var fetcher = LnFetcher { LnResponse(200, "", it.url, emptyList(), it.url.encodeToByteArray()) }
-    private val runtimes = mutableListOf<LnPluginRuntime>()
-
-    @AfterTest
-    fun closeRuntimes() = runBlocking { runtimes.forEach { it.close() } }
-
+class LnPluginRuntimeTest : InlinePluginTest() {
     @Test
     fun `promises follow ES6 order and combinators`() = runTest {
         val rt = runtime(
@@ -243,24 +233,4 @@ class LnPluginRuntimeTest {
     /** Plugin code that runs [change] on every batch of `events` before Kotlin reads it. */
     private fun changeEvents(change: String) =
         "var take = __ln.takeEvents; __ln.takeEvents = function () { var events = JSON.parse(take()); $change return JSON.stringify(events); };\n"
-
-    private fun runtime(parseChapter: String, callTimeout: Duration = 60.seconds, evalTimeout: Duration = 30.seconds) = plugin(
-        "exports.default = { parseChapter: function (path) { $parseChapter } };",
-        callTimeout = callTimeout,
-        evalTimeout = evalTimeout,
-    )
-
-    private fun plugin(
-        code: String,
-        storage: LnStorage = this.storage,
-        callTimeout: Duration = 60.seconds,
-        evalTimeout: Duration = 30.seconds,
-    ) = LnPluginRuntime(
-        pluginId = "inline",
-        code = code,
-        fetcher = { fetcher.fetch(it) },
-        storage = storage,
-        callTimeout = callTimeout,
-        evalTimeout = evalTimeout,
-    ).also { runtimes += it }
 }

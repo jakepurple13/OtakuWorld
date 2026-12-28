@@ -168,7 +168,8 @@ globalThis.Headers = Headers;
 globalThis.FormData = FormData;
 globalThis.Response = Response;
 
-globalThis.fetch = (url, init = {}) => new Promise((resolve, reject) => {
+/** `fetch`, but with a `charset` the body of the response is text that Kotlin decoded from it. */
+export const request = (url, init = {}, charset = undefined) => new Promise((resolve, reject) => {
   const { signal } = init;
   if (signal) signal.throwIfAborted();
 
@@ -188,6 +189,7 @@ globalThis.fetch = (url, init = {}) => new Promise((resolve, reject) => {
     headers: Object.fromEntries(headers._entries.values()),
     body,
     base64,
+    charset: charset && String(charset),
   }, result => {
     if (signal) signal.removeEventListener('abort', onAbort);
     if (result.error) reject(new TypeError(result.error));
@@ -195,3 +197,5 @@ globalThis.fetch = (url, init = {}) => new Promise((resolve, reject) => {
   });
   if (signal) signal.addEventListener('abort', onAbort);
 });
+
+globalThis.fetch = (url, init) => request(url, init);

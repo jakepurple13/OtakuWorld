@@ -154,6 +154,11 @@ class RealPluginTest {
     }
 
     @Test
+    fun `plugin that needs Intl loads`() = runTest {
+        assertEquals("RLIB", runtime(LnPluginFixture.ranobeLib, emptyMap()).info().id)
+    }
+
+    @Test
     fun `plugin errors keep their message and code`() = runTest {
         val rt = runtime(LnPluginFixture.freeWebNovel, emptyMap())
         val error = assertFailsWith<LnPluginException> { rt.parseNovel("novel/missing.html") }

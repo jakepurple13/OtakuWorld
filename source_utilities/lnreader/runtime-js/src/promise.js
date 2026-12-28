@@ -1,5 +1,5 @@
 // Zipline never runs native promise callbacks, so this replaces Promise with one that uses our own queue.
-import { enqueue, getCurrentCall } from './host.js';
+import { enqueue, getCurrentCall, handled, rejected } from './host.js';
 
 const PENDING = 0;
 const FULFILLED = 1;
@@ -23,6 +23,7 @@ class LnPromise {
 
   then(onFulfilled, onRejected) {
     const call = getCurrentCall();
+    handled(this);
     return new this.constructor((resolve, reject) => {
       const react = () => enqueue(call, () => {
         const handler = this._state === FULFILLED ? onFulfilled : onRejected;
@@ -102,6 +103,7 @@ function settle(promise, state, value) {
   promise._value = value;
   const reactions = promise._reactions;
   promise._reactions = [];
+  if (state === REJECTED && !reactions.length) rejected(promise);
   reactions.forEach(react => react());
 }
 

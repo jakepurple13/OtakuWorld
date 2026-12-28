@@ -1,5 +1,6 @@
 import './promise.js';
-import './globals.js';
+import './dates.js';
+import { setTimeZone } from './globals.js';
 import './fetch.js';
 import { beginCall, endCall, settle, settleCall, takeEvents } from './host.js';
 import { requirePackage } from './libs.js';
@@ -9,7 +10,8 @@ let plugin;
 
 const text = value => {
   if (value === undefined || value === null) return null;
-  return value instanceof Date ? value.toISOString() : String(value);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  return String(value);
 };
 
 const number = value => {
@@ -50,6 +52,15 @@ const chapterItems = chapters => (chapters || []).filter(chapter => chapter && c
   url: resolveUrl(chapter.path, false),
 }));
 
+// Reading an error can throw too, and then the call would never settle.
+const readError = read => {
+  try {
+    return text(read());
+  } catch (e) {
+    return null;
+  }
+};
+
 const call = (method, ...args) => Promise.resolve(plugin[method](...args));
 
 const methods = {
@@ -86,7 +97,8 @@ const methods = {
 
 globalThis.__ln = {
   /** `run` is the plugin's code in a function, as in LNReader's `initPlugin`. */
-  load(run, storageJson) {
+  load(run, storageJson, timeZone) {
+    setTimeZone(timeZone);
     loadStorage(JSON.parse(storageJson));
     plugin = run(requirePackage, {});
     if (!plugin) throw new Error('The plugin has no default export');
@@ -100,7 +112,10 @@ globalThis.__ln = {
       error => {
         console.warn(`${method} failed:`, error);
         settleCall(callId, {
-          error: { message: text(error && error.message) || String(error), code: text(error && error.code) },
+          error: {
+            message: readError(() => error.message) || readError(() => String(error)) || 'The plugin failed',
+            code: readError(() => error.code),
+          },
         });
       },
     );

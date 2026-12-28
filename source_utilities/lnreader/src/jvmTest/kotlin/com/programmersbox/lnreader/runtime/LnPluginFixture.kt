@@ -46,6 +46,12 @@ object LnPluginFixture {
         "058e8151483fe6843b895656ccc91fbf1bec06ffecf0cdeab4067aedb6c8d2e9",
     )
 
+    /** Reads the time zone from `Intl` when it loads. */
+    val ranobeLib by plugin(
+        "russian/ranobelib.js",
+        "72272cf2c182f7ba78da1cbc9667e4034fcdc140f6b843723abfb869af64a8c0",
+    )
+
     private val cacheDir get() = File(System.getProperty("lnreader.fixture.cache")?.takeIf { it.isNotBlank() } ?: "build/test-fixtures")
 
     private class HashMismatch(message: String) : AssertionError(message)

@@ -14,7 +14,7 @@ internal sealed interface LnEvent {
         val call: Int
     }
 
-    /** [body] is text, or base64 when [base64] is set. */
+    /** [body] is text, or base64 when [base64] is set. A response in another charset than UTF-8 names its [charset]. */
     @Serializable
     @SerialName("request")
     data class Request(
@@ -25,6 +25,7 @@ internal sealed interface LnEvent {
         val headers: Map<String, String>,
         val body: String? = null,
         val base64: Boolean = false,
+        val charset: String? = null,
     ) : Work
 
     /** [delay] is in milliseconds. */

@@ -2958,6 +2958,12 @@
             "dir": "source_utilities/lnreader",
             "kind": "kmp",
             "sourceSets": {
+                "androidHostTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android"
+                    ]
+                },
                 "androidMain": {
                     "role": "main",
                     "platforms": [
@@ -2974,6 +2980,7 @@
                 "commonTest": {
                     "role": "test",
                     "platforms": [
+                        "android",
                         "desktop"
                     ]
                 },
@@ -2996,6 +3003,15 @@
             "tests": {
                 "jvmTest": {
                     "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":source_utilities:lnreader"
+                    ]
+                },
+                "testAndroidHostTest": {
+                    "platform": "android",
                     "modules": [
                         ":datastore",
                         ":kmpmodels:extensioninterfaces",

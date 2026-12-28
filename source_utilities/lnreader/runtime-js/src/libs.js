@@ -5,6 +5,7 @@ import { load } from 'cheerio';
 import dayjs from 'dayjs';
 import { Parser } from 'htmlparser2';
 import { decode, encode } from 'urlencode';
+import { request } from './fetch.js';
 import { storage, webStorage } from './storage.js';
 
 const NovelStatus = {
@@ -126,9 +127,8 @@ function isUrlAbsolute(url) {
 const fetchApi = (url, init) => fetch(url, init);
 
 function fetchText(url, init, encoding) {
-  const decoder = new TextDecoder(encoding);
-  return fetchApi(url, init)
-    .then(response => (response.ok ? response.arrayBuffer().then(buffer => decoder.decode(buffer)) : ''))
+  return request(url, init, encoding)
+    .then(response => (response.ok ? response.text() : ''))
     .catch(() => '');
 }
 

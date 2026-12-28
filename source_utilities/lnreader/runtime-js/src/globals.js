@@ -50,8 +50,7 @@ globalThis.btoa = text => {
 globalThis.setTimeout = (run, delay, ...args) => ask(
   // Browsers run a timer whose delay is not finite at once.
   { type: 'timer', delay: Number.isFinite(+delay) ? Math.min(Math.max(0, Math.floor(delay)), 0x7FFFFFFF) : 0 },
-  result => {
-    if (result.error) return;
+  () => {
     try {
       run(...args);
     } catch (e) {
@@ -106,3 +105,12 @@ globalThis.AbortController = class AbortController {
     signal._listeners.forEach(listener => listener.call(signal, event));
   }
 };
+
+/** The one part of `Intl` that a plugin uses. */
+export function setTimeZone(timeZone) {
+  globalThis.Intl = {
+    DateTimeFormat: function DateTimeFormat() {
+      return { resolvedOptions: () => ({ timeZone }) };
+    },
+  };
+}

@@ -10,6 +10,7 @@ otakuDependencies {
 kotlin {
     android {
         namespace = "com.programmersbox.lnreader"
+        withHostTestBuilder {}
     }
 
     sourceSets {
@@ -26,6 +27,7 @@ kotlin {
             resources.srcDir("src/jvmAndroidShared/resources")
             dependencies {
                 implementation(commonLibs.zipline)
+                implementation(androidLibs.okhttpLib)
                 implementation(projects.sharedutils.jsextensionloader)
             }
         }
@@ -35,15 +37,26 @@ kotlin {
             resources.srcDir("src/jvmAndroidShared/resources")
             dependencies {
                 implementation(commonLibs.zipline)
+                implementation(androidLibs.okhttpLib)
                 implementation(projects.sharedutils.jsextensionloader)
             }
         }
 
+        getByName("androidHostTest") {
+            kotlin.srcDir("src/jvmAndroidSharedTest/kotlin")
+            dependencies {
+                implementation(commonLibs.kotlin.test)
+                implementation(androidLibs.okhttpMockWebServer)
+            }
+        }
+
         jvmTest {
+            kotlin.srcDir("src/jvmAndroidSharedTest/kotlin")
             dependencies {
                 implementation(commonLibs.kotlin.test)
                 implementation(kotlin("test-junit"))
                 implementation(commonLibs.coroutinesTest)
+                implementation(androidLibs.okhttpMockWebServer)
             }
         }
     }

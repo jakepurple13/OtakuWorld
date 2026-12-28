@@ -9,10 +9,22 @@ const pending = new Map();
 const activeCalls = new Set();
 // The plugin call that the running code belongs to, so that cancelling it cancels only its own requests.
 let currentCall = 0;
+// Promises that were rejected and that nothing handles, up to a limit so that they cannot fill the heap.
+const unhandled = new Set();
+const MAX_UNHANDLED = 100;
+// How long work of an ended call waits before it fails, so that endless retries do not keep the thread busy.
+const ENDED_PAUSE = 100;
+const ENDED = { error: 'The plugin call has ended' };
 
 export const getCurrentCall = () => currentCall;
 
 export const enqueue = (call, run) => jobs.push({ call, run });
+
+export const rejected = promise => {
+  if (unhandled.size < MAX_UNHANDLED) unhandled.add(promise);
+};
+
+export const handled = promise => unhandled.delete(promise);
 
 // Each event is turned into JSON on its own, so one that cannot be does not take the others with it.
 const emit = event => events.push(JSON.stringify(event));
@@ -31,31 +43,46 @@ export function takeEvents() {
   jobs.length = 0;
   nextJob = 0;
   currentCall = 0;
+  unhandled.forEach(promise => console.warn('Unhandled promise rejection:', promise._value));
+  unhandled.clear();
   const taken = events;
   events = [];
   return `[${taken.join()}]`;
 }
 
-/** Queues work for Kotlin. `done` gets its result, or `{ error }` when the call ends first. */
+/**
+ * Gives an entry of `pending` to Kotlin, which does the work as part of a running call. When the call that asked for
+ * it has ended, any other call can carry it, and without one it waits for the next call.
+ */
+function send(id, entry) {
+  entry.carrier = activeCalls.has(entry.call) ? entry.call : [...activeCalls].pop();
+  if (entry.carrier === undefined) return;
+  const event = { ...entry.event, id, call: entry.carrier };
+  if (event.type === 'timer') event.delay = Math.min(event.delay, Math.max(0, entry.due - Date.now()));
+  emit(event);
+}
+
+/** Queues work for Kotlin. `done` gets its result, or `{ error }` when the call ends first; timers never fail. */
 export function ask(event, done) {
-  const call = currentCall;
-  if (!activeCalls.has(call)) {
-    done({ error: 'No plugin call is running' });
-    return 0;
+  if (event.type !== 'timer' && !activeCalls.has(currentCall)) {
+    return ask({ type: 'timer', delay: ENDED_PAUSE }, () => done(ENDED));
   }
   const id = nextEventId++;
-  pending.set(id, { call, done });
-  emit({ ...event, id, call });
+  const entry = { call: currentCall, event, done, due: Date.now() + event.delay };
+  pending.set(id, entry);
+  send(id, entry);
   return id;
 }
 
-export function settle(id, resultJson) {
+function finish(id, result) {
   const entry = pending.get(id);
   if (!entry) return;
   pending.delete(id);
   currentCall = entry.call;
-  entry.done(JSON.parse(resultJson));
+  entry.done(result);
 }
+
+export const settle = (id, resultJson) => finish(id, JSON.parse(resultJson));
 
 /** Drops queued work without calling back. */
 export function abort(id) {
@@ -65,13 +92,18 @@ export function abort(id) {
 export function beginCall(call) {
   activeCalls.add(call);
   currentCall = call;
+  for (const [id, entry] of pending) {
+    if (entry.carrier === undefined) send(id, entry);
+  }
 }
 
 export function endCall(call) {
   activeCalls.delete(call);
-  // Another call may be waiting on a promise this one started, so its requests must fail, not vanish.
+  // Another call may be waiting on a promise this one started, so its timers go on and its requests fail.
   for (const [id, entry] of [...pending]) {
-    if (entry.call === call) settle(id, '{"error":"The plugin call has ended"}');
+    if (entry.carrier !== call) continue;
+    if (entry.event.type === 'timer') send(id, entry);
+    else finish(id, ENDED);
   }
 }
 
@@ -81,11 +113,12 @@ export const store = (key, value) => emit({ type: 'store', key, value });
 
 const describe = value => {
   if (typeof value === 'string') return value;
-  if (value instanceof Error) return `${value}\n${value.stack || ''}`.trim();
+  // Reading a value that a plugin made can throw.
   try {
+    if (value instanceof Error) return `${value}\n${value.stack || ''}`.trim();
     return JSON.stringify(value) || String(value);
   } catch (e) {
-    return String(value);
+    return '(unreadable value)';
   }
 };
 
