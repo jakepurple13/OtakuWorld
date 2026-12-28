@@ -456,7 +456,8 @@ class ViewModelInstallerTest {
     fun one_that_fails_does_not_take_the_next_with_it() {
         val end = CompletableDeferred<Unit>()
         val isSeen = CompletableDeferred<Unit>()
-        val executor = Executors.newFixedThreadPool(4)
+        // Never shut down: WorkManager still uses it when the main thread hears that the work is over, which can be in the next test
+        val executor = Executors.newFixedThreadPool(4) { Thread(it).apply { isDaemon = true } }
         val configuration = Configuration.Builder().setExecutor(executor).setTaskExecutor(executor)
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(context: Context, name: String, parameters: WorkerParameters) =
@@ -487,7 +488,6 @@ class ViewModelInstallerTest {
             isSeen.complete(Unit)
             hasInternet.cancelAndJoin()
         }
-        executor.shutdown()
     }
 
     @Test
