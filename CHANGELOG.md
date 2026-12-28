@@ -6,6 +6,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 ### Highlights
 
+- **AnimeWorld is now on Android TV and Google TV.** Find, watch, and download episodes using only the
+  remote. Or link your phone to set the TV up, play episodes on it, and type.
+  [How to install it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
+  ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
+  [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
+  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831), [#2833](https://github.com/jakepurple13/OtakuWorld/pull/2833))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -151,6 +157,90 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - Settings › About › **Check for updates** checks in place and shows whether it's checking, up to
   date, or couldn't check
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+---
+
+## AnimeWorld
+
+### All Platforms
+
+#### Bug Fixes
+
+- Subtitles whose link has no file extension now show, including ASS and SRT ones, in the player and
+  when casting. Before, they were always read as WebVTT
+- Newer CloudStream plugins load again. Before, plugins built with Compose failed with an error
+  ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
+- Titles from those plugins open again
+
+### Android
+
+#### Improvements
+
+- The cast remote uses two columns when you hold your phone sideways, so all its controls fit
+
+#### Bug Fixes
+
+- The old Aniyomi bridge no longer crashes AnimeWorld on your phone or TV when it is installed. The app
+  runs Aniyomi extensions itself, so you can uninstall the bridge in **Extensions**
+  ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
+
+### Android TV
+
+#### New Features
+
+- **AnimeWorld TV** is a new app for Android TV and Google TV with Android 9 or newer. It has its own
+  file in the release.
+  [How to install and use it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
+  ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
+  [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
+  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831), [#2833](https://github.com/jakepurple13/OtakuWorld/pull/2833))
+- **A first setup in a few steps:** pick your look, add sources, set up the player, bring your data,
+  and try the remote. Use only the remote, or let your phone send what it has. To go through it again,
+  choose **Settings › About › Run setup again**
+- **Find something to watch:**
+  - **Home** shows what you were watching, new episodes of your favorites, recent titles, and your
+    lists. OK on a **Continue watching** card plays it
+  - **Search** looks through every source while you type, with the remote, a keyboard, or your voice
+  - **Browse** shows a source's recent and popular titles
+  - Hold OK on any title to add it to your favorites or to a list
+- **The page of a show** has its episodes, **Play** or **Resume**, notes, and moods. Hold OK on an
+  episode to mark it as watched, bookmark it, or download it. If a title fails to load, you can search
+  other sources
+- **Watch with the remote:**
+  - Left and Right jump 10 seconds, OK pauses, and Down opens the list of episodes. **Skip +1:30**
+    jumps over an opening
+  - Change the subtitles and their style, speed, picture size, audio track, and server
+  - Near the end of an episode, a 10 second countdown starts the next one. Press **Stay** to stop it,
+    or turn off **Autoplay next episode**
+  - Pick one of three player styles: Classic, Floating, or Cinematic
+  - **Upscaling** makes low-resolution video look sharper, on TVs that can run it
+- **Library** has your favorites with filters, sorting and search, your lists, your history, and your
+  bookmarks and notes. Lists that are locked on your phone never appear
+- **Updates** shows new episodes by day, checks for more when you ask, and says which sources failed
+  and why. **Yesterday** shows what you watched the day before
+- **Downloads** saves episodes on the TV or on a USB drive and plays them without internet. **Free up
+  space** picks the episodes you've already watched
+- **Link your phone with the TV:** in AnimeWorld on your phone, open **Link a TV** in Settings and
+  scan the code on the TV. It works while AnimeWorld is open on both and they're on the same network
+  - **Set up the TV from your phone:** it can send your extensions and repo links, favorites, lists
+    and history, where you stopped in each show, and your sync account. You choose what to send
+  - **Play on the TV:** linked TVs that are open show up in the cast list. Your phone becomes the
+    remote, and the TV goes on to the next episode by itself. Downloaded episodes play too
+  - **Type with your phone:** when a text field is open on the TV, your phone offers its keyboard
+- **Open on phone** shows a code for a title, a note, or an error. Scan it to carry on with it on your
+  phone. This doesn't need a linked phone
+- **Extensions:** install, update, trust, and uninstall Aniyomi extensions and CloudStream plugins, add
+  repo links, change a source's preferences, and put your sources in order
+- **Sync:** sign in with your phone or the remote, and your favorites, lists, and watched episodes are
+  the same on the TV and your other devices
+- **Back up and restore:** save a backup to the TV, a USB drive, or your linked phone
+- **Make it yours:** theme colors, card size, AMOLED black, and color vision correction
+- **Incognito** keeps sources and titles out of the history. Titles you make incognito later
+  disappear from **Home** and **History** on the TV, and come back when you undo it
+- **Screensaver** with a clock and covers, your statistics, or what you watched last
+- **AI features** on TVs with 4 GB of memory: short summaries, mood suggestions, and searching your
+  favorites by describing them. They run on the TV
+- **App updates** download and install from **Settings › About › App update**
 
 ---
 

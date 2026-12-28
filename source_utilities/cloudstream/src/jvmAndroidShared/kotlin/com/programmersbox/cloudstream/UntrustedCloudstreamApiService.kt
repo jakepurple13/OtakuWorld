@@ -4,6 +4,8 @@ import com.programmersbox.kmpmodels.KmpUntrustedApiService
 
 class UntrustedCloudstreamApiService(
     val internalName: String,
+    /** The repo that [trust] trusts, with everything installed from it. */
+    val repoUrl: String,
     override val reason: String,
     override val canTrust: Boolean,
     private val onTrust: suspend () -> Unit,

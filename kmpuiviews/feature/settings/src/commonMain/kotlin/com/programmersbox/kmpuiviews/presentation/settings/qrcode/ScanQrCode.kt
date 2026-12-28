@@ -34,10 +34,13 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.navactions.ExtraQrCode
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalSourcesRepository
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import com.programmersbox.kmpuiviews.utils.dispatchIo
+import com.programmersbox.sharedcomponents.qrcode.CameraView
+import com.programmersbox.sharedcomponents.qrcode.QrCamera
 import com.programmersbox.sharedcomponents.qrcode.ScanQrCode
 import com.programmersbox.sharedcomponents.qrcode.qrDockTransform
 import kotlinx.coroutines.flow.catch
@@ -45,15 +48,22 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.QrCodeInfo
 
 private enum class QrDockAction { None, Open, SaveForLater }
 
+@Composable
+fun ScanQrCode() = ScanQrCode { onScan, torch, unavailable, overlay, modifier ->
+    CameraView(onScan, torch, unavailable, overlay, modifier)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ScanQrCode() {
+internal fun ScanQrCode(camera: QrCamera) {
+    val extraCode = getKoin().getOrNull<ExtraQrCode>()
     val navController = LocalNavActions.current
     val dao: ItemDao = koinInject()
     val info = LocalSourcesRepository.current
@@ -67,8 +77,17 @@ fun ScanQrCode() {
 
     ScanQrCode<QrCodeInfo>(
         onRemove = { navController.remove(Screen.ScanQrCodeScreen) },
-        hint = "Point at a shared QR code",
+        hint = extraCode?.hint ?: "Point at a shared QR code",
         invalidCodeText = "Not an OtakuWorld QR code. Scan one from a Details share.",
+        openOther = { text ->
+            val accepted = extraCode?.accepts(text) == true
+            if (accepted) {
+                navController.remove(Screen.ScanQrCodeScreen)
+                extraCode.open(text, navController)
+            }
+            accepted
+        },
+        camera = camera,
         dockContent = { qrCodeInfo, scanAgain ->
             val sourceInstalled = qrCodeInfo
                 ?.apiService

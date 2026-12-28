@@ -2,8 +2,10 @@ package com.programmersbox.anime.shared.cast
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.util.Log
+import com.programmersbox.anime.shared.downloads.subtitleFormat
 import com.programmersbox.kmpmodels.KmpSubtitle
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CancellationException
@@ -35,12 +37,15 @@ fun wifiIpv4(context: Context): String? {
         val local = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
         if (!local || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstNotNullOfOrNull null
-        cm.getLinkProperties(network)?.linkAddresses
-            ?.map { it.address }
-            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-            ?.hostAddress
+        cm.getLinkProperties(network)?.ipv4()
     }
 }
+
+/** The address of this device in the network. */
+fun LinkProperties.ipv4(): String? = linkAddresses
+    .map { it.address }
+    .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+    ?.hostAddress
 
 /**
  * Phone-side HTTP server the Chromecast pulls from: converted subtitles (`/sub`), header-requiring
@@ -111,7 +116,7 @@ class CastMediaServer(
                         .use { if (it.isSuccessful) it.body.string() else null }
                 }
             } ?: return null
-            val vtt = toWebVtt(text, SubtitleFormat.fromUrl(sub.url))
+            val vtt = toWebVtt(text, subtitleFormat(sub.url, text))
             val id = nextId.incrementAndGet()
             subtitles[id] = vtt
             RegisteredSubtitle(id, "$base/sub/$id.vtt", parseVttCues(vtt))

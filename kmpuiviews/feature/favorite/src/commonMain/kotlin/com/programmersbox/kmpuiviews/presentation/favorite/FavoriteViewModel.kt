@@ -216,11 +216,7 @@ class FavoriteViewModel(
                     describedText = null
                 }
                 // The user moved on: stop the AI so the button comes back and the shared AI lock frees up
-                if (describing && text != describingText) {
-                    describeJob?.cancel()
-                    describeJob = null
-                    describing = false
-                }
+                if (describing && text != describingText) stopDescribing()
             }
             .launchIn(viewModelScope)
 
@@ -272,6 +268,12 @@ class FavoriteViewModel(
                 if (describingText == query) describing = false
             }
         }
+    }
+
+    fun stopDescribing() {
+        describeJob?.cancel()
+        describeJob = null
+        describing = false
     }
 
     fun removeKeyword(keyword: String) {

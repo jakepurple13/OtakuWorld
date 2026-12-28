@@ -241,7 +241,7 @@ class ChapterTranslationRowTest {
                 canDownload = false,
                 translationStates = emptyMap(),
                 canTranslate = true,
-                notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+                notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))),
             )
         }
         onNodeWithContentDescription("Translate 2 chapters").performClick()
@@ -272,7 +272,7 @@ class ChapterTranslationRowTest {
                     chapters[2].url to ChapterTranslationUiState.Translating(done = 2, total = 9),
                 ),
                 canTranslate = true,
-                notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+                notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))),
             )
         }
         onNodeWithContentDescription("Cancel translation").performClick()
@@ -295,7 +295,7 @@ class ChapterTranslationRowTest {
                 detailsActions = actions(selection = ChapterSelectionActions(selectedUrls = selected)),
                 downloadStates = emptyMap(),
                 canDownload = false,
-                notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+                notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))),
             )
         }
         onNodeWithContentDescription("Translate chapter").assertDoesNotExist()

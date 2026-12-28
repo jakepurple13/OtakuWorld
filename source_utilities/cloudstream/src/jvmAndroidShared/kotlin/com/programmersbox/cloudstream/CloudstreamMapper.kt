@@ -12,6 +12,7 @@ import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
+import com.programmersbox.kmpmodels.CHAPTER_GROUP
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
@@ -67,9 +68,9 @@ object CloudstreamMapper {
                 val none = response.episodes[DubStatus.None].orEmpty()
                 val both = sub.isNotEmpty() && dub.isNotEmpty()
                 // Newest first, like Aniyomi/Mihon: each block reversed; sub, then dub, then unlabeled.
-                sub.mapIndexed { i, e -> toChapter(e, i, if (both) " (Sub)" else "", response.url, service) }.reversed() +
-                    dub.mapIndexed { i, e -> toChapter(e, i, if (both) " (Dub)" else "", response.url, service) }.reversed() +
-                    none.mapIndexed { i, e -> toChapter(e, i, "", response.url, service) }.reversed()
+                sub.mapIndexed { i, e -> toChapter(e, i, if (both) " (Sub)" else "", response.url, service, DubStatus.Subbed) }.reversed() +
+                    dub.mapIndexed { i, e -> toChapter(e, i, if (both) " (Dub)" else "", response.url, service, DubStatus.Dubbed) }.reversed() +
+                    none.mapIndexed { i, e -> toChapter(e, i, "", response.url, service, DubStatus.None) }.reversed()
             }
 
             is TvSeriesLoadResponse ->
@@ -94,6 +95,7 @@ object CloudstreamMapper {
         suffix: String,
         infoUrl: String,
         service: CloudstreamApiService,
+        group: DubStatus? = null,
     ): KmpChapterModel = KmpChapterModel(
         name = (episode.name ?: "Episode ${episode.episode ?: (index + 1)}") + suffix,
         url = episode.data,
@@ -103,6 +105,7 @@ object CloudstreamMapper {
     ).apply {
         uploadedTime = episode.date
         extras[CS_DATA] = episode.data
+        group?.let { extras[CHAPTER_GROUP] = it.name }
     }
 
     /** Null for links the player cannot use: DRM, torrent and magnet. */

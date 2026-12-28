@@ -8,6 +8,8 @@ import android.os.Build
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
+import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.telemetry.events.ExtensionInstallFailed
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
@@ -21,6 +23,7 @@ class PackageInstallReceiver : BroadcastReceiver(), KoinComponent {
 
     private val installStatusRepository: InstallStatusRepository by inject()
     private val sourceLoader: SourceLoader by inject()
+    private val downloadAndInstaller: DownloadAndInstaller by inject()
 
     override fun onReceive(context: Context, intent: Intent) {
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
@@ -28,6 +31,13 @@ class PackageInstallReceiver : BroadcastReceiver(), KoinComponent {
 
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // Asked again, because copying the file took a while
+                if (installStatusRepository.tempFile(sessionId)?.let(downloadAndInstaller::mayInstall) == false) {
+                    PackageInstallEngine(context).abandon(sessionId)
+                    installStatusRepository.update(sessionId, DownloadAndInstallStatus.Cancelled)
+                    installStatusRepository.consumeTempFile(sessionId)
+                    return
+                }
                 installStatusRepository.update(sessionId, DownloadAndInstallStatus.PendingUserAction)
                 val confirmation = confirmationIntent(intent)
                 val shown = confirmation != null && runCatching {

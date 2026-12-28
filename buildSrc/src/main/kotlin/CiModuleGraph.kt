@@ -40,6 +40,7 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 private val ciTargets = mapOf(
     "mangaworld" to (":mangaworld" to "android"),
     "animeworld" to (":animeworld" to "android"),
+    "animeworldtv" to (":animeworldtv" to "android"),
     "novelworld" to (":novelworld" to "android"),
     "mangaworld_desktop" to (":mangaworld:desktop" to "desktop"),
     "animeworld_desktop" to (":animeworld:desktop" to "desktop"),

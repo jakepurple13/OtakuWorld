@@ -78,7 +78,7 @@ class PageEditorEntryTest {
 
     @Test
     fun openEditor_load_failure_shows_error_and_no_editor() = runComposeUiTest {
-        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
         var done = 0
         val request = PageEditRequest(PageItem.Page("https://x/p.png", 0, 4), TransformOrigin.Center, PageEditMode.Edit)
         setContent {
@@ -106,7 +106,7 @@ class PageEditorEntryTest {
         load: suspend (String) -> Result<ImageBitmap>,
         onPress: () -> Unit,
     ) {
-        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
         val request = PageEditRequest(PageItem.Page("https://x/p.png", 0, 0), TransformOrigin.Center, PageEditMode.Edit)
         setContent {
             Box(Modifier.fillMaxSize()) {
@@ -164,7 +164,7 @@ class PageEditorEntryTest {
 
     @Test
     fun escape_while_loading_cancels_once() = runComposeUiTest {
-        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
         var done = 0
         val request = PageEditRequest(PageItem.Page("https://x/p.png", 0, 0), TransformOrigin.Center, PageEditMode.Edit)
         setContent {
@@ -187,7 +187,7 @@ class PageEditorEntryTest {
 
     @Test
     fun host_reuses_passed_in_editor_state_across_recreation() = runComposeUiTest {
-        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
         val request = PageEditRequest(PageItem.Page("https://x/p.png", 0, 0), TransformOrigin.Center, PageEditMode.Edit)
         // Stands in for ReadViewModel, which outlives the composition on a configuration change
         var held by mutableStateOf<PageEditorState?>(null)

@@ -12,6 +12,9 @@ site you want to read or watch from.
    chose to add.
 5. Go to **Browse**. Content from that source shows up there.
 
+On AnimeWorld TV, extensions are in **Settings › Sources and extensions › Extensions**. See
+[Add extensions](setup/animeworld-tv.md#add-extensions).
+
 ## Adding a repo (a list of extensions)
 
 Community extension lists are called *repos*. To add one:

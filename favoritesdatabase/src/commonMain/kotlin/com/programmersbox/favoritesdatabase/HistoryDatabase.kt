@@ -26,10 +26,11 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 @Database(
-    entities = [HistoryItem::class, RecentModel::class],
-    version = 3,
+    entities = [HistoryItem::class, RecentModel::class, ContinueWatching::class],
+    version = 4,
     autoMigrations = [
-        AutoMigration(from = 1, to = 2)
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 3, to = 4)
     ]
 )
 @ConstructedBy(HistoryDatabaseConstructor::class)
@@ -152,6 +153,39 @@ interface HistoryDao {
     @Query("DELETE FROM History WHERE is_deleted = 1")
     suspend fun deleteAllDeletedHistory()
 
+    @Query("SELECT * FROM ContinueWatching ORDER BY time DESC")
+    fun getContinueWatching(): Flow<List<ContinueWatching>>
+
+    @Query("SELECT * FROM ContinueWatching ORDER BY time DESC LIMIT :limit")
+    suspend fun getNewestContinueWatching(limit: Int): List<ContinueWatching>
+
+    @Query("SELECT time FROM ContinueWatching WHERE itemUrl = :itemUrl")
+    suspend fun getContinueWatchingTime(itemUrl: String): Long?
+
+    // REPLACE on the show's url, so a later episode takes over the row.
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveContinueWatching(row: ContinueWatching)
+
+    /** Keeps the [limit] shows that were watched last. The table isn't synced, so nothing hears of the others as deleted. */
+    @Transaction
+    suspend fun saveNewestContinueWatching(row: ContinueWatching, limit: Int) {
+        saveContinueWatching(row)
+        removeOldContinueWatching(limit, row.itemUrl)
+    }
+
+    /** Among equal times [justSaved] counts as the newest. */
+    @Query(
+        "DELETE FROM ContinueWatching WHERE itemUrl IN " +
+                "(SELECT itemUrl FROM ContinueWatching ORDER BY time DESC, itemUrl = :justSaved DESC LIMIT -1 OFFSET :limit)"
+    )
+    suspend fun removeOldContinueWatching(limit: Int, justSaved: String)
+
+    @Query("DELETE FROM ContinueWatching WHERE itemUrl = :itemUrl")
+    suspend fun deleteContinueWatching(itemUrl: String)
+
+    @Query("DELETE FROM ContinueWatching")
+    suspend fun deleteAllContinueWatching()
+
     /** Runs [block] in one write transaction, so sync writes a whole batch with one commit. */
     @Transaction
     suspend fun runInTransaction(block: suspend () -> Unit) = block()
@@ -194,4 +228,20 @@ data class RecentModel @OptIn(ExperimentalTime::class) constructor(
     @ColumnInfo(name = "updated_at", defaultValue = "0") val updatedAt: Long = 0L,
     @ColumnInfo(name = "is_deleted", defaultValue = "0") val isDeleted: Boolean = false,
     @ColumnInfo(name = "is_dirty", defaultValue = "1") val isDirty: Boolean = true,
+)
+
+/** Where playback of a show stopped. Kept on this device only, so it has no sync columns. */
+@Entity(tableName = "ContinueWatching")
+data class ContinueWatching(
+    @PrimaryKey val itemUrl: String,
+    /** The source's serviceName. */
+    val source: String,
+    val title: String,
+    val imageUrl: String,
+    val episodeUrl: String,
+    val episodeName: String,
+    val positionMs: Long,
+    /** 0 while unknown. */
+    val durationMs: Long,
+    val time: Long,
 )

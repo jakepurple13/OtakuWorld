@@ -212,6 +212,13 @@ class UpdateCheckErrorsViewModel(
         }
     }
 
+    /** Ends the explanation that is being written for [item]. One that is done stays. */
+    fun stopExplaining(item: ItemFailure) {
+        explanationJobs[item.explanationKey()]?.cancel()
+        val task = taskFor(item)
+        if (task.state.value !is AiTextState.Done) task.reset()
+    }
+
     fun share() {
         viewModelScope.launch {
             val report = store.current() ?: return@launch

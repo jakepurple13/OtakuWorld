@@ -150,9 +150,14 @@ fun List<InstalledItem>.updateRemotes(): List<KmpRemoteSources> =
 
 /**
  * Offers [remote] to each catalog in turn; the first that installs it itself wins. False means fall back to the APK installer.
- * A catalog that throws still counts as the owner (its link is not an APK), so the failure is logged and no fallback happens.
+ * A catalog that throws still counts as the owner (its link is not an APK), so the failure is logged, sent to [onFailure]
+ * and no fallback happens.
  */
-suspend fun installViaCatalogs(catalogs: List<KmpExternalCustomApiServicesCatalog>, remote: KmpRemoteSources): Boolean =
+suspend fun installViaCatalogs(
+    catalogs: List<KmpExternalCustomApiServicesCatalog>,
+    remote: KmpRemoteSources,
+    onFailure: (Exception) -> Unit = {},
+): Boolean =
     catalogs.any {
         try {
             it.install(remote)
@@ -160,6 +165,7 @@ suspend fun installViaCatalogs(catalogs: List<KmpExternalCustomApiServicesCatalo
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
+            onFailure(e)
             true
         }
     }
@@ -171,9 +177,12 @@ suspend fun installViaCatalogs(catalogs: List<KmpExternalCustomApiServicesCatalo
 suspend fun installAllViaCatalogs(
     catalogs: List<KmpExternalCustomApiServicesCatalog>,
     remotes: List<KmpRemoteSources>,
+    onFailure: (KmpRemoteSources, Exception) -> Unit = { _, _ -> },
     fallback: (KmpRemoteSources) -> Unit,
 ): Boolean = remotes
-    .map { remote -> installViaCatalogs(catalogs, remote).also { claimed -> if (!claimed) fallback(remote) } }
+    .map { remote ->
+        installViaCatalogs(catalogs, remote) { onFailure(remote, it) }.also { claimed -> if (!claimed) fallback(remote) }
+    }
     .any { it }
 
 /** Runs [block], logging an exception instead of letting it crash the caller; cancellation still propagates. */

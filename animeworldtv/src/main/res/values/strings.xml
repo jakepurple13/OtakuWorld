@@ -1,39 +1,3 @@
 <resources>
     <string name="app_name">AnimeWorldTV</string>
-    <string name="browse_title">Videos by Your Company</string>
-    <string name="related_movies">Related Videos</string>
-    <string name="grid_view">Grid View</string>
-    <string name="error_fragment">Error Fragment</string>
-    <string name="personal_settings">Personal Settings</string>
-    <string name="watch_trailer_1">Watch trailer</string>
-    <string name="watch_trailer_2">FREE</string>
-    <string name="rent_1">Rent By Day</string>
-    <string name="rent_2">From $1.99</string>
-    <string name="buy_1">Buy and Own</string>
-    <string name="buy_2">AT $9.99</string>
-    <string name="movie">Movie</string>
-
-    <string name="removeFromFavorites">Remove from Favorites</string>
-    <string name="addToFavorites">Add to Favorites</string>
-
-    <string name="source_no_stream">%s cannot stream at the moment</string>
-
-    <string name="currentVersion">Version: %s</string>
-    <string name="updateVersionAvailable">Update Version: %s is available</string>
-    <string name="update_available">Update Available</string>
-    <string name="press_to_check_for_updates">Press to Check for Updates</string>
-    <string name="about">About</string>
-    <string name="chooseASource">Choose a Source</string>
-    <string name="done">Done</string>
-    <string name="currentSource">Current Source: %s</string>
-
-    <!-- Error messages -->
-    <string name="error_fragment_message">An error occurred</string>
-    <string name="dismiss_error">Dismiss</string>
-    <!-- TODO: Remove or change this placeholder text -->
-    <string name="hello_blank_fragment">Hello blank fragment</string>
-    <string name="favorites">Favorites</string>
-    <string name="choose_quality_for">Choose Quality for %s</string>
-    <string name="videoPlayerBack">Back</string>
-    <string name="history">History</string>
 </resources>

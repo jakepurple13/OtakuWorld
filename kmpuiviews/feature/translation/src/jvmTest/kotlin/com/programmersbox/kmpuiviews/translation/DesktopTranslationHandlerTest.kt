@@ -34,7 +34,7 @@ class DesktopTranslationHandlerTest {
     }
 
     private val appSettings = createTestNewSettingsHandling()
-    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
     private lateinit var settings: DesktopTranslationSettings
 
     @BeforeTest

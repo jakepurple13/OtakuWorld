@@ -7,13 +7,13 @@ something to read or watch. You don't need to know anything about programming.
 
 OtakuWorld is a family of three separate apps. Install only the ones you want.
 
-| App            | What it's for                                       | Android | Desktop |
-|----------------|-----------------------------------------------------|---------|---------|
-| **MangaWorld** | Reading manga, manhwa, and comics                   | ✅       | ✅       |
-| **AnimeWorld** | Watching and downloading anime, shows, and movies   | ✅       | ✅       |
-| **NovelWorld** | Reading web novels and light novels                 | ✅       | ✅       |
+| App            | What it's for                                       | Android | Desktop | Android TV |
+|----------------|-----------------------------------------------------|---------|---------|------------|
+| **MangaWorld** | Reading manga, manhwa, and comics                   | ✅       | ✅       | ❌          |
+| **AnimeWorld** | Watching and downloading anime, shows, and movies   | ✅       | ✅       | ✅          |
+| **NovelWorld** | Reading web novels and light novels                 | ✅       | ✅       | ❌          |
 
-All three share the same layout: **Browse** (recent and popular titles, and search), **Favorites**,
+On phones, tablets, and computers, all three share the same layout: **Browse** (recent and popular titles, and search), **Favorites**,
 **Notifications**, and **Settings**. Learn one and you know them all.
 
 > **Important:** the apps come empty. They don't include any manga, anime, or novels. You add
@@ -33,6 +33,8 @@ All three share the same layout: **Browse** (recent and popular titles, and sear
 - Download episodes to watch offline (subtitles are kept)
 - Cast to a Chromecast or Google TV (Android only)
 - Works with Aniyomi extensions and CloudStream plugins
+- Has its own app for Android TV and Google TV, made for the remote. See
+  [AnimeWorld TV setup](setup/animeworld-tv.md)
 
 ### NovelWorld
 

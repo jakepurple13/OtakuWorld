@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.episodeload.downloadRowStates
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -72,6 +73,15 @@ abstract class GenericSharedAnime(
         infoModel: KmpInfoModel,
         navController: NavigationActions,
         seedColor: Int?,
+    ) = loadToPlay(model, infoModel, navController, seedColor)
+
+    /** @param preferredStream the stream to play without asking, as [EpisodeLoader.load] has it */
+    protected open suspend fun loadToPlay(
+        model: KmpChapterModel,
+        infoModel: KmpInfoModel,
+        navController: NavigationActions,
+        seedColor: Int?,
+        preferredStream: StreamKey? = null,
     ) {
         runCatching { koinAnalytics().log(ChapterOpened(koinSourceName(model.source.serviceName), "anime", OpenedFrom.DETAILS)) }
         episodeLoader.load(
@@ -80,6 +90,7 @@ abstract class GenericSharedAnime(
             infoModel = infoModel,
             // Callers run this on IO; navigating mutates the back stack, which belongs on Main.
             onResolved = { withContext(Dispatchers.Main) { playOrCast(navController, it, model, infoModel, seedColor) } },
+            preferredStream = preferredStream,
         )
     }
 
@@ -196,7 +207,7 @@ abstract class GenericSharedAnime(
 }
 
 /** Grid keys for [urls]: the url itself, so keys don't shift on insert; only repeats get a count so they stay unique. */
-internal fun gridItemKeys(urls: List<String>): List<String> {
+fun gridItemKeys(urls: List<String>): List<String> {
     val seen = mutableMapOf<String, Int>()
     return urls.map { url ->
         val count = seen[url] ?: 0

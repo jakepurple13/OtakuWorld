@@ -50,7 +50,7 @@ fun uniqueBaseName(base: String, exists: (String) -> Boolean): String {
     return "$base ($n)"
 }
 
-private val videoExtensions = listOf("mp4", "ts", "mkv", "webm")
+val videoExtensions = listOf("mp4", "ts", "mkv", "webm")
 
 /** True when [base] is used by any video container (or its `.part`), so containers never share a sidecar base. */
 fun isBaseTaken(base: String, exists: (String) -> Boolean): Boolean =
@@ -62,13 +62,18 @@ enum class SubtitleFormat(val ext: String, val mime: String) {
     Ass("ass", "text/x-ssa"),
 }
 
-fun subtitleFormat(url: String, firstBytes: String): SubtitleFormat {
-    val path = url.substringBefore('#').substringBefore('?')
-    when (path.substringAfterLast('.', "").lowercase()) {
-        "vtt" -> return SubtitleFormat.Vtt
-        "srt" -> return SubtitleFormat.Srt
-        "ass", "ssa" -> return SubtitleFormat.Ass
+/** The format [url]'s extension names; null when it has none we know. */
+fun subtitleFormatFromUrl(url: String): SubtitleFormat? =
+    when (url.substringBefore('#').substringBefore('?').substringAfterLast('.', "").lowercase()) {
+        "vtt" -> SubtitleFormat.Vtt
+        "srt" -> SubtitleFormat.Srt
+        "ass", "ssa" -> SubtitleFormat.Ass
+        else -> null
     }
+
+/** The format [url]'s extension names, else the one [firstBytes] show. */
+fun subtitleFormat(url: String, firstBytes: String): SubtitleFormat {
+    subtitleFormatFromUrl(url)?.let { return it }
     val head = firstBytes.trimStart('﻿', ' ', '\n', '\r', '\t')
     return when {
         head.startsWith("WEBVTT") -> SubtitleFormat.Vtt

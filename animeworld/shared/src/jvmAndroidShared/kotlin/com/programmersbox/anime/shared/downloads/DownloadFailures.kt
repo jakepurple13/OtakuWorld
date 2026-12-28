@@ -83,5 +83,6 @@ internal fun writeRequestFile(dir: File, uniqueName: String, request: EpisodeDow
     return file
 }
 
-internal fun readRequestFile(file: File): EpisodeDownloadRequest? =
+/** Null when it is gone or can't be read. */
+fun readRequestFile(file: File): EpisodeDownloadRequest? =
     runCatching { Json.decodeFromString<EpisodeDownloadRequest>(file.readText()) }.getOrNull()

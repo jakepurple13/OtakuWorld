@@ -1,8 +1,11 @@
 package com.programmersbox.anime.shared.cast
 
+import kotlinx.serialization.Serializable
+
 enum class CastConnection { Unavailable, NoDevices, Disconnected, Connecting, Connected }
 
 /** A subtitle track on the receiver. [origin] is `"source"`, `"downloaded"`, or `"stream"` (in-manifest HLS track). */
+@Serializable
 data class CastTrack(val id: Long, val label: String, val language: String?, val origin: String)
 
 data class CastUiState(
@@ -18,7 +21,15 @@ data class CastUiState(
     val activeTrackId: Long? = null,
     val volume: Float = 0f,
     val currentCue: String? = null,
-)
+    val canSetVolume: Boolean = true,
+    /** Whether the player takes over this phone's subtitle style. */
+    val canStyleSubtitles: Boolean = true,
+    /** The session goes on, but the player can't be reached now. */
+    val isLost: Boolean = false,
+) {
+    /** Whether the volume keys of this phone change the volume there. */
+    val takesVolumeKeys get() = connection == CastConnection.Connected && canSetVolume && !isLost
+}
 
 sealed interface CastEvent {
     data class Connected(val deviceName: String) : CastEvent

@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -79,7 +80,8 @@ class SetupRepositoryTest {
 
     @AfterTest
     fun tearDown() {
-        job.cancel()
+        // A write that is still going would find the database closed, and fail the next test
+        runBlocking { job.cancelAndJoin() }
         database.close()
     }
 
@@ -336,8 +338,8 @@ class SetupRepositoryTest {
     @Test fun `the same sources give the same pick, the first in the list`() = runTest {
         val installed = List(50) { inLanguage("English$it", "en") }
         repeat(2) {
-            setUpWithStored(null)
             current.emit(null)
+            setUpWithStored(null)
             sources.setSources(installed)
             awaitCondition { currentName != null }
             assertEquals("English0", currentName)

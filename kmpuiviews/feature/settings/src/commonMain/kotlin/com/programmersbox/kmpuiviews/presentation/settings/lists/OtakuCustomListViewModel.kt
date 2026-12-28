@@ -228,6 +228,7 @@ class OtakuCustomListViewModel(
     val customMoods: StateFlow<List<String>> = moodRepository.customMoods
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private var moodSuggestion: Job? = null
     private val _suggestingMoods = MutableStateFlow(false)
     val suggestingMoods: StateFlow<Boolean> = _suggestingMoods.asStateFlow()
 
@@ -260,13 +261,18 @@ class OtakuCustomListViewModel(
 
     fun suggestMoods() {
         if (!_suggestingMoods.compareAndSet(false, true)) return
-        viewModelScope.launch {
+        moodSuggestion = viewModelScope.launch {
             try {
                 if (!listMoodRepository.suggest(screen.uuid)) _moodSuggestFailed.tryEmit(Unit)
             } finally {
                 _suggestingMoods.value = false
             }
         }
+    }
+
+    /** Moods that are there already stay. */
+    fun stopSuggestingMoods() {
+        moodSuggestion?.cancel()
     }
 
     private fun visibleItems(): List<CustomListInfo> = when (val state = items) {

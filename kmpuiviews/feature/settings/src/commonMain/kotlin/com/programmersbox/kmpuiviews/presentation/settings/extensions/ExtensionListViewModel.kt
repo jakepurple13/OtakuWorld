@@ -21,7 +21,9 @@ import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
+import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
@@ -85,6 +87,13 @@ class ExtensionListViewModel(
         .filterIsInstance<CatalogUi.Loaded>()
         .firstNotNullOfOrNull { c -> c.items.find { it.key == key } }
 
+    /**
+     * Installs that a catalog does itself, by download link: running, or failed until the next try. They never reach the
+     * downloader, so [installedItems] and [catalogs] don't know about them.
+     */
+    var catalogInstalls by mutableStateOf(emptyMap<String, DownloadAndInstallStatus>())
+        private set
+
     val hasCustomBridge by derivedStateOf { supportsCustomRepos(nativeCatalogs, installedSources) }
 
     fun install(remote: KmpRemoteSources) = installAll(listOf(remote))
@@ -92,10 +101,28 @@ class ExtensionListViewModel(
     fun updateAll() = installAll(installedItems.updateRemotes())
 
     /** Catalog installs all finish before a single reload; the rest go to the APK downloader. */
-    private fun installAll(remotes: List<KmpRemoteSources>) {
+    fun installAll(remotes: List<KmpRemoteSources>) {
+        // What this call still has to finish. A newer try of a link that failed here is not its to end.
+        val running = remotes.mapTo(mutableSetOf()) { it.downloadLink }
+        catalogInstalls = catalogInstalls + running.associateWith { DownloadAndInstallStatus.Installing }
         viewModelScope.launch {
-            if (installAllViaCatalogs(nativeCatalogs.catalogs, remotes) { request(it.downloadLink) }) {
-                logFailures { sourceLoader.blockingLoad() }
+            try {
+                val claimed = installAllViaCatalogs(
+                    catalogs = nativeCatalogs.catalogs,
+                    remotes = remotes,
+                    onFailure = { remote, e ->
+                        running -= remote.downloadLink
+                        val error = DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, e.message ?: "Unknown error")
+                        catalogInstalls = catalogInstalls + (remote.downloadLink to error)
+                    },
+                ) {
+                    running -= it.downloadLink
+                    catalogInstalls = catalogInstalls - it.downloadLink
+                    request(it.downloadLink)
+                }
+                if (claimed) logFailures { sourceLoader.blockingLoad() }
+            } finally {
+                catalogInstalls = catalogInstalls - running
             }
         }
     }

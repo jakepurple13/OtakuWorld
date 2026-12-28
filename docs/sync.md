@@ -90,6 +90,10 @@ You don't need to copy the URL and key again.
 Do this for each app separately. MangaWorld, AnimeWorld, and NovelWorld can all use the same
 Supabase project and account, and each one keeps its own data apart.
 
+**On AnimeWorld TV**, there is no camera to scan with. Go to **Settings › Account and sync › Sync
+account** and send the account from your phone, or type it with the remote. See
+[Sync with your other devices](setup/animeworld-tv.md#sync-with-your-other-devices).
+
 ## Choosing what syncs
 
 Open **Supabase Backup Choices** to turn sync on or off for each kind of data, such as history or

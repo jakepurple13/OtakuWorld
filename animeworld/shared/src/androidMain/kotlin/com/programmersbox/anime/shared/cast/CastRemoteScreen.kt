@@ -1,6 +1,7 @@
 package com.programmersbox.anime.shared.cast
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -9,12 +10,15 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -67,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -95,7 +100,7 @@ import org.koin.compose.koinInject
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastRemoteScreen() {
-    val controller = koinInject<CastController>()
+    val controller = koinInject<RemotePlayer>()
     val state by controller.state.collectAsStateWithLifecycle()
     val navActions = LocalNavActions.current
     var showStyle by remember { mutableStateOf(false) }
@@ -120,7 +125,7 @@ fun CastRemoteScreen() {
                 title = {
                     Column {
                         Text(
-                            "Casting to",
+                            if (state.isLost) DISCONNECTED_FROM_TV else "Casting to",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -144,16 +149,9 @@ fun CastRemoteScreen() {
         },
     ) { padding ->
         val navBottom = LocalNavHostPadding.current.calculateBottomPadding()
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 12.dp + navBottom),
-        ) {
-            NowPlayingArt(state)
-            Column {
+        val fade by animateFloatAsState(if (state.isLost) 0.4f else 1f)
+        val titles = @Composable {
+            Column(Modifier.graphicsLayer { alpha = fade }) {
                 state.showTitle?.let {
                     Text(
                         it,
@@ -170,24 +168,72 @@ fun CastRemoteScreen() {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            SeekBar(state.positionMs, state.durationMs, onSeek = controller::seekTo)
+        }
+        val controls: @Composable ColumnScope.() -> Unit = {
+            SeekBar(state.positionMs, state.durationMs, enabled = !state.isLost, onSeek = controller::seekTo)
             TransportRow(
                 playing = state.playing,
+                enabled = !state.isLost,
                 onTogglePlay = controller::togglePlay,
                 onJump = controller::seekBy,
             )
             SubtitleCard(
                 tracks = state.tracks,
                 activeTrackId = state.activeTrackId,
+                enabled = !state.isLost,
                 onSelect = controller::selectTrack,
-                onStyle = { showStyle = true },
-                modifier = Modifier.weight(1f, fill = false),
+                onStyle = { showStyle = true }.takeIf { state.canStyleSubtitles },
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .graphicsLayer { alpha = fade },
             )
-            VolumeRow(state.volume, onVolume = controller::setVolume)
+            if (state.canSetVolume) VolumeRow(state.volume, enabled = !state.isLost, onVolume = controller::setVolume)
+        }
+        val stop = @Composable {
             OutlinedButton(onClick = controller::stop, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Cast, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Stop casting")
+            }
+        }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp + navBottom),
+        ) {
+            val pictureHeight = maxWidth * 9 / 16
+            val spareHeight = (maxHeight - CONTROLS_HEIGHT).coerceAtLeast(0.dp)
+            if (pictureHeight > spareHeight && maxWidth >= TWO_COLUMNS_WIDTH) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NowPlayingArt(
+                            state,
+                            Modifier
+                                .weight(1f, fill = false)
+                                .aspectRatio(16f / 9f)
+                                .graphicsLayer { alpha = fade },
+                        )
+                        titles()
+                        stop()
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), content = controls)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NowPlayingArt(
+                        state,
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .height(minOf(pictureHeight, spareHeight))
+                            .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
+                            .graphicsLayer { alpha = fade },
+                    )
+                    titles()
+                    controls()
+                    stop()
+                }
             }
         }
     }
@@ -212,13 +258,8 @@ internal fun CastPoster(url: String?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NowPlayingArt(state: CastUiState) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(16.dp))
-    ) {
+private fun NowPlayingArt(state: CastUiState, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(16.dp))) {
         CastPoster(state.posterUrl, Modifier.fillMaxSize())
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -254,7 +295,7 @@ private fun NowPlayingArt(state: CastUiState) {
 }
 
 @Composable
-private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+private fun SeekBar(positionMs: Long, durationMs: Long, enabled: Boolean, onSeek: (Long) -> Unit) {
     // Local value while dragging; the seek is sent once on release.
     var dragging by remember { mutableStateOf<Float?>(null) }
     // Seek target held after release until the receiver reports a nearby position, so the thumb doesn't snap back.
@@ -281,7 +322,7 @@ private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) 
                 dragging = null
             },
             valueRange = 0f..max,
-            enabled = durationMs > 0,
+            enabled = enabled && durationMs > 0,
         )
         Row(Modifier.fillMaxWidth()) {
             Text(
@@ -300,15 +341,15 @@ private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) 
 }
 
 @Composable
-private fun TransportRow(playing: Boolean, onTogglePlay: () -> Unit, onJump: (Long) -> Unit) {
+private fun TransportRow(playing: Boolean, enabled: Boolean, onTogglePlay: () -> Unit, onJump: (Long) -> Unit) {
     Row(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        JumpButton(Icons.Default.FastRewind, "15", "Back 15 seconds") { onJump(CastJumps.BACK_15) }
-        JumpButton(Icons.Default.Replay10, null, "Back 10 seconds") { onJump(CastJumps.BACK_10) }
-        FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(72.dp)) {
+        JumpButton(Icons.Default.FastRewind, "15", "Back 15 seconds", enabled) { onJump(CastJumps.BACK_15) }
+        JumpButton(Icons.Default.Replay10, null, "Back 10 seconds", enabled) { onJump(CastJumps.BACK_10) }
+        FilledIconButton(onClick = onTogglePlay, enabled = enabled, modifier = Modifier.size(72.dp)) {
             val motion = MaterialTheme.motionScheme
             AnimatedContent(
                 targetState = playing,
@@ -324,14 +365,14 @@ private fun TransportRow(playing: Boolean, onTogglePlay: () -> Unit, onJump: (Lo
                 )
             }
         }
-        JumpButton(Icons.AutoMirrored.Filled.Forward, "85", "Skip 85 seconds") { onJump(CastJumps.OPENING) }
-        JumpButton(Icons.Default.FastForward, "15", "Forward 15 seconds") { onJump(CastJumps.FORWARD_15) }
+        JumpButton(Icons.AutoMirrored.Filled.Forward, "85", "Skip 85 seconds", enabled) { onJump(CastJumps.OPENING) }
+        JumpButton(Icons.Default.FastForward, "15", "Forward 15 seconds", enabled) { onJump(CastJumps.FORWARD_15) }
     }
 }
 
 @Composable
-private fun JumpButton(icon: ImageVector, label: String?, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+private fun JumpButton(icon: ImageVector, label: String?, description: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(56.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = description)
             if (label != null) Text(label, style = MaterialTheme.typography.labelSmall)
@@ -343,8 +384,10 @@ private fun JumpButton(icon: ImageVector, label: String?, description: String, o
 private fun SubtitleCard(
     tracks: List<CastTrack>,
     activeTrackId: Long?,
+    enabled: Boolean,
     onSelect: (Long?) -> Unit,
-    onStyle: () -> Unit,
+    /** Null if the style can't be changed from here. */
+    onStyle: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -356,11 +399,13 @@ private fun SubtitleCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .padding(start = 16.dp, end = 4.dp),
             ) {
                 Icon(Icons.Default.ClosedCaption, contentDescription = null, modifier = Modifier.size(20.dp))
                 Text("Subtitles", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = onStyle) {
+                if (onStyle != null) TextButton(onClick = onStyle) {
                     Icon(Icons.Default.FormatSize, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Style")
@@ -371,9 +416,9 @@ private fun SubtitleCard(
                     .verticalScroll(rememberScrollState())
                     .selectableGroup()
             ) {
-                TrackRow("Off", hint = null, selected = activeTrackId == null) { onSelect(null) }
+                TrackRow("Off", hint = null, selected = activeTrackId == null, enabled = enabled) { onSelect(null) }
                 tracks.forEach { track ->
-                    TrackRow(track.label, track.origin, selected = track.id == activeTrackId) { onSelect(track.id) }
+                    TrackRow(track.label, track.origin, selected = track.id == activeTrackId, enabled = enabled) { onSelect(track.id) }
                 }
             }
         }
@@ -381,14 +426,14 @@ private fun SubtitleCard(
 }
 
 @Composable
-private fun TrackRow(label: String, hint: String?, selected: Boolean, onClick: () -> Unit) {
+private fun TrackRow(label: String, hint: String?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp),
     ) {
         Box(Modifier.size(20.dp)) {
@@ -402,7 +447,7 @@ private fun TrackRow(label: String, hint: String?, selected: Boolean, onClick: (
 }
 
 @Composable
-private fun VolumeRow(volume: Float, onVolume: (Float) -> Unit) {
+private fun VolumeRow(volume: Float, enabled: Boolean, onVolume: (Float) -> Unit) {
     // Local value while dragging so receiver echoes don't fight the thumb.
     var dragging by remember { mutableStateOf<Float?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -414,6 +459,7 @@ private fun VolumeRow(volume: Float, onVolume: (Float) -> Unit) {
                 onVolume(it)
             },
             onValueChangeFinished = { dragging = null },
+            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
         Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null)
@@ -476,6 +522,11 @@ private fun CastSubtitleStyleSheet(onDismiss: () -> Unit) {
     }
 }
 
+/** What the remote needs below its picture. */
+private val CONTROLS_HEIGHT = 340.dp
+
+/** Of a window that is 640 dp wide, without the margins. */
+private val TWO_COLUMNS_WIDTH = 608.dp
 private const val CONNECT_GRACE_MS = 5_000L
 private const val SEEK_SETTLE_TIMEOUT_MS = 2_000L
 private const val SEEK_SETTLE_TOLERANCE_MS = 1_500L

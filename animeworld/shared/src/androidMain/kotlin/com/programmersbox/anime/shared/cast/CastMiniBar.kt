@@ -31,7 +31,7 @@ import org.koin.compose.koinInject
 /** Bar above the bottom navigation while a cast session is connected. Tapping it calls [onOpen]. */
 @Composable
 fun CastMiniBar(onOpen: () -> Unit) {
-    val controller = koinInject<CastController>()
+    val controller = koinInject<RemotePlayer>()
     val state by controller.state.collectAsStateWithLifecycle()
     if (state.connection != CastConnection.Connected) return
 
@@ -73,7 +73,7 @@ fun CastMiniBar(onOpen: () -> Unit) {
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            state.deviceName.orEmpty(),
+                            if (state.isLost) DISCONNECTED_FROM_TV else state.deviceName.orEmpty(),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -81,7 +81,7 @@ fun CastMiniBar(onOpen: () -> Unit) {
                         )
                     }
                 }
-                IconButton(onClick = controller::togglePlay) {
+                IconButton(onClick = controller::togglePlay, enabled = !state.isLost) {
                     Icon(
                         if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (state.playing) "Pause" else "Play",

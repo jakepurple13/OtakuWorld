@@ -45,7 +45,7 @@ enum class PanelAction {
     Dismiss,
 }
 
-internal fun panelActions(tile: ModelTile, tiles: List<ModelTile>): List<PanelAction> = when (val state = tile.state) {
+fun panelActions(tile: ModelTile, tiles: List<ModelTile>): List<PanelAction> = when (val state = tile.state) {
     TileState.NotSetUp ->
         if (tile.id == AiModelId.Own) listOf(PanelAction.ChooseFile, PanelAction.WhichModel) else listOf(PanelAction.Download)
 

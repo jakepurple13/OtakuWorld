@@ -12,6 +12,12 @@ class BackupSettingsProcessorTest {
     private val processor = BackupSettingsProcessor()
 
     @Test
+    fun `the drive for downloads stays on its TV`() = runTest {
+        createTestDataStoreHandling().tvDownloadDrive.set("ABCD-1234")
+        assertFalse("ABCD-1234" in Buffer().also { processor.backup(it) }.readUtf8())
+    }
+
+    @Test
     fun `settings about model files stay on their device`() = runTest {
         val other = createTestDataStoreHandling()
         other.aiModel.set("Qwen3")

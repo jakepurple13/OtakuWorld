@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -50,7 +51,8 @@ class CastSessionService : Service(), KoinComponent {
             notification,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
         )
-        acquireLocks()
+        starting = (starting - 1).coerceAtLeast(0)
+        if (user != null) acquireLocks() else if (starting == 0) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -92,18 +94,31 @@ class CastSessionService : Service(), KoinComponent {
         private const val EXTRA_DEVICE = "device"
         private const val REMOTE_TRAMPOLINE = "com.programmersbox.animeworld.cast.CastRemoteTrampolineActivity"
 
-        fun start(context: Context, deviceName: String) {
+        /** The one that started it last. Chromecast and a linked TV use it in turns, and one can end after the other began. */
+        private var user: Any? = null
+
+        /** Starts that Android hasn't delivered yet. To stop it before its notification shows would crash the app. */
+        @VisibleForTesting
+        internal var starting = 0
+
+        /** For the main thread, as [stop]. */
+        fun start(context: Context, deviceName: String, user: Any) {
             val intent = Intent(context, CastSessionService::class.java).putExtra(EXTRA_DEVICE, deviceName)
             try {
                 ContextCompat.startForegroundService(context, intent)
+                Companion.user = user
+                starting++
             } catch (e: IllegalStateException) {
                 // ForegroundServiceStartNotAllowedException (Android 12+) when not started from the foreground.
                 Log.w(TAG, "Could not start cast foreground service", e)
             }
         }
 
-        fun stop(context: Context) {
-            context.stopService(Intent(context, CastSessionService::class.java))
+        /** Does nothing if it runs for another [user] by now. */
+        fun stop(context: Context, user: Any) {
+            if (Companion.user !== user) return
+            Companion.user = null
+            if (starting == 0) context.stopService(Intent(context, CastSessionService::class.java))
         }
     }
 }

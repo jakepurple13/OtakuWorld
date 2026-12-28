@@ -64,7 +64,7 @@ class RecentViewModelTest {
     private val exceptionDao = FakeExceptionDao()
     private val sourceRepository = SourceRepository()
     private val currentSourceRepository = CurrentSourceRepository()
-    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val notifier = DefaultInAppNotifier(notifierScope)
     private lateinit var database: ItemDatabase
 

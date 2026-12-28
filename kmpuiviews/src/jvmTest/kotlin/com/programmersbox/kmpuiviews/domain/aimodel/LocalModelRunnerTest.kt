@@ -313,6 +313,25 @@ class LocalModelRunnerTest {
         assertEquals(listOf("open a", "close a", "open a"), runtime.events)
     }
 
+    @Test
+    fun `a check runs when and as often as it is let`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val runner = LocalModelRunner(runtime, backgroundScope, aroundCheck = { check ->
+            gate.await()
+            check()
+            check()
+        })
+        val checking = launch { runner.check(a, fast = false) }
+        runCurrent()
+        assertEquals(emptyList(), runtime.events)
+        // It doesn't keep an answer waiting meanwhile
+        runner.ask(b).toList()
+        assertEquals(listOf("open b", "close b"), runtime.events)
+        gate.complete(Unit)
+        checking.join()
+        assertEquals(listOf("open a", "close a", "open a", "close a"), runtime.events.drop(2))
+    }
+
     private class FakeRuntime : LlmRuntime {
         val events = mutableListOf<String>()
         var onOpen: suspend (File, Boolean) -> Unit = { _, _ -> }

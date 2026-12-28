@@ -89,12 +89,24 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.koin.compose.viewmodel.koinViewModel
 
+/** What shows the camera. See [CameraView]. */
+typealias QrCamera = @Composable (
+    onScan: (String) -> Unit,
+    torchState: Boolean,
+    unavailableContent: @Composable () -> Unit,
+    overlay: @Composable BoxScope.(hasTorch: Boolean) -> Unit,
+    modifier: Modifier,
+) -> Unit
+
 /**
  * Bottom sheet that scans a QR code holding a JSON-encoded [T].
  *
  * The camera fills the top of the sheet. [dockContent] renders in the dock pinned to the bottom,
  * and receives the scanned value (`null` until something is read) plus a `scanAgain` callback
  * that clears it and resumes scanning.
+ *
+ * @param openOther gets every text first. True if it has dealt with it, and then nothing else is scanned. Never log the
+ * text: it can hold a secret.
  */
 @Composable
 inline fun <reified T> ScanQrCode(
@@ -103,10 +115,16 @@ inline fun <reified T> ScanQrCode(
     hint: String = "Point at a QR code",
     invalidCodeText: String = "This QR code can't be read here",
     viewModel: QrCodeViewModel = koinViewModel(),
+    noinline openOther: (String) -> Boolean = { false },
+    noinline camera: QrCamera = { onScan, torch, unavailable, overlay, modifier ->
+        CameraView(onScan, torch, unavailable, overlay, modifier)
+    },
 ) {
     ScanQrCodeSheet(
         decode = { scan -> runCatching { Json.decodeFromString<T>(scan) } },
-        decodeImage = { bitmap -> viewModel.scanQrCodeFromImage<T>(bitmap) },
+        readImage = { bitmap -> viewModel.scanQrCodeFromImage(bitmap) },
+        openOther = openOther,
+        camera = camera,
         onRemove = onRemove,
         hint = hint,
         invalidCodeText = invalidCodeText,
@@ -118,7 +136,9 @@ inline fun <reified T> ScanQrCode(
 @Composable
 fun <T> ScanQrCodeSheet(
     decode: (String) -> Result<T>,
-    decodeImage: suspend (ImageBitmap) -> Result<T>,
+    readImage: suspend (ImageBitmap) -> Result<String>,
+    openOther: (String) -> Boolean,
+    camera: QrCamera,
     onRemove: () -> Unit,
     hint: String,
     invalidCodeText: String,
@@ -135,6 +155,8 @@ fun <T> ScanQrCodeSheet(
     var showInvalid by remember { mutableStateOf(false) }
     var torchState by remember { mutableStateOf(false) }
     var dropHovering by remember { mutableStateOf(false) }
+    // The camera goes on reading the same code until the sheet is gone
+    var openedOther by remember { mutableStateOf(false) }
     val locked = qrCodeInfo != null
 
     LaunchedEffect(showInvalid) {
@@ -152,7 +174,15 @@ fun <T> ScanQrCodeSheet(
             }
             .onFailure { showInvalid = true }
     }
-    val onImage: (ImageBitmap) -> Unit = { bitmap -> scope.launch { onResult(decodeImage(bitmap)) } }
+    val onText: (String) -> Unit = { text ->
+        if (!openedOther) {
+            openedOther = openOther(text)
+            if (!openedOther) onResult(decode(text))
+        }
+    }
+    val onImage: (ImageBitmap) -> Unit = { bitmap ->
+        scope.launch { readImage(bitmap).onSuccess(onText).onFailure { showInvalid = true } }
+    }
 
     val filePicker = rememberFilePickerLauncher(type = FileKitType.Image) { file ->
         if (file == null) return@rememberFilePickerLauncher
@@ -194,16 +224,16 @@ fun <T> ScanQrCodeSheet(
                         onHoverChange = { dropHovering = it },
                     )
             ) {
-                CameraView(
-                    onScan = { scan -> if (qrCodeInfo == null) onResult(decode(scan)) },
-                    torchState = torchState,
-                    unavailableContent = {
+                camera(
+                    { scan -> if (qrCodeInfo == null) onText(scan) },
+                    torchState,
+                    {
                         QrImageDropZone(
                             hovering = dropHovering,
                             onChooseImage = { filePicker.launch() },
                         )
                     },
-                    overlay = { hasTorch ->
+                    { hasTorch ->
                         QrViewfinderOverlay(
                             locked = locked,
                             hint = hint,
@@ -212,7 +242,7 @@ fun <T> ScanQrCodeSheet(
                             onTorchToggle = { torchState = !torchState },
                         )
                     },
-                    modifier = Modifier.fillMaxSize()
+                    Modifier.fillMaxSize(),
                 )
 
                 // Always available, whatever state the camera is in.
