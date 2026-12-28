@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +40,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -91,6 +94,9 @@ private const val SKIP = "skip"
 /** How long the change to another step takes. A second press of Next or Back during it was meant for the step before. */
 private const val CHANGE_MILLIS = 400
 
+/** Opens a step from the last page, to change something there. */
+internal val LocalChangeStep = staticCompositionLocalOf<(OnboardingStep) -> Unit> { error("Not on a step") }
+
 private val TextWidth = 350.dp
 private val RowsStart = 448.dp
 
@@ -98,7 +104,9 @@ private val RowsStart = 448.dp
  * What all steps have in common: on the left the text and the buttons, on the right the rows of the step. Only the rows are
  * new on each step, so Next keeps its focus.
  *
+ * @param isChanging whether the user came here from the last page, and goes back there
  * @param onNext gets the step that the press was for, and returns whether it still counts
+ * @param onChange for [LocalChangeStep]. Returns whether the step opens.
  * @param isEnding whether presses do nothing anymore
  */
 @Composable
@@ -106,15 +114,21 @@ internal fun OnboardingFrame(
     step: OnboardingStep,
     way: List<OnboardingStep>,
     content: StepContent,
+    isChanging: Boolean,
     onNext: (from: OnboardingStep) -> Boolean,
     onBack: () -> Unit,
     onSkip: () -> Unit,
+    onChange: (OnboardingStep) -> Boolean,
     isEnding: () -> Boolean,
 ) {
     val memory = rememberTvFocusMemory()
-    // Which side has focus, or gets it once it has something to focus. What was saved is only for the step it was saved on.
-    val rowsSaver = Saver<MutableState<Boolean>, String>({ if (it.value) step.name else "" }, { mutableStateOf(it == step.name) })
-    var inRows by rememberSaveable(saver = rowsSaver) { mutableStateOf(false) }
+    // The step whose rows have focus, or get it once they are there and have something to focus. Null while the buttons have it.
+    // What was saved is only for the step it was saved on.
+    val rowsSaver = Saver<MutableState<OnboardingStep?>, String>(
+        { it.value?.name.orEmpty() },
+        { name -> mutableStateOf(step.takeIf { it.name == name }) },
+    )
+    var rowsOf by rememberSaveable(saver = rowsSaver) { mutableStateOf(null) }
     var asksToSkip by remember { mutableStateOf(false) }
     val presses = remember { StepPresses() }
     LaunchedEffect(presses.count) {
@@ -124,12 +138,12 @@ internal fun OnboardingFrame(
 
     val isTopPage = LocalIsTopPage.current
     // While the rows have focus, that of the buttons waits as if they were on another page
-    val buttonsCanFocus = remember(isTopPage) { { isTopPage() && !inRows } }
-    val rowsPane = remember { RowsPane(canFocus = { inRows }, enter = { inRows = true }) }
+    val buttonsCanFocus = remember(isTopPage) { { isTopPage() && rowsOf == null } }
+    val rowsPane = remember(step) { RowsPane(canFocus = { rowsOf == step }, enter = { rowsOf = step }) }
 
     fun leaveRows() {
-        if (!inRows) return
-        inRows = false
+        if (rowsOf == null) return
+        rowsOf = null
         // At once, before the rows can go. Never on the button that skips.
         memory.moveTo(NEXT)
     }
@@ -143,13 +157,15 @@ internal fun OnboardingFrame(
         }
     }
 
-    // Before the panels, whose Back comes first
-    BackHandler(enabled = isTopPage()) {
-        presses.once {
-            leaveRows()
-            onBack()
-        }
+    fun goBack() {
+        leaveRows()
+        onBack()
+        // To the line that led here
+        if (isChanging) rowsOf = OnboardingStep.Done
     }
+
+    // Before the panels, whose Back comes first
+    BackHandler(enabled = isTopPage()) { presses.once(::goBack) }
 
     val glow = MaterialTheme.colorScheme.primaryContainer
     Box(
@@ -163,6 +179,7 @@ internal fun OnboardingFrame(
                 drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = .35f), Color.Transparent), Offset.Zero, radius), radius, Offset.Zero)
             }
     ) {
+        val canSkip = !isChanging && step != OnboardingStep.Done
         CompositionLocalProvider(LocalIsTopPage provides buttonsCanFocus) {
             Column(
                 Modifier
@@ -170,20 +187,21 @@ internal fun OnboardingFrame(
                     .width(TextWidth)
                     .fillMaxHeight()
                     .onPreviewKeyEvent {
-                        // Somebody who goes on here no longer waits for the rows
-                        if (it.type == KeyEventType.KeyDown) inRows = false
+                        // Somebody who goes on here no longer waits for the rows. The second of two quick presses was for the step before.
+                        if (it.type == KeyEventType.KeyDown && !presses.isQuiet) rowsOf = null
                         false
                     }
                     .onKeyEvent {
-                        val leadsToRows = it.key == Key.DirectionUp || (it.key == Key.DirectionRight && memory.lastKey == SKIP)
-                        if (leadsToRows && it.type == KeyEventType.KeyDown) inRows = true
+                        val leadsToRows = it.key == Key.DirectionUp || (it.key == Key.DirectionRight && (memory.lastKey == SKIP || !canSkip))
+                        if (leadsToRows && it.type == KeyEventType.KeyDown) rowsOf = step
                         leadsToRows
                     }
-                    .focusProperties { onEnter = { if (inRows) cancelFocusChange() } }
+                    .focusProperties { onEnter = { if (rowsOf != null) cancelFocusChange() } }
                     .focusGroup()
             ) {
                 Column(Modifier.weight(1f)) {
-                    StepBar(step, way)
+                    // It has no place on the way
+                    StepBar(step, if (isChanging) emptyList() else way)
                     Spacer(Modifier.height(26.dp))
                     // Gives way to large text
                     StepPicture(content.shape, content.icon, Modifier.weight(1f, fill = false).heightIn(max = 92.dp))
@@ -201,15 +219,31 @@ internal fun OnboardingFrame(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TvButton("Next", onClick = { presses.once(next) }, Modifier.focusMemory(memory, NEXT), primary = true)
-                    TvButton("Skip setup", onClick = { if (!presses.isQuiet) asksToSkip = true }, Modifier.focusMemory(memory, SKIP))
+                    TvButton(
+                        text = when {
+                            isChanging -> "Done"
+                            step == OnboardingStep.Done -> "Start watching"
+                            else -> "Next"
+                        },
+                        onClick = { presses.once(if (isChanging) ::goBack else next) },
+                        modifier = Modifier.focusMemory(memory, NEXT),
+                        icon = Icons.Default.PlayArrow.takeIf { step == OnboardingStep.Done },
+                        primary = true,
+                    )
+                    if (canSkip) {
+                        TvButton("Skip setup", onClick = { if (!presses.isQuiet) asksToSkip = true }, Modifier.focusMemory(memory, SKIP))
+                    }
                 }
             }
-            RestoreFocus(memory, remember { listOf(NEXT, SKIP) }, NEXT)
+            RestoreFocus(memory, remember(canSkip) { if (canSkip) listOf(NEXT, SKIP) else listOf(NEXT) }, NEXT)
         }
 
         val focusManager = LocalFocusManager.current
-        CompositionLocalProvider(LocalRowsPane provides rowsPane, LocalRowsEntrance provides rowsEntrance(step)) {
+        CompositionLocalProvider(
+            LocalRowsPane provides rowsPane,
+            LocalRowsEntrance provides rowsEntrance(step),
+            LocalChangeStep provides { presses.once { if (onChange(it)) leaveRows() } },
+        ) {
             // Each step keeps which row had focus
             rememberSaveableStateHolder().SaveableStateProvider(step.name) {
                 content.Rows(
@@ -221,7 +255,7 @@ internal fun OnboardingFrame(
                             if (isLeft && it.type == KeyEventType.KeyDown && !focusManager.moveFocus(FocusDirection.Left)) leaveRows()
                             isLeft
                         }
-                        .focusProperties { onEnter = { if (!inRows) cancelFocusChange() } }
+                        .focusProperties { onEnter = { if (rowsOf != step) cancelFocusChange() } }
                         .focusGroup()
                 )
             }

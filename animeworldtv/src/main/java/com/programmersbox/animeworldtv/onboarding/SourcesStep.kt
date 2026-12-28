@@ -21,10 +21,12 @@ import com.programmersbox.animeworldtv.extensions.InstallPagePanel
 import com.programmersbox.animeworldtv.extensions.RepoLinkPanel
 import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.extensions.canStartAgain
+import com.programmersbox.animeworldtv.extensions.isBuiltIn
 import com.programmersbox.animeworldtv.extensions.openInstallPage
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
+import com.programmersbox.animeworldtv.setup.isExample
 import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.KmpUntrustedApiService
@@ -75,6 +77,36 @@ internal object SourcesStep : StepContent {
         )
         InstallPagePanel(missingInstallPage, then = "go on here", onDismiss = { missingInstallPage = false })
         RepoLinkPanel(addingLink, repos::add, onDismiss = { addingLink = false })
+    }
+
+    /** Only an extension that runs is a source. One that is being installed comes by itself. */
+    @Composable
+    override fun summary(): StepSummary? {
+        val repository = koinInject<SourceRepository>()
+        val hasLoaded by repository.hasLoaded.collectAsState()
+        val sources by repository.sources.collectAsState()
+        val installs by koinInject<ExtensionInstalls>().states.collectAsState()
+        val setup = koinInject<ExtensionSetup>()
+        val fromPhone by setup.rows.collectAsState()
+        val needsPermission by setup.needsPermission.collectAsState()
+        if (!hasLoaded) return null
+
+        val extensions = sources.filter { !it.isExample && !isBuiltIn(it.packageName) }.groupBy { it.packageName.ifBlank { it.name } }.values
+        val (working, others) = extensions.partition { it.any { source -> !source.apiService.notWorking && source.apiService !is KmpUntrustedApiService } }
+        val (untrusted, broken) = others.partition { it.any { source -> (source.apiService as? KmpUntrustedApiService)?.canTrust == true } }
+        val (running, waiting) = fromPhone.open(needsPermission)
+        val installing = installs.values.count { !it.canStartAgain } + running.size
+        val text = listOfNotNull(
+            "${working.size} installed".takeIf { working.isNotEmpty() },
+            "installing $installing".takeIf { installing > 0 },
+            "${untrusted.size} ${if (untrusted.size == 1) "waits" else "wait"} for your OK".takeIf { untrusted.isNotEmpty() },
+            "${waiting.size} ${if (waiting.size == 1) "waits" else "wait"} until you allow installs".takeIf { waiting.isNotEmpty() },
+            "${broken.size} can't run on this TV".takeIf { broken.isNotEmpty() },
+        ).joinToString().replaceFirstChar { it.uppercase() }
+        return StepSummary(
+            text.ifEmpty { "None yet. Without one there is nothing to watch." },
+            isMissing = working.isEmpty() && installing == 0,
+        )
     }
 }
 

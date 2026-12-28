@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import org.koin.compose.koinInject
 
+private const val INTERRUPTED = "The restore was interrupted. Start it again."
+
 /** What the user has elsewhere. Both go on without this page, so Next doesn't wait for them. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal object DataStep : StepContent {
@@ -58,6 +60,42 @@ internal object DataStep : StepContent {
             ),
             modifier,
         )
+    }
+
+    /** Nothing is missing on a TV without an account, so this is never a warning. */
+    @Composable
+    override fun summary(): StepSummary? {
+        val onboarding = koinInject<TvOnboarding>()
+        val setup by onboarding.setup.collectAsState()
+        val ui = rememberAccountUi()
+        val account = ui.account ?: return null
+        val sync = when (account) {
+            SyncAccount.Checking -> CHECKING
+            SyncAccount.SignedOut -> ui.signInText ?: setup.textOf(SetupKind.Sync)
+            is SyncAccount.Expired -> ui.signInText ?: RAN_OUT
+            is SyncAccount.SignedIn -> listOfNotNull(
+                account.email?.let { "Syncs with $it" } ?: "Syncs with your account",
+                ui.outcome.problem?.text,
+            ).joinToString(". ")
+        }
+        return StepSummary(listOfNotNull(sync, restoreSummary(setup, onboarding.wasRestoring)).joinToString("\n").ifEmpty { "Only on this TV" })
+    }
+}
+
+/** What has come from a backup, or why it hasn't. Null if there was none. */
+@Composable
+private fun restoreSummary(setup: SetupState?, wasRestoring: Boolean): String? {
+    val work = koinInject<BackupWork>()
+    val state by work.state.collectAsState()
+    val last by work.lastRestore.collectAsState()
+    val restore = last
+    return when {
+        state.running is BackupTask.Restore -> "Restoring…"
+        restore?.isComplete == true -> "Restored: ${restore.restored.joinToString()}"
+        restore != null -> restore.message
+        wasRestoring && work.wasCutOff -> INTERRUPTED
+        setup?.steps.orEmpty().any { it.kind == SetupKind.Backup && it.status == SetupStatus.Done } -> "From your phone"
+        else -> setup.textOf(SetupKind.Backup)
     }
 }
 
@@ -100,7 +138,7 @@ private fun restoreRow(setup: SetupState?, wasRestoring: Boolean, onClick: () ->
     val state by work.state.collectAsState()
     val last by work.lastRestore.collectAsState()
     val isRestoring = state.running is BackupTask.Restore
-    val interrupted = "The restore was interrupted. Start it again.".takeIf { wasRestoring && work.wasCutOff }
+    val interrupted = INTERRUPTED.takeIf { wasRestoring && work.wasCutOff }
     val restored = last?.restored.orEmpty().joinToString()
     return OpenRow(
         key = "restore",

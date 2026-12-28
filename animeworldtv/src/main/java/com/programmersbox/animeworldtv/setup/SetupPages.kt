@@ -78,6 +78,9 @@ class SetupPages(
     /** Whether it is known which page is the first. Nothing is drawn before. */
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
+    /** The setup that was there before the user began anew with [runAgain]. */
+    private var earlier: Pair<String, Long>? = null
+
     /** The setup that the user is done with. */
     private val dismissed = MutableStateFlow<Pair<String, Long>?>(null)
 
@@ -174,17 +177,27 @@ class SetupPages(
 
     /**
      * For a page that the user chose outside of the app. After what the user types now. Not over the first run or an episode,
-     * and not after them either: [onDropped] runs then.
+     * and not after them either: [onDropped] runs then. Somebody who runs the setup again knows the app, and comes back to it.
      */
     fun openOnTop(onDropped: () -> Unit = {}, open: () -> Unit) {
         scope.launch {
             isReady.first { it }
             front.awaitTyped()
-            if (!front.isBusy && WelcomeKey !in navigation.backStack) open() else onDropped()
+            if (!front.isBusy && navigation.backStack.first() != WelcomeKey) open() else onDropped()
         }
     }
 
     // region What the user chooses
+
+    /**
+     * The way of a first run, over whatever is open. Nothing is deleted or reset, and nothing is stored about it: this TV is set
+     * up, so its next start is as always.
+     */
+    fun runAgain() {
+        if (WelcomeKey in navigation.backStack) return
+        earlier = setups.value?.key
+        navigation.navigate(WelcomeKey)
+    }
 
     /** A setup that has ended isn't what comes next. */
     fun showCode() {
@@ -202,8 +215,8 @@ class SetupPages(
     /** Leads through the steps, or back to the one that the code was opened over. */
     fun useRemote() {
         navigation.remove(SetupPairKey)
-        // What a phone has sent before still counts
-        if (isWelcoming) onboarding.start(withPhone = setups.value != null)
+        // What a phone has sent during this run still counts
+        if (isWelcoming) onboarding.start(withPhone = setups.value.let { it != null && it.key != earlier })
     }
 
     /** For a user who has seen how the setup ended, or goes on without it. */

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import com.programmersbox.animeworldtv.settings.InfoRow
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SectionContent
 import com.programmersbox.animeworldtv.settings.SettingsRows
+import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.kmpuiviews.BuildKonfig
@@ -32,6 +34,7 @@ import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.versionCode
+import org.koin.compose.currentKoinScope
 import org.koin.compose.koinInject
 
 private class Link(val key: String, val title: String, val icon: ImageVector, val url: String)
@@ -52,6 +55,7 @@ internal object AboutSection : SectionContent {
     @Composable
     override fun Content(modifier: Modifier) {
         val navActions = LocalNavActions.current
+        val koin = currentKoinScope()
         val updates = koinInject<AppUpdateRepository>()
         val offered by updates.offered.collectAsState()
         val isChecking by updates.isChecking.collectAsState()
@@ -79,6 +83,9 @@ internal object AboutSection : SectionContent {
                 },
                 OpenRow("errors", "Errors", "What went wrong in the app", Icons.Default.BugReport) {
                     navActions.navigate(Screen.ExceptionScreen)
+                },
+                OpenRow("setup", "Run setup again", "Go through the first steps once more. Nothing is deleted or reset.", Icons.Default.RestartAlt) {
+                    koin.get<SetupPages>().runAgain()
                 },
             ) + Links.map { OpenRow(it.key, it.title, it.url.removePrefix("https://").removeSuffix("/"), it.icon) { link = it } } + listOf(
                 OpenRow("licenses", "Licenses", "The libraries in this app", Icons.Default.Gavel) { navActions.navigate(LicensesKey) },

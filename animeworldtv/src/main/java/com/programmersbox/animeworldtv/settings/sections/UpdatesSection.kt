@@ -51,6 +51,14 @@ private const val RESET_MILLIS = 15_000L
 
 private fun hours(count: Long) = if (count == 1L) "1 hour" else "$count hours"
 
+/** How often they run. */
+internal val MediaCheckerSettings.summary
+    get() = when {
+        !shouldRun -> "Off"
+        interval == 1L -> "Every hour"
+        else -> "Every ${hours(interval)}"
+    }
+
 private val MediaCheckerNetworkType.label
     get() = when (this) {
         MediaCheckerNetworkType.Connected -> "Any"
@@ -90,13 +98,7 @@ internal fun notificationsRow(access: NotificationAccess, onClick: () -> Unit = 
 
 internal object UpdatesSection : SectionContent {
     @Composable
-    override fun state(): String? = koinInject<NewSettingsHandling>().mediaCheckerSettings.stored { asFlow() }?.let {
-        when {
-            !it.shouldRun -> "Off"
-            it.interval == 1L -> "Every hour"
-            else -> "Every ${hours(it.interval)}"
-        }
-    }
+    override fun state(): String? = koinInject<NewSettingsHandling>().mediaCheckerSettings.stored { asFlow() }?.summary
 
     @Composable
     override fun Content(modifier: Modifier) {

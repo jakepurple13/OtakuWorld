@@ -44,6 +44,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.backupproccesor.BackupSettingsProcessor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -532,6 +533,37 @@ class TvOnboardingTest {
         runUntil { navigation.backStack.toList() == listOf(TvHome) }
         val stored = runBlocking { DataStoreHandling().run { hasGoneThroughOnboarding.get() to tvSetupStarted.get() } }
         assertEquals(true to false, stored)
+    }
+
+    /** A video, or a setup from a phone, opens before the end is stored. */
+    @Test
+    fun only_an_interrupted_first_run_keeps_its_mark() {
+        val stored = otakuDataStore
+        for (isFirst in listOf(true, false)) {
+            val disk = CompletableDeferred<Unit>()
+            otakuDataStore = TestPreferences()
+            runBlocking { if (isFirst) DataStoreHandling().tvSetupStarted.set(true) else DataStoreHandling().endTvSetup() }
+            val quick = otakuDataStore
+            var writes = 0
+            otakuDataStore = object : DataStore<Preferences> by quick {
+                override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                    disk.await()
+                    return quick.updateData(transform).also { writes++ }
+                }
+            }
+            navigation.navBackStack.replaceStack(listOfNotNull(TvHome.takeUnless { isFirst }, WelcomeKey))
+            onboarding = onboarding()
+            onboarding.start(withPhone = false)
+            onboarding.skip()
+            shadowOf(Looper.getMainLooper()).idle()
+            navigation.navigate(SetupStepsKey)
+            disk.complete(Unit)
+            runUntil { !onboarding.isEnding && writes > 0 && runBlocking { DataStoreHandling().tvSetupStarted.get() } == isFirst }
+            repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)) }
+            assertEquals(SetupStepsKey, navigation.backStack.last())
+            assertEquals(isFirst, runBlocking { DataStoreHandling().tvSetupStarted.get() })
+        }
+        otakuDataStore = stored
     }
 
     // Another TV has its own first run

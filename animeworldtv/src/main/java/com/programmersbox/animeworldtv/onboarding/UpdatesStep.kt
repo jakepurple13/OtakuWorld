@@ -10,6 +10,7 @@ import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.settings.sections.checksRow
 import com.programmersbox.animeworldtv.settings.sections.intervalRow
 import com.programmersbox.animeworldtv.settings.sections.notificationsRow
+import com.programmersbox.animeworldtv.settings.sections.summary
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.NotificationPagePanel
 import com.programmersbox.animeworldtv.ui.rememberNotificationAccess
@@ -44,6 +45,13 @@ internal object UpdatesStep : StepContent {
             modifier,
         )
         NotificationPagePanel(access)
+    }
+
+    @Composable
+    override fun summary(): StepSummary? {
+        val checks = koinInject<NewSettingsHandling>().mediaCheckerSettings.stored { asFlow() } ?: return null
+        val isSilent = checks.shouldRun && !rememberNotificationAccess().isAllowed
+        return StepSummary(if (isSilent) "${checks.summary}. Notifications are off." else checks.summary, isMissing = isSilent)
     }
 
     @Composable

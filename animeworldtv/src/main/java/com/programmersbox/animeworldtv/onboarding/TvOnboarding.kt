@@ -71,6 +71,7 @@ private data class SavedWay(
     val isRestoring: Boolean = false,
     val hasAskedToNotify: Boolean = false,
     val triedTips: Set<Tip> = emptySet(),
+    val isChanging: Boolean = false,
 )
 
 /** Those that are being installed, and those that don't go on before the user allows installs. */
@@ -110,6 +111,11 @@ class TvOnboarding(
     private val _step = MutableStateFlow(OnboardingStep.Look)
     val step: StateFlow<OnboardingStep> = _step.asStateFlow()
 
+    private val _isChanging = MutableStateFlow(false)
+
+    /** Whether the user has opened [step] from the last page, to change something. It leads back there and not to the next one. */
+    val isChanging: StateFlow<Boolean> = _isChanging.asStateFlow()
+
     /** The steps that the user has seen. They stay on the way, also when nothing is missing there anymore. */
     private val reached = MutableStateFlow(emptySet<OnboardingStep>())
 
@@ -130,6 +136,9 @@ class TvOnboarding(
     /** What the user has tried during this setup. */
     private val _triedTips = MutableStateFlow(emptySet<Tip>())
     val triedTips: StateFlow<Set<Tip>> = _triedTips.asStateFlow()
+
+    /** Whether the user has come to the last page of this setup before. */
+    private var hasCelebrated = false
 
     private var isRestored = false
     private var saved: SavedWay? = null
@@ -154,11 +163,14 @@ class TvOnboarding(
 
     /** The steps of the way the user is on, without [OnboardingStep.Done]. For the progress bar. */
     val way: StateFlow<List<OnboardingStep>> = combine(
-        step, reached, withPhone, hasData, setup, extensions.rows, extensions.isSkipped, extensions.needsPermission, installs.states, sources.sources,
+        step, isChanging, reached, withPhone, hasData, setup, extensions.rows, extensions.isSkipped, extensions.needsPermission, installs.states, sources.sources,
     ) { currentWay() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private fun currentWay() = OnboardingStep.entries.filter {
-        it in steps && it != OnboardingStep.Done && (it in reached.value || (it > step.value && isNeeded(it)))
+    private fun currentWay(): List<OnboardingStep> {
+        val place = if (isChanging.value) OnboardingStep.Done else step.value
+        return OnboardingStep.entries.filter {
+            it in steps && it != OnboardingStep.Done && (it in reached.value || (it > place && isNeeded(it)))
+        }
     }
 
     /**
@@ -172,6 +184,8 @@ class TvOnboarding(
         wasRestoring = false
         hasAskedToNotify = false
         _triedTips.value = emptySet()
+        hasCelebrated = false
+        _isChanging.value = false
         reached.value = emptySet()
         val first = nextStep(after = null) ?: return finish()
         go(first)
@@ -189,15 +203,32 @@ class TvOnboarding(
 
     fun next() {
         if (!isOn(step.value)) return
+        if (isChanging.value) return back()
         nextStep(after = step.value)?.let(::go) ?: finish()
     }
 
-    /** To the step before, or from the first one to the page below. */
+    /** To the step before, or from the first one to the page below. From a step that [change] has opened, to the last page. */
     fun back() {
         if (isEnding) return
+        if (isChanging.value) {
+            _isChanging.value = false
+            _step.value = OnboardingStep.Done
+            return
+        }
         val before = reached.value.filter { it < step.value }.maxOrNull()
         if (before != null) _step.value = before else navigation.remove(OnboardingKey)
     }
+
+    /** Opens [step] from the last page, also one that was left out of the way. It stays left out. False if the press came late. */
+    fun change(step: OnboardingStep): Boolean {
+        if (!isOn(OnboardingStep.Done) || step == OnboardingStep.Done || step !in steps) return false
+        _isChanging.value = true
+        _step.value = step
+        return true
+    }
+
+    /** True only the first time that the last page asks during this setup. */
+    fun celebrate(): Boolean = !hasCelebrated.also { hasCelebrated = true }
 
     /** Call it before the question opens, because Android can end the app during it. */
     fun askedToNotify() {
@@ -225,8 +256,9 @@ class TvOnboarding(
             if (isEnding) {
                 navigation.homeScreenNavigate(TvHome)
             } else {
-                // Something from a phone has opened. The way ends there again, unless the first run is gone from the stack.
-                isOver.value = WelcomeKey !in navigation.backStack
+                // Something from a phone has opened. A first run, which has nothing below Welcome, ends there again. A TV that was
+                // set up before stays so.
+                isOver.value = navigation.backStack.first() != WelcomeKey
             }
             ending = null
         }
@@ -258,6 +290,7 @@ class TvOnboarding(
         if (OnboardingKey !in navigation.backStack) return
         val way = SavedWay(
             step.value, reached.value, withPhone.value, hasArrived, isRestoring() || wasRestoring, hasAskedToNotify, triedTips.value,
+            isChanging.value,
         )
         state.putString(SAVED_WAY, Json.encodeToString(way))
     }
@@ -282,6 +315,8 @@ class TvOnboarding(
         wasRestoring = way.isRestoring
         hasAskedToNotify = way.hasAskedToNotify
         _triedTips.value = way.triedTips
+        hasCelebrated = OnboardingStep.Done in way.reached
+        _isChanging.value = way.isChanging
         _step.value = way.step
         return true
     }

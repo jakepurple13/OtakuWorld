@@ -73,4 +73,7 @@ internal object PlayerStep : StepContent {
             onDismiss = { choosesLanguages = false },
         )
     }
+
+    @Composable
+    override fun summary() = videoPlayerStyle.stored { asFlow() }?.let { StepSummary(it.label) }
 }

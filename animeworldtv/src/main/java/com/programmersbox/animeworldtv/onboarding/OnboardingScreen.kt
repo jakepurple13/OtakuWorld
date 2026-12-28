@@ -28,7 +28,14 @@ internal interface StepContent {
      */
     @Composable
     fun onNext(next: () -> Unit): () -> Unit = next
+
+    /** What is set now, for the last page. Null while that isn't known, and for a step that sets nothing. */
+    @Composable
+    fun summary(): StepSummary? = null
 }
+
+/** @param isMissing whether something doesn't work like this. [text] says what. */
+internal data class StepSummary(val text: String, val isMissing: Boolean = false)
 
 internal val OnboardingSteps: Map<OnboardingStep, StepContent> = mapOf(
     OnboardingStep.Look to LookStep,
@@ -37,6 +44,7 @@ internal val OnboardingSteps: Map<OnboardingStep, StepContent> = mapOf(
     OnboardingStep.Data to DataStep,
     OnboardingStep.Updates to UpdatesStep,
     OnboardingStep.Tips to TipsStep,
+    OnboardingStep.Done to DoneStep,
 )
 
 /** The page behind [OnboardingKey]. */
@@ -44,14 +52,17 @@ internal val OnboardingSteps: Map<OnboardingStep, StepContent> = mapOf(
 internal fun OnboardingScreen(onboarding: TvOnboarding = koinInject(), contents: Map<OnboardingStep, StepContent> = OnboardingSteps) {
     val step by onboarding.step.collectAsState()
     val way by onboarding.way.collectAsState()
+    val isChanging by onboarding.isChanging.collectAsState()
     OnboardingFrame(
         step = step,
         way = way,
         content = contents.getValue(step),
+        isChanging = isChanging,
         // Not the step on screen, which can be one behind
         onNext = { from -> onboarding.isOn(from).also { if (it) onboarding.next() } },
         onBack = onboarding::back,
         onSkip = onboarding::skip,
+        onChange = onboarding::change,
         isEnding = onboarding::isEnding,
     )
 }

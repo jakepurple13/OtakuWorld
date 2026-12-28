@@ -26,7 +26,7 @@ private const val PHONE = "phone"
 private const val REMOTE = "remote"
 
 /**
- * The first page of a new TV, with two ways to set it up.
+ * The first page of a new TV, and of a setup that is run again, with two ways to set it up.
  *
  * @param isUnderWay a phone is at it already, so [onPhone] goes on with that
  */

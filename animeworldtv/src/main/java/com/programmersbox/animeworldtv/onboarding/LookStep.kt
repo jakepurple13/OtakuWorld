@@ -58,6 +58,7 @@ import com.programmersbox.animeworldtv.settings.SettingsRow
 import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.settings.sections.lookRows
 import com.programmersbox.animeworldtv.settings.selectedLabel
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.TvAppearance
@@ -66,7 +67,10 @@ import com.programmersbox.animeworldtv.ui.TvThemeColor
 import com.programmersbox.animeworldtv.ui.cardBorder
 import com.programmersbox.animeworldtv.ui.focusScale
 import com.programmersbox.animeworldtv.ui.remoteClickable
+import com.programmersbox.animeworldtv.ui.tvCardSize
 import com.programmersbox.animeworldtv.ui.tvColors
+import com.programmersbox.animeworldtv.ui.tvCustomColor
+import com.programmersbox.animeworldtv.ui.tvThemeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -108,6 +112,15 @@ internal object LookStep : StepContent {
             modifier,
         )
         RowsPanel(choosesVision, rows?.colorVision.orEmpty(), onDismiss = { choosesVision = false })
+    }
+
+    @Composable
+    override fun summary(): StepSummary? {
+        val theme = tvThemeColor.stored { asFlow() } ?: return null
+        val custom = tvCustomColor.stored { asFlow() } ?: return null
+        val cards = tvCardSize.stored { asFlow() } ?: return null
+        val color = if (theme == TvThemeColor.Custom) custom.name else theme.name
+        return StepSummary("$color, ${cards.name.lowercase()} cards")
     }
 }
 
