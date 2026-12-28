@@ -66,6 +66,7 @@ class CastMediaServerTest {
         val reg = assertNotNull(server.registerSubtitle(KmpSubtitle(upstream.url("/subs/42").toString(), "en")))
 
         assertEquals(listOf(VttCue(1_000, 2_000, "Hello")), reg.cues)
+        assertEquals("RegisteredSubtitle(id=${reg.id}, cues=1)", reg.toString())
         get(reg.url).use { assertTrue(it.body.string().startsWith("WEBVTT")) }
     }
 

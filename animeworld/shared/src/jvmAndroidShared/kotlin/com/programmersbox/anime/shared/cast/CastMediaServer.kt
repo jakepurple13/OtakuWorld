@@ -18,7 +18,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-data class RegisteredSubtitle(val id: Int, val url: String, val cues: List<VttCue>)
+data class RegisteredSubtitle(val id: Int, val url: String, val cues: List<VttCue>) {
+    override fun toString() = "RegisteredSubtitle(id=$id, cues=${cues.size})"
+}
 
 /**
  * Phone-side HTTP server the Chromecast pulls from: converted subtitles (`/sub`), header-requiring

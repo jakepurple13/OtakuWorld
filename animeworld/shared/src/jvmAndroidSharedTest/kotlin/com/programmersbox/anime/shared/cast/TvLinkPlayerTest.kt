@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import okhttp3.Request
+import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -798,4 +799,10 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
     }
 
     // endregion
+
+    @Test
+    fun a_request_does_not_tell_what_is_watched() {
+        val request = stream.copy(localFile = File("/videos/Hoshi 1.mp4"))
+        assertEquals("CastRequest(isLocal=true, subtitles=2)", request.toString())
+    }
 }

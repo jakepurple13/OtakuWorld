@@ -24,7 +24,10 @@ data class CastRequest(
     val itemUrl: String? = null,
     val episodeUrl: String? = null,
     val source: String? = null,
-)
+) {
+    /** Without links, headers and titles. */
+    override fun toString() = "CastRequest(isLocal=${localFile != null}, subtitles=${subtitles.size})"
+}
 
 /** A downloaded episode only knows from its [sidecar] which one it is. */
 fun CastRequest.about(sidecar: DownloadSidecar?) =

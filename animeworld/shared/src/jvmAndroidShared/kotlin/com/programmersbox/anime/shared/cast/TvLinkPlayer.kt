@@ -62,7 +62,10 @@ class TvLinkPlayer(
     private val server: CastMediaServer,
     private val isIncognito: suspend (String) -> Boolean,
     private val scope: CoroutineScope,
-    /** Told when a session starts, with the TV's name, and with null when it ends. Android keeps its service alive with it. */
+    /**
+     * Told the TV's name with every episode that was started there, and null once nothing there is from this device anymore,
+     * which can repeat. Android keeps its service alive with it.
+     */
     private val onSession: (String?) -> Unit,
     private val patience: Duration = 20.seconds,
     private val openingTime: Duration = 10.seconds,
