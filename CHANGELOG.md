@@ -9,6 +9,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **AnimeWorld is now on Android TV and Google TV.** Find, watch, and download episodes using only the
   remote. Or link your phone to set the TV up, play episodes on it, and type.
   [How to install it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
+  ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
+  [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
+  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -166,6 +169,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - Subtitles whose link has no file extension now show, including ASS and SRT ones, in the player and
   when casting. Before, they were always read as WebVTT
 - Newer CloudStream plugins load again. Before, plugins built with Compose failed with an error
+  ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
 - Titles from those plugins open again
 
 ### Android
@@ -178,6 +182,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 - The old Aniyomi bridge no longer crashes AnimeWorld on your phone or TV when it is installed. The app
   runs Aniyomi extensions itself, so you can uninstall the bridge in **Extensions**
+  ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
 
 ### Android TV
 
@@ -186,6 +191,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **AnimeWorld TV** is a new app for Android TV and Google TV with Android 9 or newer. It has its own
   file in the release.
   [How to install and use it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
+  ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
+  [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
+  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
 - **Find something to watch:**
   - **Home** shows what you were watching, new episodes of your favorites, recent titles, and your
     lists. OK on a **Continue watching** card plays it
