@@ -54,7 +54,9 @@ class LnPluginStoreTest {
     }
 
     // Plugin links must be https, so the client sends a made-up https host to the plain http MockWebServer.
-    private fun newStore() = LnPluginStore(root, client { chain -> toServer(chain).newBuilder().request(chain.request()).build() })
+    private fun httpsClient() = client { chain -> toServer(chain).newBuilder().request(chain.request()).build() }
+
+    private fun newStore() = LnPluginStore(root, httpsClient())
 
     private fun client(interceptor: Interceptor) = OkHttpClient.Builder().addInterceptor(interceptor).build()
 
@@ -138,6 +140,54 @@ class LnPluginStoreTest {
     }
 
     @Test
+    fun `an update that is cancelled while it downloads keeps the old version`() = runBlocking {
+        val old = install("1.0.0")
+        serve("code 2.0.0")
+        lateinit var update: Job
+        val cancelling = LnPluginStore(root, client { chain ->
+            update.cancel()
+            toServer(chain).newBuilder().request(chain.request()).build()
+        })
+        update = launch { cancelling.install(REPO, entry("2.0.0"), verify = null) }
+        update.join()
+        assertEquals(listOf(old), store.installed())
+        assertEquals("code 1.0.0", store.code(old))
+    }
+
+    @Test
+    fun `an update that dies at any write leaves the old plugin or an unchecked one`() = runBlocking {
+        val old = install("1.0.0")
+        var writes = 0
+        for (diesAt in 1..3) {
+            writes = 0
+            val dying = LnPluginStore(root, httpsClient()) { file, text ->
+                if (++writes >= diesAt) throw IOException("died")
+                file.writeAtomically(text)
+            }
+            serve("code 2.0.0")
+            assertFailsWith<IOException> { dying.install(REPO, entry("2.0.0"), verify = null) }
+            val left = newStore().installed().single()
+            assertEquals(old.entry, left.entry)
+            assertTrue(left == old && store.code(left) == "code 1.0.0" || left.info == null && left.loadError == null, "$diesAt: $left")
+        }
+        assertEquals(3, writes)
+        assertEquals("2.0.0", install("2.0.0").entry.version)
+    }
+
+    @Test
+    fun `an update whose code cannot be written keeps the old version`() = runBlocking {
+        val old = install("1.0.0")
+        val failing = LnPluginStore(root, httpsClient()) { file, text ->
+            if (file.name == "index.js") throw IOException("disk full")
+            file.writeAtomically(text)
+        }
+        serve("code 2.0.0")
+        assertFailsWith<IOException> { failing.install(REPO, entry("2.0.0"), verify = null) }
+        assertEquals(listOf(old), store.installed())
+        assertEquals("code 1.0.0", store.code(old))
+    }
+
+    @Test
     fun `a check that was cancelled by itself is a failed one`() = runBlocking {
         serve("code")
         assertEquals("stopped", store.install(REPO, entry()) { throw CancellationException("stopped") }.loadError)
@@ -202,6 +252,38 @@ class LnPluginStoreTest {
         assertEquals(emptyList(), store.installed())
         assertTrue(root.walk().none { it.name == "index.js" || it.name.startsWith("storage.json") })
         assertEquals(emptyMap(), store.storage(install()).all())
+    }
+
+    @Test
+    fun `a plugin that is not installed has no storage`() = runBlocking {
+        val plugin = install()
+        store.uninstall(plugin)
+        val storage = store.storage(plugin)
+        storage.set("key", "1")
+        storage.remove("other")
+        delay(200)
+        assertEquals(emptyMap(), storage.all())
+        assertFalse(root.walk().any { it.name == "storage.json" })
+        assertEquals(emptyMap(), store.storage(install()).all())
+    }
+
+    @Test
+    fun `storage that is opened during an uninstall does not come back`() = runBlocking {
+        val plugin = install()
+        var opened: LnStorage? = null
+        lateinit var racing: LnPluginStore
+        // The record is written last, when the folder is already gone.
+        racing = LnPluginStore(root, httpsClient()) { file, text ->
+            opened = racing.storage(plugin).also { it.set("key", "1") }
+            runBlocking { delay(200) }
+            assertFalse(root.walk().any { it.name == "storage.json" })
+            file.writeAtomically(text)
+        }
+        racing.uninstall(plugin)
+        opened!!.set("key", "2")
+        delay(200)
+        assertFalse(root.walk().any { it.name == "storage.json" })
+        assertEquals(emptyList(), store.installed())
     }
 
     @Test

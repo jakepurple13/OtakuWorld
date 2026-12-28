@@ -40,19 +40,24 @@ data class InstalledLnPlugin(
  *
  * @param client must not follow redirects from https to http
  */
-class LnPluginStore(
+class LnPluginStore internal constructor(
     private val root: File,
     private val client: OkHttpClient,
+    private val writeFile: (file: File, text: String) -> Unit,
 ) {
+    constructor(root: File, client: OkHttpClient) : this(root, client, File::writeAtomically)
+
     private val json = Json { ignoreUnknownKeys = true }
     private val indexFile = File(root, "installed.json")
 
-    /** Held while [indexFile] is read or written. */
+    /** Held while [indexFile] or [storages] is read or changed. */
     private val lock = Any()
 
     /** By plugin folder. */
     private val pluginLocks = ConcurrentHashMap<File, Mutex>()
-    private val storages = ConcurrentHashMap<File, LnFileStorage>()
+
+    /** By plugin folder. Only used under [lock]. */
+    private val storages = mutableMapOf<File, LnFileStorage>()
 
     fun installed(): List<InstalledLnPlugin> = synchronized(lock) { read() }
 
@@ -81,7 +86,17 @@ class LnPluginStore(
                     plugin.copy(loadError = e.loadMessage())
                 }
             }
-            File(dir, CODE_FILE).writeAtomically(code)
+            // Nothing below can be cancelled.
+            currentCoroutineContext().ensureActive()
+            val old = find(plugin)
+            // If the app dies between these writes, the new code must not look like the old, checked version.
+            if (old != null) record(old.copy(info = null, loadError = null))
+            try {
+                writeFile(File(dir, CODE_FILE), code)
+            } catch (e: IOException) {
+                if (old != null) record(old)
+                throw e
+            }
             plugin.also(::record)
         }
     }
@@ -104,17 +119,25 @@ class LnPluginStore(
 
     fun code(plugin: InstalledLnPlugin): String = File(dir(plugin), CODE_FILE).readText()
 
-    fun storage(plugin: InstalledLnPlugin): LnStorage = dir(plugin).let { dir ->
-        storages.computeIfAbsent(dir) { LnFileStorage(File(dir, STORAGE_FILE)) }
+    /** The storage of a plugin that is not installed is empty and saves nothing, also when it is installed later. */
+    fun storage(plugin: InstalledLnPlugin): LnStorage = synchronized(lock) {
+        if (find(plugin) == null) NoStorage else fileStorage(dir(plugin))
     }
+
+    private fun fileStorage(dir: File) = storages.getOrPut(dir) { LnFileStorage(File(dir, STORAGE_FILE)) }
 
     suspend fun uninstall(plugin: InstalledLnPlugin) {
         val dir = dir(plugin)
         locked(dir) {
-            storages.remove(dir)?.delete()
-            // The record goes last, so that a failed uninstall can be tried again.
-            if (!dir.deleteRecursively()) throw IOException("Could not delete $dir")
-            synchronized(lock) { write(read().filterNot { it.isSamePlugin(plugin) }) }
+            // The deleted storage stays in place until the end, so that nobody gets one that can write.
+            synchronized(lock) { fileStorage(dir) }.delete()
+            try {
+                // The record goes last, so that a failed uninstall can be tried again.
+                if (!dir.deleteRecursively()) throw IOException("Could not delete $dir")
+                synchronized(lock) { write(read().filterNot { it.isSamePlugin(plugin) }) }
+            } finally {
+                synchronized(lock) { storages.remove(dir) }
+            }
         }
     }
 
@@ -162,10 +185,17 @@ class LnPluginStore(
         }
     }
 
-    private fun write(plugins: List<InstalledLnPlugin>) = indexFile.writeAtomically(json.encodeToString(plugins))
+    private fun write(plugins: List<InstalledLnPlugin>) = writeFile(indexFile, json.encodeToString(plugins))
 
     private companion object {
         const val CODE_FILE = "index.js"
         const val STORAGE_FILE = "storage.json"
     }
+}
+
+private object NoStorage : LnStorage {
+    override fun get(key: String): String? = null
+    override fun set(key: String, value: String) = Unit
+    override fun remove(key: String) = Unit
+    override fun keys(): List<String> = emptyList()
 }

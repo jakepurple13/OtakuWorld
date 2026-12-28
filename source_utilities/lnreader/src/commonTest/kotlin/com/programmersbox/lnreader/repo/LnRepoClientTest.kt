@@ -27,6 +27,10 @@ private const val RAW = "https://raw.githubusercontent.com/LNReader/lnreader-plu
 private const val V3 = "$RAW/plugins/v3.0.0/.dist/plugins.min.json"
 private const val V4 = "$RAW/plugins/v4.0.0/.dist/plugins.min.json"
 private const val OTHER = "https://example.com/p.json"
+private const val GITHUB_RAW = "https://github.com/LNReader/lnreader-plugins/raw"
+
+/** A commit that exists in a fork only. */
+private const val FORK_COMMIT = "1bc758e1c3e999fa20e7d827d060310f02e83dd9"
 private const val OFFICIAL_KEY = "github.com/lnreader/lnreader-plugins"
 
 private fun entry(
@@ -55,6 +59,9 @@ class LnRepoClientTest {
             "HTTPS://RAW.GitHubUserContent.com/lnreader/LNReader-Plugins/master/p.json",
             "$RAW/refs/heads/master/p.json",
             "$RAW/refs/tags/v1/p.json",
+            "$RAW/heads/master/p.json",
+            "$RAW/HEAD/p.json",
+            "$RAW/feature/new-games-1.0_x/p.json",
             "https://github.com/LNReader/lnreader-plugins/raw/master/p.json",
             "https://github.com/LNReader/lnreader-plugins/raw/refs/heads/plugins/v3.0.0/.dist/plugins.min.json",
         ).forEach { assertEquals(OFFICIAL_KEY, lnRepoKey(it), it) }
@@ -87,10 +94,47 @@ class LnRepoClientTest {
             "$RAW/refs/pull/3083/head/x.json",
             "$RAW/pull/3083/head/x.json",
             "$RAW/refs%2Fpull%2F3083%2Fhead/x.json",
-            "$RAW/3ecec7c3c53ef5343d2f2ed55ed8f55ba3cd2cd0/x.json",
-            "$RAW/3ecec7c/x.json",
-            "$RAW/3ecec7c~1/x.json",
-            "https://github.com/LNReader/lnreader-plugins/raw/refs/pull/3083/head/x.json",
+            "$RAW/PULL/3083/head/x.json",
+            "$RAW/pulls/3083/head/x.json",
+            "$RAW/refs/heads/pull/3083/head/x.json",
+            "$RAW/$FORK_COMMIT/x.json",
+            "$RAW/${FORK_COMMIT.uppercase()}/x.json",
+            "$RAW/1bc7/x.json",
+            "$RAW/1bc758e~1/x.json",
+            "$RAW/refs/1bc758e/x.json",
+            "$RAW/refs/heads/1bc758e/x.json",
+            "$RAW/refs/tags/1bc758e/x.json",
+            "$RAW/heads/1bc758e/x.json",
+            "$RAW/refs/heads/heads/1bc758e/x.json",
+            "$RAW/foo/$FORK_COMMIT/x.json",
+            "$RAW/foo/${"ab".repeat(32)}/x.json",
+            // What `git describe` prints. Only the hash counts.
+            "$RAW/x-1-g$FORK_COMMIT/x.json",
+            "$RAW/x-1-g1bc7/x.json",
+            "$RAW/x-1-G1BC7/x.json",
+            "$RAW/refs/heads/x-1-g$FORK_COMMIT/x.json",
+            "$RAW/refs/tags/x-1-g$FORK_COMMIT/x.json",
+            "$RAW/heads/x-1-g1bc7/x.json",
+            "$RAW/foo/x-1-g$FORK_COMMIT/x.json",
+            "$GITHUB_RAW/x-1-g$FORK_COMMIT/x.json",
+            // What GitHub fetched last.
+            "$RAW/FETCH_HEAD/x.json",
+            "$GITHUB_RAW/refs/heads/FETCH_HEAD/x.json",
+            "$RAW/master^2/x.json",
+            "$RAW/master@{1}/x.json",
+            "$RAW/:/x.json",
+            "$RAW/refs/notes/commits/x.json",
+            "$RAW/master",
+            "$RAW/refs/heads/master",
+            "https://raw.githubusercontent.com",
+            "https://raw.githubusercontent.com/",
+            "https://raw.githubusercontent.com/LNReader",
+            "https://github.com",
+            "https://github.com/LNReader/lnreader-plugins/raw",
+            "https://",
+            "",
+            "$GITHUB_RAW/refs/pull/3083/head/x.json",
+            "$GITHUB_RAW/$FORK_COMMIT/x.json",
             "https://github.com/LNReader/lnreader-plugins/files/123/x.json",
             "https://github.com/user-attachments/files/123/x.json",
         ).forEach { assertEquals(it, lnRepoKey(it)) }
@@ -176,7 +220,9 @@ class LnRepoClientTest {
     @Test
     fun fetchSkipsFailingRepos() = runTest {
         val client = client(OTHER to "[${entry("a")}]", V3 to "{}")
-        val remotes = client.fetch(listOf("https://bad.example/p.json", "http://example.com/p.json", V3, "", OTHER, " $OTHER"))
+        val remotes = client.fetch(
+            listOf("https://bad.example/p.json", "https://raw.githubusercontent.com/LNReader", "http://example.com/p.json", V3, "", OTHER, " $OTHER"),
+        )
         assertEquals(listOf("Name a"), remotes.map { it.name })
         val (key, plugin) = assertNotNull(client.pluginFor(remotes.single().downloadLink))
         assertEquals(OTHER, key)

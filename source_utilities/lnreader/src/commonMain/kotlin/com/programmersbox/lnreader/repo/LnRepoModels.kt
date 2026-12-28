@@ -40,36 +40,40 @@ internal class GithubRepo(val owner: String, val name: String)
 internal fun githubRepo(url: String): GithubRepo? {
     val link = url.trim()
     if (!link.startsWith(HTTPS, ignoreCase = true)) return null
-    val address = link.substring(HTTPS.length).substringBefore('#').substringBefore('?')
-    // Encoded characters, backslashes and dot segments can make a client open another path than the one read here.
-    if (address.any { it !in '!'..'~' || it == '%' || it == '\\' }) return null
-    val segments = address.split('/')
-    if (segments.any { it == "." || it == ".." }) return null
+    val segments = link.substring(HTTPS.length).substringBefore('#').substringBefore('?').split('/')
+    if (segments.size < 3) return null
     // User info or a port makes the host differ.
     val file = when (segments[0].lowercase()) {
         "raw.githubusercontent.com" -> segments.drop(3)
         "github.com" -> if (segments.getOrNull(3) == "raw") segments.drop(4) else return null
         else -> return null
     }
-    val (owner, name) = segments.drop(1)
-    if (!GITHUB_NAME.matches(owner) || !GITHUB_NAME.matches(name) || !isBranchOrTag(file)) return null
-    return GithubRepo(owner, name)
+    // Dot segments, encoded characters and backslashes can make a client open another path than the one read here.
+    if (segments.drop(1).any { !GITHUB_NAME.matches(it) || it == "." || it == ".." }) return null
+    return if (isInBranchOrTag(file)) GithubRepo(segments[1], segments[2]) else null
 }
 
 /**
- * GitHub also serves pull requests, and commits of forks, under the link of the original repo. Anyone can make those.
- * [file] is the branch or tag followed by the path.
+ * GitHub also serves pull requests, and commits of forks, under the link of the original repo. Anyone can make those,
+ * so [file], the branch or tag followed by the path, must have nothing in it that can name a commit. Where the name
+ * ends and the path starts is not known, so most rules apply to every segment.
  */
-private fun isBranchOrTag(file: List<String>): Boolean {
-    if (file.size < 2) return false
-    val first = file[0].lowercase()
-    return when {
-        !GITHUB_NAME.matches(first) || first == "pull" || COMMIT.matches(first) -> false
-        first == "refs" -> file[1] == "heads" || file[1] == "tags"
-        else -> true
+private fun isInBranchOrTag(file: List<String>): Boolean {
+    val segments = file.map { it.lowercase() }
+    if (segments.any { it == "pull" || it == "pulls" || it.endsWith("_head") || FULL_HASH.matches(it) || DESCRIBED_HASH in it }) {
+        return false
     }
+    if (segments.firstOrNull() == "refs" && segments.getOrNull(1) !in setOf("heads", "tags")) return false
+    val name = segments.dropWhile { it == "refs" || it == "heads" || it == "tags" }
+    return name.size >= 2 && !SHORT_HASH.matches(name[0])
 }
 
 private const val HTTPS = "https://"
+
+/** Leaves out what git reads as an operator, such as `^`, `~`, `@` and `:`. */
 private val GITHUB_NAME = Regex("[A-Za-z0-9._-]+")
-private val COMMIT = Regex("[0-9a-f]{4,64}")
+private val FULL_HASH = Regex("[0-9a-f]{40}|[0-9a-f]{64}")
+private val SHORT_HASH = Regex("[0-9a-f]{4,64}")
+
+/** `git describe` prints `<tag>-<count>-g<hash>`, and git only looks at the hash when it reads that. */
+private val DESCRIBED_HASH = Regex("-g[0-9a-f]{4}")
