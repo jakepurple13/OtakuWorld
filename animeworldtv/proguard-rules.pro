@@ -13,6 +13,9 @@
 # Extensions made for OtakuWorld implement and call these
 -keep class com.programmersbox.kmpmodels.** { *; }
 -keep class com.programmersbox.models.** { *; }
+# They can also ask the app's running Koin for its Context, as the Aniyomi bridge does. Under other names they
+# would find their own Koin, which nobody started, and their sources would be missing without a word.
+-keep class org.koin.** { *; }
 # The copies of CloudflareInterceptor in extensions call it
 -keepclassmembers class androidx.core.content.ContextCompat {
     public static java.util.concurrent.Executor getMainExecutor(android.content.Context);
