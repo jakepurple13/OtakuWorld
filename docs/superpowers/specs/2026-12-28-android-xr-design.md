@@ -1,6 +1,6 @@
 # Android XR: Full Space for MangaWorld, AnimeWorld and NovelWorld
 
-Status: draft, waiting for approval.
+Status: approved 2026-12-28.
 
 Mockups (the visual reference):
 
@@ -79,12 +79,13 @@ interface SpatialLayout {
     @Composable
     fun FloatingBar(edge: SpatialEdge, content: @Composable () -> Unit)
 
-    /** Sizes the app window and adds a panel on either side of it. */
+    /** Sizes the app window and adds a panel on either side of it, as tall as the window. */
     @Composable
     fun Panels(
         main: DpSize,
         start: (@Composable () -> Unit)? = null,
         end: (@Composable () -> Unit)? = null,
+        sideWidth: Dp = 360.dp,
     )
 }
 
@@ -105,7 +106,7 @@ to `HomeNav`, therefore always report Expanded, and screens check `LocalSpatialL
 
 Android only. Depends on `:kmpuiviews` and `:kmpuiviews:designsystem`. It holds:
 
-- `XrSpatialLayout`: `FloatingBar` is an `Orbiter`. `Panels` is a `Subspace` with a `SpatialCurvedRow` of side panel,
+- `XrSpatialRoot`: draws the registry. Bars are `Orbiter`s. Panels are a `Subspace` with a `SpatialCurvedRow` of side panel,
   `SpatialMainPanel`, side panel.
 - `ProvideSpatialLayout`: fills the two locals. The layout is provided only while
   `LocalSpatialCapabilities.current.isSpatialUiEnabled` is true.
@@ -124,16 +125,21 @@ not, because AnimeWorld TV uses both and would then carry the XR libraries.
 
 After adding the module, regenerate the CI graph with `CI=true ./gradlew ciModuleGraph` and commit the JSON.
 
-### Test first: who owns the window
+### One root draws everything
 
-`SpatialMainPanel` moves the app's own window into the layout. Only the first one in composition owns the window; others
-queue until it leaves. During a navigation transition two screens overlap, so the new screen's layout waits.
+`SpatialMainPanel` moves the app's own window into the layout, and only the first one in composition gets the window.
+If the shell and a screen each drew their own, the shell would always win. So screens don't draw panels. `FloatingBar` and
+`Panels` **register** what the screen wants, and one `Subspace` around the app draws it:
 
-The first piece of work is a throwaway check of this on the emulator: Browse to Details to reader and back, including
-predictive back. If the wait shows as a jump or a missing window, `SpatialLayout` changes so that screens register their
-panels and one `Subspace` at the root draws them. Screens would call the same functions, and the look would not change.
+- The latest registration wins, for the panels as a whole and for each edge. When a screen leaves, the one below it shows
+  again. The shell registers first, so its rail, space switch bar and window size are what every other screen gets.
+- Registered content keeps the composition locals of the screen it came from (theme, navigation, view models), but uses the
+  view, density and configuration of the panel it is drawn in.
+- The registry is shared code with no XR types, so it is tested on the JVM.
 
-The same check covers whether theme, navigation and view model locals reach content inside `SpatialPanel` and `Orbiter`.
+The first piece of work is a throwaway check of this on the emulator: Browse to a second screen with side panels and back,
+including predictive back, a menu opened inside a side panel, and a view model read there. If it fails in a way the registry
+can't fix, work stops and the user hears about it before anything else is built.
 
 ## Home Space
 
@@ -157,7 +163,7 @@ within the central 41° of view.
 - A small bar floats above with the space switch. Screens keep their own top bars in the window *(my call)*. The mockup
   shows one combined bar, but every screen builds its own bar, and moving them all is a large change for little gain.
 - **The way back to Home Space is on every screen.** The top edge has one owner: when a screen floats its own top bar, as
-  the readers do, `XrSpatialLayout` adds the switch to the end of that bar and the shell's bar goes away. The player has no
+  the readers do, it replaces the shell's bar and `XrSpatialRoot` adds the switch to its end. The player has no
   top bar, so it floats a bar with Back and the switch off the start edge of its controls.
 - The rail hides wherever it hides today, such as in readers and the player.
 - Dialogs, sheets, banners and the quick actions overlay stay inside the window *(my call)*.
@@ -248,7 +254,7 @@ each at least twice as tall as wide while in two-page mode, a banner offers List
   novels. They are made for this project, so there are no license questions, and stay under 5 MB each.
 - If the scenes turn out to be hard to make well, Virtual ships as the system's own environment instead. That is the only
   part of this design that may be reduced without asking again.
-- The anime player asks for a dimmed room while a video plays, when the system allows it.
+- The anime player asks for a dimmed room while a video plays, when the system allows it. A setting turns this off.
 
 ### Motion
 
@@ -259,8 +265,23 @@ each at least twice as tall as wide while in two-page mode, a banner offers List
 
 ### Settings
 
-Settings › Appearance gets an "XR headset" group, visible only on XR devices: the space switch and Surroundings. The group
-carries an "Experimental" label until someone has tried it on a real headset. Both are found by settings search.
+Settings › Appearance gets an "XR headset" group, visible only on XR devices and found by settings search. It is labelled
+"Experimental" until someone has tried it on a real headset. The user approved the settings marked *(added)*.
+
+| Setting | Where | Choices |
+|---|---|---|
+| Space | XR headset group, floating switch | Home Space, Full Space |
+| Open in *(added)* | XR headset group | Home Space (default), Full Space |
+| Surroundings | XR headset group | My room (default), Virtual |
+| Dim the room while watching *(added)* | XR headset group, AnimeWorld only | On (default), Off |
+| Side panels *(added)* | Manga reader, novel reader, player | Shown (default), Hidden; one saved value for each of the three |
+| Reader type in Full Space | Manga reader settings | Two pages (default), List, Pager, Flip, Curl |
+| Reading direction, two-page mode | Manga reader settings | Right to left (default), Left to right |
+| Screen size | Player | Small, Medium, Large |
+
+- "Open in: Full Space" is applied by asking for Full Space at launch. If that fails, the app stays in Home Space.
+- With side panels hidden, the chapter drawer and translations open the way they do in the flat layout, inside the window.
+- There are no settings for panel distance, curve or tilt. Safe ranges need a real headset to judge.
 
 ## Manifests
 
@@ -293,7 +314,7 @@ upscaling holds 72 frames a second. The user has no Android XR headset. Release 
 
 Each step can ship on its own.
 
-1. Library update, module, window-ownership check, manifests, Home Space fixes.
+1. Library update, module, the emulator check of the root, manifests, Home Space fixes.
 2. Shared Full Space: rail, Details, space switch, surroundings, settings.
 3. Anime player.
 4. Manga reader.
