@@ -336,8 +336,8 @@ class SetupRepositoryTest {
     @Test fun `the same sources give the same pick, the first in the list`() = runTest {
         val installed = List(50) { inLanguage("English$it", "en") }
         repeat(2) {
-            setUpWithStored(null)
             current.emit(null)
+            setUpWithStored(null)
             sources.setSources(installed)
             awaitCondition { currentName != null }
             assertEquals("English0", currentName)
