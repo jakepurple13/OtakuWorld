@@ -249,7 +249,11 @@ class TvAppearanceTest {
         compose.runUntil { applyGreen != null }
         val blue = start.copy(theme = TvThemeColor.Blue)
         assertTrue(change(blue).result().isSuccess)
-        compose.runOnUiThread { applyGreen!!() }
+        // At once: what is stored would bring blue back a moment later
+        compose.runOnUiThread {
+            applyGreen!!()
+            assertShown(blue)
+        }
         assertTrue(first.result().isSuccess)
         settle()
         assertShown(blue)
