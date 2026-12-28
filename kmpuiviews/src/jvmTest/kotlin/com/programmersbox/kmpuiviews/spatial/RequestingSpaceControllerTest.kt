@@ -39,7 +39,7 @@ class RequestingSpaceControllerTest {
         scope = backgroundScope,
         request = { requests += it; answer() },
         onFailed = { failures++ },
-    )
+    ).apply { onResumed(true) }
 
     @Test
     fun a_second_press_while_switching_is_ignored() = runTest {
@@ -111,6 +111,59 @@ class RequestingSpaceControllerTest {
         controller.enterFullSpace()
         runCurrent()
         assertEquals(listOf(Space.Full, Space.Full), requests)
+    }
+
+    @Test
+    fun time_under_a_system_dialog_does_not_count() = runTest {
+        val answer = CompletableDeferred<SpaceResult>()
+        val controller = controller { answer.await() }
+
+        controller.enterFullSpace()
+        controller.onResumed(false)
+        advanceTimeBy(1.minutes)
+        controller.exitFullSpace()
+        runCurrent()
+        assertEquals(listOf(Space.Full), requests)
+        assertTrue(controller.switching)
+
+        controller.onResumed(true)
+        advanceTimeBy(1.seconds)
+        assertTrue(controller.switching)
+        answer.complete(SpaceResult.Success)
+        controller.onSystemSpace(Space.Full)
+        runCurrent()
+
+        assertFalse(controller.switching)
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun a_switch_that_never_happens_fails_after_the_dialog_closes() = runTest {
+        val controller = controller { awaitCancellation() }
+
+        controller.enterFullSpace()
+        controller.onResumed(false)
+        advanceTimeBy(1.minutes)
+        controller.onResumed(true)
+        advanceTimeBy(1.minutes)
+
+        assertEquals(1, failures)
+        assertFalse(controller.switching)
+    }
+
+    @Test
+    fun a_switch_that_comes_after_a_failure_is_followed_silently() = runTest {
+        val controller = controller { awaitCancellation() }
+        controller.enterFullSpace()
+        advanceTimeBy(1.minutes)
+        assertEquals(1, failures)
+
+        controller.onSystemSpace(Space.Full)
+        advanceTimeBy(1.minutes)
+
+        assertEquals(Space.Full, controller.space)
+        assertFalse(controller.switching)
+        assertEquals(1, failures)
     }
 
     @Test

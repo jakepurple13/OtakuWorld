@@ -5,15 +5,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
 enum class SpaceResult { Success, Unsupported, Error }
 
-/** A switch takes about half a second. The system's own request has no limit and could wait forever. */
+/**
+ * A switch takes about half a second. The system's own request has no limit and could wait forever.
+ * Only time in front counts, because the system waits with the switch while its own dialog covers the app.
+ */
 private val SwitchTimeout = 5.seconds
 
 /** Asks for one space at a time. Only the system decides which space the app is in. */
@@ -24,6 +32,7 @@ class RequestingSpaceController(
     private val onFailed: () -> Unit,
 ) : SpaceController {
     private val systemSpace = MutableStateFlow(Space.Home)
+    private val resumed = MutableStateFlow(false)
 
     override var space by mutableStateOf(Space.Home)
         private set
@@ -51,21 +60,36 @@ class RequestingSpaceController(
         systemSpace.value = space
     }
 
+    /** Called when the app comes to the front, and when something covers it. */
+    fun onResumed(resumed: Boolean) {
+        this.resumed.value = resumed
+    }
+
     private fun switchTo(target: Space) {
         if (switching || space == target) return
         switching = true
         scope.launch {
             try {
-                val arrived = withTimeoutOrNull(SwitchTimeout) {
-                    val accepted = request(target) == SpaceResult.Success
-                    // Success can come while the app is still leaving the other space.
-                    if (accepted) systemSpace.first { it == target }
-                    accepted
-                }
-                if (arrived != true) onFailed()
+                val arrived = merge(flow { emit(arrive(target)) }, timeout()).first()
+                if (!arrived) onFailed()
             } finally {
                 switching = false
             }
+        }
+    }
+
+    private suspend fun arrive(target: Space): Boolean {
+        if (request(target) != SpaceResult.Success) return false
+        // Success can come while the app is still leaving the other space.
+        systemSpace.first { it == target }
+        return true
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun timeout(): Flow<Boolean> = resumed.transformLatest { resumed ->
+        if (resumed) {
+            delay(SwitchTimeout)
+            emit(false)
         }
     }
 }

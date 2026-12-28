@@ -8,6 +8,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.xr.compose.platform.LocalSpatialCapabilities
 import androidx.xr.compose.platform.SpaceRequestResult
 import androidx.xr.compose.platform.SpatialConfiguration
@@ -48,6 +49,10 @@ private fun XrHost(content: @Composable () -> Unit) {
 
     val inFullSpace = LocalSpatialCapabilities.current.isSpatialUiEnabled
     SideEffect { controller.onSystemSpace(if (inFullSpace) Space.Full else Space.Home) }
+    LifecycleResumeEffect(controller) {
+        controller.onResumed(true)
+        onPauseOrDispose { controller.onResumed(false) }
+    }
 
     CompositionLocalProvider(
         LocalSpaceController provides controller,

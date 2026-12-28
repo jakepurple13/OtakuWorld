@@ -1,17 +1,27 @@
 package com.programmersbox.kmpuiviews.spatial
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.currentCompositionLocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private val browseSize = DpSize(1080.dp, 700.dp)
@@ -136,5 +146,49 @@ class PanelStageTest {
         visible = true
         mainClock.advanceTimeBy(3_000)
         assertEquals(1f, details.endOut())
+    }
+
+    @Test
+    fun a_panel_that_left_while_hidden_is_forgotten() = runComposeUiTest {
+        start { details }
+
+        visible = false
+        wanted = reader
+        mainClock.advanceTimeBy(3_000)
+
+        assertEquals(reader, stage.shown)
+        assertEquals(emptySet(), stage.progresses.keys - reader.end)
+    }
+
+    @Test
+    fun a_panel_is_leaving_until_it_is_wanted_again() = runComposeUiTest {
+        start { details }
+        assertFalse(stage.isLeaving(details.end!!))
+
+        wanted = browse
+        mainClock.advanceTimeBy(50)
+        assertTrue(stage.isLeaving(details.end!!))
+
+        wanted = details
+        mainClock.advanceTimeBy(50)
+        assertFalse(stage.isLeaving(details.end!!))
+    }
+
+    @Test
+    fun ignored_input_does_not_reach_the_content() = runComposeUiTest {
+        var ignored by mutableStateOf(false)
+        var clicks = 0
+        setContent {
+            Box(Modifier.ignoreInput(ignored)) { Box(Modifier.size(50.dp).testTag("button").clickable { clicks++ }) }
+        }
+
+        onNodeWithTag("button").performMouseInput { click() }
+        onNodeWithTag("button").performTouchInput { click() }
+        assertEquals(2, clicks)
+
+        ignored = true
+        onNodeWithTag("button").performMouseInput { click() }
+        onNodeWithTag("button").performTouchInput { click() }
+        assertEquals(2, clicks)
     }
 }

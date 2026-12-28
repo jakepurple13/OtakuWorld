@@ -13,6 +13,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import kotlinx.coroutines.coroutineScope
@@ -37,10 +41,15 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
     var shown by mutableStateOf(initial)
         private set
 
-    private val progresses = mutableStateMapOf<SlotContent, Animatable<Float, *>>()
+    private var leaving by mutableStateOf(emptySet<SlotContent>())
+
+    internal val progresses = mutableStateMapOf<SlotContent, Animatable<Float, *>>()
 
     /** 0 is hidden at the window's edge and 1 is in place. Springs can overshoot. */
     fun progress(side: SlotContent): Float = progresses[side]?.value ?: 0f
+
+    /** Whether the screen of [side] is gone and the panel is only here to fade. */
+    fun isLeaving(side: SlotContent): Boolean = side in leaving
 
     internal suspend fun show(
         wanted: PanelArrangement?,
@@ -48,10 +57,9 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
         fade: AnimationSpec<Float>,
         hasWindowSize: (DpSize) -> Boolean,
     ) {
-        val leaving = shown?.sides.orEmpty() - wanted?.sides.orEmpty().toSet()
+        markLeaving(wanted)
         animate(leaving, 0f, fade)
-        shown = wanted
-        progresses -= leaving.toSet()
+        replaceShown(wanted)
         if (wanted == null) return
         // The system resizes the window after the panels have moved, and they would overlap until then.
         if (wanted.sides.any { progress(it) == 0f }) {
@@ -62,11 +70,22 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
 
     /** Hides the side panels. The window still gets the size that is wanted. */
     internal suspend fun hide(wanted: PanelArrangement?, spec: AnimationSpec<Float>) {
+        markLeaving(wanted)
         animate(shown?.sides.orEmpty(), 0f, spec)
-        shown = wanted
+        replaceShown(wanted)
     }
 
-    private suspend fun animate(sides: List<SlotContent>, target: Float, spec: AnimationSpec<Float>) = coroutineScope {
+    private fun markLeaving(wanted: PanelArrangement?) {
+        leaving = shown?.sides.orEmpty().toSet() - wanted?.sides.orEmpty().toSet()
+    }
+
+    private fun replaceShown(wanted: PanelArrangement?) {
+        shown = wanted
+        leaving = emptySet()
+        progresses.keys.retainAll(wanted?.sides.orEmpty().toSet())
+    }
+
+    private suspend fun animate(sides: Collection<SlotContent>, target: Float, spec: AnimationSpec<Float>) = coroutineScope {
         sides.forEach { side ->
             launch { progresses.getOrPut(side) { Animatable(0f) }.animateTo(target, spec) }
         }
@@ -92,3 +111,12 @@ fun rememberPanelStage(
     }
     return stage
 }
+
+/** Keeps pointers and keys away from everything inside while [ignored]. */
+fun Modifier.ignoreInput(ignored: Boolean): Modifier = if (!ignored) this else this
+    .onPreviewKeyEvent { true }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }

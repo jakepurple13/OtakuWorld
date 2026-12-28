@@ -58,6 +58,7 @@ import com.programmersbox.kmpuiviews.spatial.SlotContent
 import com.programmersbox.kmpuiviews.spatial.SpatialEdge
 import com.programmersbox.kmpuiviews.spatial.SpatialSlots
 import com.programmersbox.kmpuiviews.spatial.arrangement
+import com.programmersbox.kmpuiviews.spatial.ignoreInput
 import com.programmersbox.kmpuiviews.spatial.rememberPanelStage
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionModifier
@@ -126,14 +127,14 @@ private fun Panels(slots: SpatialSlots, visible: Boolean) {
 private fun Side(panels: PanelArrangement, side: SlotContent?, stage: PanelStage, isStart: Boolean) {
     val size = DpSize(panels.sideWidth, panels.main.height)
     when {
-        side != null -> key(side) { SidePanel(side, size, stage.progress(side), isStart) }
+        side != null -> key(side) { SidePanel(side, size, stage.progress(side), stage.isLeaving(side), isStart) }
         panels.start != null || panels.end != null -> SpatialSpacer(SubspaceModifier.width(size.width).height(size.height))
     }
 }
 
 @Composable
 @SubspaceComposable
-private fun SidePanel(slot: SlotContent, size: DpSize, progress: Float, isStart: Boolean) {
+private fun SidePanel(slot: SlotContent, size: DpSize, progress: Float, leaving: Boolean, isStart: Boolean) {
     val host = remember { SidePanelHost() }
     DisposableEffect(host) { onDispose { host.release() } }
 
@@ -150,7 +151,7 @@ private fun SidePanel(slot: SlotContent, size: DpSize, progress: Float, isStart:
             .width(size.width)
             .height(size.height)
     ) {
-        SidePanelContent(slot, host)
+        SidePanelContent(slot, host, leaving)
     }
 }
 
@@ -171,12 +172,15 @@ private class SidePanelHost {
 }
 
 @Composable
-private fun SidePanelContent(slot: SlotContent, host: SidePanelHost) {
+private fun SidePanelContent(slot: SlotContent, host: SidePanelHost, leaving: Boolean) {
     if (!host.present) return
     val composeView = LocalView.current.parent as? AbstractComposeView
     SideEffect { host.composeView = composeView }
     ProvideSlotLocals(slot) {
-        Surface(Modifier.fillMaxSize().then(LocalColorVisionModifier.current), content = slot.content)
+        Surface(
+            modifier = Modifier.fillMaxSize().ignoreInput(leaving).then(LocalColorVisionModifier.current),
+            content = slot.content,
+        )
     }
 }
 
