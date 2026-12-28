@@ -2,6 +2,8 @@ package com.programmersbox.desktop
 
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.anime.shared.link.DesktopTvRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.videos.LibraryFoldersRoute
@@ -20,10 +22,18 @@ import com.programmersbox.kmpuiviews.tabs.TabsController
 import com.programmersbox.kmpuiviews.tabs.navKeyJson
 import com.programmersbox.kmpuiviews.tabs.restorable
 import com.programmersbox.kmpuiviews.tabs.startSession
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -71,6 +81,26 @@ class AnimeTabKeyProviderTest {
         assertEquals("TV", AnimeTabKeyProvider.labelOf(DesktopTvRoute)?.text)
         val entry = AnimeDesktopSearchItems().addSearchItems().single { it.displayName == "TV" }
         assertEquals(DesktopTvRoute, entry.targetScreen)
+    }
+
+    /** As the banner about the TV asks for it. */
+    @Test
+    fun aVideoIsInFrontAsSoonAsItsTabIs() = runBlocking {
+        val controller = newController()
+        val loader = EpisodeLoader()
+        val seen = Channel<Boolean>(Channel.UNLIMITED)
+        val watching = launch(Dispatchers.Unconfined) { snapshotFlow { loader.isWatching(controller.focusedPage()) }.collect(seen::send) }
+        suspend fun next(): Boolean {
+            Snapshot.sendApplyNotifications()
+            return withTimeout(10_000) { seen.receive() }
+        }
+        assertFalse(next())
+        val home = controller.windows.single().activeId.value
+        controller.open(VideoScreen("/video.mp4", "Episode 1", downloadOrStream = true, referer = ""), TabOpenMode.Foreground, home)
+        assertTrue(next())
+        controller.activate(home)
+        assertFalse(next())
+        watching.cancel()
     }
 
     /** That one decides whether a video is in front. */

@@ -93,7 +93,8 @@ The TV's settings list linked computers beside the phones and can remove them. T
 
 - jmDNS (`org.jmdns:jmdns:3.6.5`, Apache-2.0) looks for `_animeworld._tcp.local.`, which the TV app sends already, with `id`
   and `ip` in it.
-- It looks only while a window of the app has the focus, the cast button's list is open, or the TV plays for this computer.
+- It looks only while a window of the app has the focus (or for up to a minute without it, see Typing), the cast button's
+  list is open, or the TV plays for this computer.
 - It uses the network interfaces that are up and have a private IPv4 address, without loopback, point-to-point and known VPN
   or virtual ones.
 - The announcement proves nothing. A linked TV still has to know its key, and a new one is checked by its number.
@@ -114,11 +115,17 @@ The TV's settings list linked computers beside the phones and can remove them. T
 ## Typing
 
 A banner "Living room TV is waiting for text" with **Type** opens a small panel with a text field. What is typed there
-appears on the TV at once. It isn't shown while a video plays in the focused window.
+appears on the TV at once. It isn't shown while a video plays in the focused window, and comes back after the video if nobody
+answered it.
+
+The link usually ends 1 second after the app loses the focus. While the panel is open it stays for up to a minute, so that the
+user can get a password from another app and go on in the same field. After the minute, or when the panel closes while the app
+has no focus, the usual rule applies.
 
 ## Settings › TV
 
-A row "TV" under Videos opens a page with the linked TVs, their state, **Link another TV**, and Remove for each.
+A row "TV" under Videos opens a page with the linked TVs, their state, **Link another TV**, and Remove for each. Removing
+a TV that plays for this computer stops it first.
 
 ## Failures the user reads
 

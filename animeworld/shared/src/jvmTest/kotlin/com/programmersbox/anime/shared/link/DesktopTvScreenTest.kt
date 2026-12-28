@@ -3,6 +3,9 @@ package com.programmersbox.anime.shared.link
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -17,8 +20,10 @@ import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.DesktopTv
 import com.programmersbox.anime.shared.cast.TvLinkPlayerHarness
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import com.programmersbox.sharedcomponents.notifier.BannerKind
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -42,9 +47,11 @@ internal class DesktopTvScreenTest : TvLinkPlayerHarness() {
     private val addresses = MutableStateFlow(listOf(InetAddress.getByName("192.168.1.7")))
     private val desktop by lazy { DesktopTv(link, player, notifier, mainScope, addresses) }
 
+    private var isOpen by mutableStateOf(true)
+
     private fun ComposeUiTest.showPage(linkedTvs: LinkedTvs = tvs) = setContent {
         CompositionLocalProvider(LocalNavHostPadding provides PaddingValues()) {
-            MaterialTheme { DesktopTvScreen(desktop, linkedTvs, notifier) }
+            MaterialTheme { if (isOpen) DesktopTvScreen(desktop, linkedTvs, notifier) }
         }
     }
 
@@ -106,6 +113,78 @@ internal class DesktopTvScreenTest : TvLinkPlayerHarness() {
         waitUntilGone("Living room")
         assertEquals(listOf("Bedroom"), linked())
         onNodeWithText("Bedroom").assertExists()
+    }
+
+    /** The living room's TV plays for this computer, and the bedroom's is linked too. */
+    private fun ComposeUiTest.showPageWhileItPlays(): LinkChannel {
+        runBlocking {
+            tvs.add(LinkedTv("bedroom", "Bedroom", "token", "secret"))
+            tvs.add(tv.start().linked)
+        }
+        finder.tvs.value = listOf(tv.open)
+        desktop
+        link.setForeground(true)
+        showPage()
+        waitFor("Open and connected")
+        val playing = scope.async { desktop.play(null, stream) }
+        val phone = runBlocking {
+            val sent = received()
+            tv.phones.value.single().also { it.send(PlayerState(LinkPlayerState(playing = true, durationMs = 1_400_000, requestId = sent.id))) }
+        }
+        assertTrue(runBlocking { playing.await() })
+        return phone
+    }
+
+    private fun ComposeUiTest.remove(name: String) {
+        onNodeWithContentDescription("Remove $name").performClick()
+        onNodeWithText("Remove").performClick()
+        waitUntilGone(name)
+    }
+
+    @Test
+    fun aTvThatPlaysIsStoppedFirst() = runComposeUiTest {
+        val phone = showPageWhileItPlays()
+        // Not for another one
+        remove("Bedroom")
+        assertTrue(desktop.isInUse.value)
+        runBlocking { link.send(SetupEnd) }
+        assertEquals(SetupEnd, runBlocking { receive() })
+
+        val answer = scope.async {
+            receive().also { phone.send(PlayerState(null)) }
+        }
+        remove("Living room")
+        waitUntil("the TV gets something", WAIT) { answer.isCompleted }
+        assertEquals(Control(LinkAction.Stop), runBlocking { answer.await() })
+        waitUntil("no remote", WAIT) { desktop.state.value.connection == CastConnection.Disconnected }
+    }
+
+    @Test
+    fun aTvThatPlaysAndCanNotBeReachedIsRemovedToo() = runComposeUiTest {
+        val phone = showPageWhileItPlays()
+        finder.tvs.value = emptyList()
+        runBlocking { phone.close() }
+        waitUntil("it is lost", WAIT) { desktop.state.value.isLost }
+        remove("Living room")
+        waitUntil("no remote", WAIT) { desktop.state.value.connection == CastConnection.Disconnected }
+        assertFalse(desktop.isInUse.value)
+        assertTrue(notifier.banners.value.none { it.kind == BannerKind.Error && "removed" in it.title })
+    }
+
+    @Test
+    fun theSearchEndsWithThePage() = runComposeUiTest {
+        runBlocking {
+            tvs.add(LinkedTv("bedroom", "Bedroom", "token", "secret"))
+            tvs.add(tv.start().linked)
+        }
+        finder.tvs.value = listOf(tv.open)
+        link.setForeground(true)
+        showPage()
+        waitFor("Open and connected")
+        waitUntil("a search", WAIT) { finder.searches.value == 1 }
+        isOpen = false
+        waitUntil("no search", WAIT) { finder.searches.value == 0 }
+        assertTrue(link.status.value is LinkStatus.Connected)
     }
 
     @Test

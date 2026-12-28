@@ -18,6 +18,9 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -34,13 +37,16 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.programmersbox.anime.shared.cast.DesktopTv
 import com.programmersbox.anime.shared.cast.TvLinkPlayerHarness
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -52,6 +58,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private const val WAIT = 20_000L
@@ -86,7 +93,10 @@ internal class TypeOnTvPanelTest : TvLinkPlayerHarness() {
                 }
             }
         }
-        runOnIdle { desktop.windowFocus("first", true) }
+        runOnIdle {
+            desktop.follow(typeOnTv)
+            desktop.windowFocus("first", true)
+        }
         tv.start()
         runBlocking { tvs.add(tv.linked) }
         finder.tvs.value = listOf(tv.open)
@@ -104,7 +114,8 @@ internal class TypeOnTvPanelTest : TvLinkPlayerHarness() {
     /** Returns once this computer has heard what was said before. */
     private fun ComposeUiTest.settle() {
         var heard = false
-        val listening = ui.launch { link.messages.collect { if (it == SetupEnd) heard = true } }
+        // From right now: the main thread can be busy, and what is said before that is lost
+        val listening = ui.launch(start = CoroutineStart.UNDISPATCHED) { link.messages.collect { if (it == SetupEnd) heard = true } }
         waitForIdle()
         runBlocking { tv.phones.value.last().send(SetupEnd) }
         waitUntil("it was heard", WAIT) { heard }
@@ -227,6 +238,15 @@ internal class TypeOnTvPanelTest : TvLinkPlayerHarness() {
         waitUntil("the banner", WAIT) { banners.isNotEmpty() }
         isWatching = true
         waitUntil("no banner", WAIT) { banners.isEmpty() }
+        // Nobody has answered it
+        isWatching = false
+        waitUntil("the banner", WAIT) { banners.isNotEmpty() }
+        runOnIdle { notifier.dismissAll() }
+        isWatching = true
+        settle()
+        isWatching = false
+        settle()
+        assertEquals(emptyList(), banners)
     }
 
     @Test
@@ -266,6 +286,77 @@ internal class TypeOnTvPanelTest : TvLinkPlayerHarness() {
         windows -= "second"
         waitForIdle()
         assertNull(typeOnTv.sheet.value)
+    }
+
+    @Test
+    fun typeOpensNothingWithoutAWindow() = runComposeUiTest {
+        windows += "second"
+        showWindows()
+        say(field())
+        waitUntil("the banner", WAIT) { banners.isNotEmpty() }
+        runOnIdle { desktop.windowGone("first") }
+        windows -= "first"
+        runOnIdle { notifier.performAction(banners.single().id) }
+        waitUntil("it is closed", WAIT) { typeOnTv.sheet.value == null }
+        settle()
+        assertFalse(isShown(TITLE))
+
+        runOnIdle { desktop.windowFocus("second", true) }
+        say(field(id = 2))
+        pressType()
+        // Another one that goes away changes nothing
+        runOnIdle { desktop.windowGone("third") }
+        waitForIdle()
+        assertTrue(isShown(TITLE))
+    }
+
+    /** Without the panel: a popup has the clipboard of the computer, which belongs to the user. */
+    @Test
+    fun aPasswordIsNotCopied() = runComposeUiTest {
+        var copied = 0
+        val clipboard = object : Clipboard {
+            override suspend fun getClipEntry(): ClipEntry? = null
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                copied++
+            }
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override val nativeClipboard: Any = Any()
+        }
+        val connection = LinkStatus.Connected(LinkedTv("tv", "Living room", "token", "secret"))
+        var shown by mutableStateOf(TvTextField(connection, field(text = "Rainy")))
+        var used: Clipboard? = null
+        setContent {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                MaterialTheme { key(shown) { TvInput(shown, Modifier) { used = LocalClipboard.current } } }
+            }
+        }
+        fun copyAndCut() {
+            waitForIdle()
+            // Otherwise the keys would change the one of the computer
+            assertSame(clipboard, used)
+            input().requestFocus()
+            // The one of this computer's system, and the other one
+            listOf(Key.CtrlLeft, Key.MetaLeft).forEach { modifier ->
+                listOf(Key.C, Key.X).forEach { key ->
+                    input().performKeyInput { withKeyDown(modifier) { pressKey(Key.A) } }
+                    input().performKeyInput { withKeyDown(modifier) { pressKey(key) } }
+                    waitForIdle()
+                }
+            }
+        }
+        // So that the test would notice
+        copyAndCut()
+        assertEquals(2, copied)
+        assertEquals("", shown.text.text.toString())
+
+        used = null
+        shown = TvTextField(connection, field(id = 2, isPassword = true))
+        waitForIdle()
+        input().performTextInput("hidden")
+        copyAndCut()
+        assertEquals(2, copied)
+        assertEquals("hidden", shown.text.text.toString())
     }
 
     @Test

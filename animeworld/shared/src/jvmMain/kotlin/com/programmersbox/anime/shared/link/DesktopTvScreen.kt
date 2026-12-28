@@ -102,7 +102,7 @@ fun DesktopTvScreen(tv: DesktopTv = koinInject(), linkedTvs: LinkedTvs = koinInj
         TvPicker(tv, onPick = { isLinking = false }, onDismiss = { isLinking = false }, title = "Link a TV")
     }
 
-    removing?.let { RemoveDialog(it, linkedTvs, notifier, onDismiss = { removing = null }) }
+    removing?.let { RemoveDialog(it, tv, linkedTvs, notifier, onDismiss = { removing = null }) }
 }
 
 @Composable
@@ -127,7 +127,7 @@ private fun LinkedList(tvs: List<LinkedTv>, link: TvLink, onRemove: (LinkedTv) -
 }
 
 @Composable
-private fun RemoveDialog(tv: LinkedTv, linkedTvs: LinkedTvs, notifier: InAppNotifier, onDismiss: () -> Unit) {
+private fun RemoveDialog(tv: LinkedTv, desktopTv: DesktopTv, linkedTvs: LinkedTvs, notifier: InAppNotifier, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -140,6 +140,8 @@ private fun RemoveDialog(tv: LinkedTv, linkedTvs: LinkedTvs, notifier: InAppNoti
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         withContext(NonCancellable + Dispatchers.IO) {
                             try {
+                                // Without the link, nothing here could stop it anymore
+                                desktopTv.stopOn(tv.deviceId)
                                 linkedTvs.remove(tv.deviceId)
                             } catch (e: Exception) {
                                 logWarning(TAG, "The TV can't be removed", e)

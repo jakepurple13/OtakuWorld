@@ -13,4 +13,7 @@ fun TvWindowFocus(tv: DesktopTv, window: Any = remember { Any() }) {
         tv.windowFocus(window, isFocused)
         onDispose { tv.windowFocus(window, false) }
     }
+    DisposableEffect(tv, window) {
+        onDispose { tv.windowGone(window) }
+    }
 }

@@ -303,7 +303,7 @@ fun main(args: Array<String>) {
                 val loader = (get<KmpGenericInfo>() as GenericAnimeDesktop).episodeLoader
                 TypeOnTv(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), onComputer = true) {
                     loader.isWatching(tabs.focusedPage())
-                }
+                }.also(get<DesktopTv>()::follow)
             }
             singleOf(::AnimeDesktopSearchItems) bind SearchRegistryItem::class
             // The toolbar is the part of the app that is in every window, so it also tells which one has the focus

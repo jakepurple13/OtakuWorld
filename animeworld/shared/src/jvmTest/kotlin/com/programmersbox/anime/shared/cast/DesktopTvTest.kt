@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -27,10 +28,15 @@ import com.programmersbox.anime.shared.link.RawTransport
 import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.TvAnswer
 import com.programmersbox.anime.shared.link.TypeText
+import com.programmersbox.anime.shared.link.TvTextField
+import com.programmersbox.anime.shared.link.TypeOnTv
+import com.programmersbox.anime.shared.link.Typing
+import com.programmersbox.anime.shared.link.TypingField
 import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.link.explainToComputer
 import com.programmersbox.anime.shared.link.loginKey
 import com.programmersbox.anime.shared.link.openAsTv
+import com.programmersbox.anime.shared.link.replaceText
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
@@ -45,8 +51,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
@@ -59,10 +71,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
@@ -348,17 +363,168 @@ internal class DesktopTvTest : TvLinkPlayerHarness() {
             override val isWindowFocused get() = isFocused
         }
         runComposeUiTest {
-            setContent { CompositionLocalProvider(LocalWindowInfo provides info) { if (isOpen) TvWindowFocus(desktop) } }
+            setContent { CompositionLocalProvider(LocalWindowInfo provides info) { if (isOpen) TvWindowFocus(desktop, "window") } }
             waitForIdle()
             assertTrue(link.inForeground.value)
             isFocused = false
             waitUntil(timeoutMillis = 10_000) { !link.inForeground.value }
+            assertTrue(desktop.isLastFocused("window"))
             isFocused = true
             waitUntil(timeoutMillis = 10_000) { link.inForeground.value }
             isOpen = false
             waitUntil(timeoutMillis = 10_000) { !link.inForeground.value }
+            assertFalse(desktop.isLastFocused("window"))
         }
     }
+
+    // region Typing while another app has the focus
+
+    /** In virtual time, except for the connection. The TV waits for text. */
+    private inner class TypingTest(val test: TestScope) {
+        val notifier = DefaultInAppNotifier(test.backgroundScope)
+        val desktop = DesktopTv(link, player, notifier, test.backgroundScope)
+        val typeOnTv = TypeOnTv(link, notifier, test.backgroundScope, onComputer = true) { false }
+
+        init {
+            desktop.follow(typeOnTv)
+        }
+
+        suspend fun until(condition: () -> Boolean) {
+            while (!condition()) {
+                Snapshot.sendApplyNotifications()
+                test.runCurrent()
+                yield()
+            }
+        }
+
+        fun focus(focused: Boolean) {
+            desktop.windowFocus("window", focused)
+            test.runCurrent()
+        }
+
+        suspend fun offered() {
+            tv.start()
+            tvs.add(tv.linked)
+            finder.tvs.value = listOf(tv.open)
+            focus(true)
+            until { link.status.value is LinkStatus.Connected && tv.phones.value.size == 1 }
+            say()
+            until { notifier.banners.value.isNotEmpty() }
+        }
+
+        suspend fun say() = tv.phones.value.single().send(Typing(TypingField(1, "Password", "", isPassword = true, isSingleLine = true)))
+
+        suspend fun open(): TvTextField {
+            offered()
+            notifier.performAction(notifier.banners.value.single().id)
+            test.runCurrent()
+            return assertNotNull(typeOnTv.sheet.value)
+        }
+
+        suspend fun type(field: TvTextField, text: String): String? {
+            field.text.replaceText(text)
+            var got: TypeText? = null
+            until {
+                test.advanceTimeBy(100.milliseconds)
+                got = got ?: tv.received.tryReceive().getOrNull() as TypeText?
+                got != null
+            }
+            return got?.text
+        }
+
+        fun assertGoes(inTime: Duration) {
+            test.advanceTimeBy(inTime - 1.milliseconds)
+            test.runCurrent()
+            assertTrue(link.inForeground.value)
+            test.advanceTimeBy(1.milliseconds)
+            test.runCurrent()
+            assertFalse(link.inForeground.value)
+        }
+    }
+
+    private fun typing(block: suspend TypingTest.() -> Unit) = runTest { TypingTest(this).block() }
+
+    @Test
+    fun typingGoesOnAfterAMomentInAnotherApp() = typing {
+        val field = open()
+        assertEquals("hid", type(field, "hid"))
+        focus(false)
+        test.advanceTimeBy(59.seconds)
+        focus(true)
+        test.advanceTimeBy(5.minutes)
+        test.runCurrent()
+        assertTrue(link.inForeground.value)
+        assertSame(field, typeOnTv.sheet.value)
+        assertEquals("hidden", type(field, "hidden"))
+    }
+
+    @Test
+    fun typingEndsAfterAMinuteInAnotherApp() = typing {
+        open()
+        focus(false)
+        assertGoes(inTime = 1.minutes)
+        until { typeOnTv.sheet.value == null && tv.phones.value.isEmpty() }
+        focus(true)
+        until { link.status.value is LinkStatus.Connected && tv.phones.value.size == 1 }
+        say()
+        until { notifier.banners.value.isNotEmpty() }
+        assertNull(typeOnTv.sheet.value)
+    }
+
+    @Test
+    fun theLinkEndsWithThePanelInAnotherApp() = typing {
+        open()
+        focus(false)
+        test.advanceTimeBy(20.seconds)
+        test.runCurrent()
+        assertTrue(link.inForeground.value)
+        typeOnTv.close()
+        test.runCurrent()
+        assertFalse(link.inForeground.value)
+    }
+
+    @Test
+    fun aPanelThatClosesAtOnceLeavesTheUsualSecond() = typing {
+        open()
+        focus(false)
+        typeOnTv.close()
+        assertGoes(inTime = 1.seconds)
+    }
+
+    @Test
+    fun onlyThePanelKeepsTheLinkLonger() = typing {
+        offered()
+        focus(false)
+        assertGoes(inTime = 1.seconds)
+    }
+
+    /** Such as while the app starts. */
+    @Test
+    fun aBusyMainThreadMissesNothing() = runTest {
+        val notifier = DefaultInAppNotifier(backgroundScope)
+        TypeOnTv(link, notifier, backgroundScope, onComputer = true) { false }
+        val player = TvLinkPlayer(link, server, { false }, backgroundScope, {})
+        tv.start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open)
+        // The thread of the test is the main thread here, and does nothing else until all of it was said
+        runBlocking {
+            val said = launch(Dispatchers.Unconfined) { link.messages.first { it == SetupEnd } }
+            link.setForeground(true)
+            val phone = tv.phones.first { it.isNotEmpty() }.single()
+            phone.send(PlayerState(LinkPlayerState(showTitle = "Lantern Road", playing = true)))
+            phone.send(Typing(TypingField(1, "Search", "", isPassword = false, isSingleLine = true)))
+            phone.send(SetupEnd)
+            said.join()
+        }
+        runCurrent()
+        assertEquals("Living room is waiting for text", notifier.banners.value.singleOrNull()?.title)
+        player.choose(tv.id)
+        runCurrent()
+        assertEquals("Lantern Road", player.state.value.showTitle)
+    }
+
+    // endregion
 
     // region Quitting
 

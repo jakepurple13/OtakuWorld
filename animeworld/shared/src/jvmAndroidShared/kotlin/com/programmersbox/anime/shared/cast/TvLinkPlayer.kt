@@ -17,6 +17,7 @@ import com.programmersbox.kmpmodels.KmpSubtitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -149,7 +150,8 @@ class TvLinkPlayer(
 
     init {
         scope.launch { link.status.collect(::follow) }
-        scope.launch { link.messages.collect(::onMessage) }
+        // From right now, because what is said before that is lost, and the main thread can be busy
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { link.messages.collect(::onMessage) }
         scope.launch {
             // The TV was removed, or the user linked another one, which is connected now
             link.chosen.collect { tvId -> session?.let { if (it.tvId != tvId) end() } }

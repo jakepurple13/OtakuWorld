@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.sharedcomponents.notifier.BannerId
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -141,7 +142,8 @@ class TypeOnTv(
     private var interrupted: Pair<String, Int>? = null
 
     init {
-        scope.launch {
+        // From right now, because what is said before that is lost, and the main thread can be busy
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             link.messages.collect {
                 if (it !is Typing) return@collect
                 // It can come before the status it belongs to
@@ -167,7 +169,7 @@ class TypeOnTv(
             if (onComputer) offered = null else interrupted = lost.key
         }
         // Nobody has answered it yet
-        if (notifier.banners.value.any { it.id == banner }) offered = null
+        if (isBannerOpen) offered = null
         show(null)
     }
 
@@ -201,6 +203,8 @@ class TypeOnTv(
     private fun offer() {
         val field = field
         if (field == null || isWatching()) {
+            // Nobody has answered it, so a computer asks again after the video. A phone doesn't
+            if (onComputer && isBannerOpen) offered = null
             banner?.let(notifier::dismiss)
             banner = null
             return
@@ -221,6 +225,8 @@ class TypeOnTv(
             ) { if (this.field === field) _sheet.value = field }
         }
     }
+
+    private val isBannerOpen get() = notifier.banners.value.any { it.id == banner }
 
     private val TvTextField.key get() = connection.tv.deviceId to field.id
 }

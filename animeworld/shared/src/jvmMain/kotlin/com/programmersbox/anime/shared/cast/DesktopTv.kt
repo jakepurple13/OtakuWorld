@@ -8,6 +8,8 @@ import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.PlayerState
 import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.TvTextField
+import com.programmersbox.anime.shared.link.TypeOnTv
 import com.programmersbox.anime.shared.link.lanAddresses
 import com.programmersbox.anime.shared.logWarning
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -21,6 +23,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -30,10 +33,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "DesktopTv"
 private val FOCUS_GRACE = 1.seconds
+
+/** Enough to copy a password from another app. */
+private val TYPING_GRACE = 1.minutes
 private val STOP_PATIENCE = 1.seconds
 
 /**
@@ -74,6 +81,9 @@ open class DesktopTv(
     private val focusedWindows = mutableSetOf<Any>()
     private var lastFocused: Any? = null
     private var leaving: Job? = null
+
+    /** Null while nobody types on the TV. */
+    private var typing: StateFlow<TvTextField?> = MutableStateFlow(null)
 
     init {
         scope.launch { player.playbackErrors.collect { notifier.error(it) } }
@@ -180,6 +190,7 @@ open class DesktopTv(
         } else {
             leaving = scope.launch {
                 delay(FOCUS_GRACE)
+                withTimeoutOrNull(TYPING_GRACE - FOCUS_GRACE) { typing.first { it == null } }
                 link.setForeground(false)
             }
         }
@@ -187,6 +198,25 @@ open class DesktopTv(
 
     /** Whether the user is in this window of the app, or was in it last. That is the one that shows the banners. */
     fun isLastFocused(window: Any) = window === lastFocused
+
+    /** [window] was closed, or doesn't show anything about the TV anymore. */
+    fun windowGone(window: Any) {
+        if (isLastFocused(window)) lastFocused = null
+    }
+
+    /**
+     * While its panel is open, the link lasts longer without the focus, so that the user can look something up in another app.
+     * It closes if there is no window to open it in.
+     */
+    fun follow(typeOnTv: TypeOnTv) {
+        typing = typeOnTv.sheet
+        scope.launch { typeOnTv.sheet.collect { if (it != null && lastFocused == null) typeOnTv.close() } }
+    }
+
+    /** If this TV plays for this computer: Stop to it, 1 s at most. */
+    suspend fun stopOn(tvId: String) {
+        if (player.hasOwn && link.chosen.value == tvId) stopTheTv()
+    }
 
     /** For the shutdown hook: Stop to the TV, 1 s at most. Nothing if the TV has no episode from here. */
     fun stopOnQuit() {
