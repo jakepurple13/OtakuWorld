@@ -18,7 +18,4 @@ dependencies {
 
     implementation(androidLibs.androidx.compose.xr)
     implementation(androidLibs.androidx.scenecore)
-
-    testImplementation(TestDeps.junit)
-    testImplementation(commonLibs.coroutinesTest)
 }
