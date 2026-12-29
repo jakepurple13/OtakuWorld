@@ -4,11 +4,11 @@ import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
-import com.programmersbox.manga.pagetranslate.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
-import com.programmersbox.manga.pagetranslate.TranslatorPack
-import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs

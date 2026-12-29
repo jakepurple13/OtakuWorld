@@ -8,12 +8,14 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslationModel
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedutils.TranslateItems
 import com.programmersbox.sharedutils.TranslatorUtils
 import com.programmersbox.uiviews.BuildConfig
 import com.programmersbox.uiviews.OtakuApp
 import com.programmersbox.uiviews.R
+import com.programmersbox.uiviews.translation.MlKitLanguagePacks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,7 @@ val kmpInterop = module {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         )
     }
+    single<LanguagePacks> { MlKitLanguagePacks(get()) }
 }
 
 private const val ESTIMATED_MODEL_BYTES = 30_000_000L

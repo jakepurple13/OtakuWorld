@@ -2,7 +2,7 @@ package com.programmersbox.manga.shared.translate.readers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.programmersbox.manga.pagetranslate.packLanguageName
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.CheckResult
 import com.programmersbox.manga.pagetranslate.readers.InstallProgress
 import com.programmersbox.manga.pagetranslate.readers.LinkLookup

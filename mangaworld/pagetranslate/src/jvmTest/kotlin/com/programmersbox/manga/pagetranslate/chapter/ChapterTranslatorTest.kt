@@ -5,12 +5,13 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
-import com.programmersbox.manga.pagetranslate.LanguagePacks
-import com.programmersbox.manga.pagetranslate.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.TranslatorPackUnavailable
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
-import com.programmersbox.manga.pagetranslate.TranslatorPack
-import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
@@ -25,7 +26,6 @@ import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
-import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import com.programmersbox.manga.pagetranslate.readers.ReaderSource
 import com.programmersbox.manga.pagetranslate.readers.UserReader

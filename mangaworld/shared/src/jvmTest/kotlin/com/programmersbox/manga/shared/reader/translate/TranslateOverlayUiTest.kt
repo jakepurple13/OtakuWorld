@@ -18,6 +18,11 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
+import com.programmersbox.kmpuiviews.presentation.components.translate.AUTO_DETECT_KEY
+import com.programmersbox.kmpuiviews.presentation.components.translate.FROM_OPTION_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_BUTTON_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_FROM_TAG
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.Box as PageBox
 import androidx.compose.ui.platform.testTag
@@ -386,7 +391,7 @@ class TranslateOverlayUiTest {
 
     @Test
     fun setup_firstRun_autoDetect_showsTheDetectedLanguageNote() = runComposeUiTest {
-        val library = com.programmersbox.manga.pagetranslate.TranslatorPack("library", "Offline translator", 7_000_000)
+        val library = TranslatorPack("library", "Offline translator", 7_000_000)
         var need by mutableStateOf(SetupNeed.FirstRun(source = null, target = "en", missing = emptyList(), packs = listOf(library), detectedLanguagePacks = true))
         setContent {
             TranslateSetupContent(need = need, translation = FakeTranslation(), onOpenTranslationSettings = {}, onOpenTranslationModels = {})
@@ -410,7 +415,7 @@ class TranslateOverlayUiTest {
         assertTrue("pickFirstRunSource:zh" in fake.calls, fake.calls.toString())
 
         // The controller fills in the pick's packs; the held pick stays.
-        need = need.copy(packs = listOf(com.programmersbox.manga.pagetranslate.TranslatorPack("zh-en", "Chinese → English model", 30_000_000)))
+        need = need.copy(packs = listOf(TranslatorPack("zh-en", "Chinese → English model", 30_000_000)))
         onNodeWithText("Chinese → English model").assertIsDisplayed()
         onNodeWithText("Chinese", substring = false).assertIsDisplayed()
 

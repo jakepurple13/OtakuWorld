@@ -1,4 +1,4 @@
-package com.programmersbox.manga.pagetranslate
+package com.programmersbox.kmpuiviews.translation
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
@@ -10,7 +10,7 @@ import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 data class TranslatorPack(val id: String, val label: String, val bytes: Long? = null)
 
 /**
- * The translator's offline downloads (ML Kit packs on Android, Bergamot on desktop). [PagePipeline]
+ * The translator's offline downloads (ML Kit packs on Android, Bergamot on desktop). The page translator
  * downloads missing packs as their own step before translating. Engines without packs (desktop
  * Ollama and Custom) report none, or use [NoLanguagePacks].
  */
@@ -56,6 +56,6 @@ fun packLanguageName(code: String): String = TranslationLanguages.byCode(code)?.
  * The failure for a pack download that stalled. ML Kit packs (no size) download on Wi-Fi only and
  * wait silently otherwise. The reader also matches on it to fail later pages that need the same pack.
  */
-internal fun packTimeoutMessage(pack: TranslatorPack): String =
+fun packTimeoutMessage(pack: TranslatorPack): String =
     if (pack.bytes == null) "Couldn't download the ${pack.label}. It downloads on Wi-Fi only — connect to Wi-Fi and retry."
     else "Couldn't download the ${pack.label}. Check your connection and retry."

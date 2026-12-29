@@ -318,7 +318,12 @@ class ChapterTranslationRowTest {
         }
     }
 
-    private fun androidx.compose.ui.test.ComposeUiTest.rowWithTabs(canTranslate: Boolean, actions: DetailsActions): RecordingTabActions {
+    private fun androidx.compose.ui.test.ComposeUiTest.rowWithTabs(
+        canTranslate: Boolean,
+        actions: DetailsActions,
+        translation: ChapterTranslationUiState = ChapterTranslationUiState.None,
+        showTranslationStatus: Boolean = canTranslate,
+    ): RecordingTabActions {
         val tabs = RecordingTabActions()
         setContent {
             CompositionLocalProvider(LocalTabActions provides tabs) {
@@ -329,7 +334,9 @@ class ChapterTranslationRowTest {
                     showDownload = { true },
                     swipeBehavior = SettingsSerializer.defaultDetailsChapterSwipeBehavior,
                     detailsActions = actions,
+                    translationUiState = translation,
                     canTranslate = canTranslate,
+                    showTranslationStatus = showTranslationStatus,
                 )
             }
         }
@@ -355,6 +362,33 @@ class ChapterTranslationRowTest {
     @Test
     fun rightClickEntries_noneWhenUnsupported() = runComposeUiTest {
         val tabs = rowWithTabs(canTranslate = false, actions = actions())
+        assertEquals(emptyList(), tabs.extra)
+    }
+
+    @Test
+    fun statusWithoutTranslate_showsBadgeAndNoMenuEntries() = runComposeUiTest {
+        val tabs = rowWithTabs(
+            canTranslate = false,
+            actions = actions(),
+            translation = ChapterTranslationUiState.Translated("en"),
+            showTranslationStatus = true,
+        )
+        onNodeWithTag(CHAPTER_TRANSLATE_BADGE_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("EN").assertExists()
+        onNodeWithText("Translate this chapter").assertDoesNotExist()
+        assertEquals(emptyList(), tabs.extra)
+    }
+
+    @Test
+    fun neither_showsNothing() = runComposeUiTest {
+        val tabs = rowWithTabs(
+            canTranslate = false,
+            actions = actions(),
+            translation = ChapterTranslationUiState.Translated("en"),
+            showTranslationStatus = false,
+        )
+        onNodeWithTag(CHAPTER_TRANSLATE_BADGE_TAG, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("EN").assertDoesNotExist()
         assertEquals(emptyList(), tabs.extra)
     }
 }

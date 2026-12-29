@@ -1,6 +1,9 @@
 package com.programmersbox.manga.pagetranslate.cache
 
 import com.programmersbox.kmpuiviews.downloads.DownloadCompanion
+import com.programmersbox.kmpuiviews.translation.files.fileExists
+import com.programmersbox.kmpuiviews.translation.files.readFileBytes
+import com.programmersbox.kmpuiviews.translation.files.writeFileAtomically
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 

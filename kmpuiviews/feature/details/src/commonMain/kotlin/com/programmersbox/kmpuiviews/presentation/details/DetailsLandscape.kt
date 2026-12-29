@@ -130,6 +130,7 @@ fun DetailsViewLandscape(
     downloadStates: Map<String, ChapterDownloadUiState>,
     translationStates: Map<String, ChapterTranslationUiState>,
     canTranslate: Boolean,
+    showTranslationStatus: Boolean,
     tldr: TldrUi,
     moods: MoodUi,
 ) {
@@ -270,6 +271,7 @@ fun DetailsViewLandscape(
             downloadStates = downloadStates,
             translationStates = translationStates,
             canTranslate = canTranslate,
+            showTranslationStatus = showTranslationStatus,
             tldr = tldr,
             moods = moods,
             modifier = Modifier.padding(p)
@@ -305,6 +307,7 @@ private fun DetailsLandscapeContent(
     downloadStates: Map<String, ChapterDownloadUiState>,
     translationStates: Map<String, ChapterTranslationUiState>,
     canTranslate: Boolean,
+    showTranslationStatus: Boolean,
     tldr: TldrUi,
     moods: MoodUi,
     modifier: Modifier = Modifier,
@@ -504,6 +507,7 @@ private fun DetailsLandscapeContent(
                             downloadUiState = downloadStates[c.url] ?: ChapterDownloadUiState.None,
                             translationUiState = translationStates[c.url] ?: ChapterTranslationUiState.None,
                             canTranslate = canTranslate,
+                            showTranslationStatus = showTranslationStatus,
                             selectionMode = isSelecting,
                             isSelected = c.url in selection.selectedUrls,
                             onToggleSelection = { selection.onToggle(c.url) },

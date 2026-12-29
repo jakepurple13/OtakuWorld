@@ -10,16 +10,16 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
-import com.programmersbox.manga.pagetranslate.TranslatorPack
-import com.programmersbox.manga.pagetranslate.packLanguageName
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.fileSize
+import com.programmersbox.kmpuiviews.translation.languageName
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -40,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
@@ -50,6 +49,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import com.programmersbox.kmpuiviews.presentation.components.translate.LemonButton
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_FROM_TAG
 
 /** What has to happen before translation can turn on: languages, models, or a translator. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,14 +135,6 @@ private fun LabelledField(label: String, value: String) {
         }
     }
 }
-
-@Composable
-private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = true) = Button(
-    onClick = onClick,
-    enabled = enabled,
-    colors = ButtonDefaults.buttonColors(containerColor = Lemon, contentColor = OnLemon),
-    modifier = Modifier.fillMaxWidth(),
-) { Text(text) }
 
 /**
  * Step 1: From (tap to pick: auto-detect or a built-in reader language) and To (the global
@@ -352,13 +345,3 @@ internal fun Flow<ModelDownload>.throttled(): Flow<ModelDownload> =
         old is ModelDownload.Progress && new is ModelDownload.Progress &&
             old.file == new.file && (old.fraction * 100).toInt() == (new.fraction * 100).toInt()
     }.conflate()
-
-internal fun languageName(code: String): String =
-    (TranslationLanguages.byCode(code) ?: TranslationLanguages.byCode(code.substringBefore('-')))?.englishName ?: code
-
-/** Decimal size: "10.5 MB", or "49 KB" under 0.1 MB. */
-internal fun fileSize(bytes: Long): String {
-    if (bytes < 100_000) return "${(bytes + 500) / 1000} KB"
-    val tenths = (bytes + 50_000) / 100_000
-    return "${tenths / 10}.${tenths % 10} MB"
-}

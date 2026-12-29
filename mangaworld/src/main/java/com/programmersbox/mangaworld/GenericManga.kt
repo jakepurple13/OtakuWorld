@@ -28,7 +28,6 @@ import com.programmersbox.manga.shared.GenericSharedManga
 import com.programmersbox.manga.shared.downloads.DownloadChapterWorker
 import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
-import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.reader.ReadViewModel
@@ -99,8 +98,6 @@ val appModule = module {
     )
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }
-
-    single<LanguagePacks> { MlKitLanguagePacks(get()) }
 
     includes(
         mangaSharedModule(),

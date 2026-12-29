@@ -156,6 +156,8 @@ fun TranslationHubScreen(
                     )
                 }
 
+                options.section?.invoke()
+
                 SectionLabel("More")
                 CategoryGroupListItem {
                     if (features.translation) {

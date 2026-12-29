@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
@@ -150,7 +151,7 @@ class BubbleEditTest {
             reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { images.getValue(url) } },
             editPage = { url, index, text, target -> pipeline.editBubble(url, index, text, target) },
             retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
-            packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
+            packs = NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             lookup = lookup,
             prefs = prefs,

@@ -1,7 +1,7 @@
 package com.programmersbox.manga.pagetranslate.reader
 
+import com.programmersbox.kmpuiviews.translation.files.readFileBytes
 import com.programmersbox.manga.pagetranslate.cache.filePathOf
-import com.programmersbox.manga.pagetranslate.cache.readFileBytes
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.decodePng
 import io.ktor.client.HttpClient
