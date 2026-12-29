@@ -37,6 +37,10 @@ private val blockTags = setOf(
     "table", "caption", "tr",
 )
 
+/** A table cell holding one of these, or this much text, lays the page out. */
+private val layoutCellTags = setOf("h1", "h2", "h3", "h4", "h5", "h6", "hr", "blockquote")
+private const val MAX_DATA_CELL_CHARS = 500
+
 private val hiddenStyle = Regex("(^|;)\\s*display\\s*:\\s*none", RegexOption.IGNORE_CASE)
 
 private data class Format(
@@ -91,7 +95,7 @@ private data class Context(
     val listDepth: Int = 0,
     val inParagraph: Boolean = false,
     val preformatted: Boolean = false,
-    /** In a row with text in more than one cell, which stays one line. Other rows only lay the page out. */
+    /** In a row of short values, which stays one line. Other rows only lay the page out. */
     val dataRow: Boolean = false,
     /** In a cell of such a row, where block edges and line breaks are only spaces. */
     val inCell: Boolean = false,
@@ -143,18 +147,18 @@ private class ChapterHtmlParser(private val baseUrl: String) {
             "br" -> lineBreak(context)
             "img" -> image(element)
             "noscript" -> noscript(element)
-            "hr" -> if (context.inCell) {
-                addSpace(context)
-            } else {
+            "hr" -> {
                 flush()
                 blocks.add(ChapterBlock.Divider)
             }
 
             "rt" -> ruby(element, context)
             "td", "th" -> {
-                if (context.dataRow && text.isNotEmpty()) {
+                if (!context.dataRow) {
+                    blockEdge(context)
+                } else if (text.isNotEmpty() && lineBreaks == 0 && text.last() != '\n') {
+                    // Not before the first cell of a line, which only <pre> can leave in the buffer.
                     cellSeparator = true
-                    lineBreaks = 0
                 }
                 visitChildren(element, context.copy(inCell = context.dataRow))
             }
@@ -420,22 +424,42 @@ private class ChapterHtmlParser(private val baseUrl: String) {
 private fun Element.isDropped() =
     normalName() in droppedTags || hasAttr("hidden") || hiddenStyle.containsMatchIn(attr("style"))
 
+private enum class Cell { Blank, Value, Layout }
+
+/** Whether this `<tr>` holds values, such as a status screen, rather than parts of a page. */
 private fun Element.isDataRow(): Boolean {
     val cells = childNodes().filterIsInstance<Element>().filter { it.normalName() == "td" || it.normalName() == "th" }
-    // The count check first: layouts nest one-cell tables, and looking for text walks the whole cell.
-    return cells.size > 1 && cells.count { it.showsText() } > 1
+    // The count check first: layouts nest one-cell tables, and looking into a cell walks it.
+    if (cells.size < 2) return false
+    var values = 0
+    for (cell in cells) {
+        when (cell.look()) {
+            Cell.Layout -> return false
+            Cell.Value -> values++
+            Cell.Blank -> Unit
+        }
+    }
+    return values > 1
 }
 
-private fun Element.showsText(): Boolean {
+/** Stops as soon as the cell is known to be layout, so huge cells cost little. */
+private fun Element.look(): Cell {
+    var shown = 0
     val nodes = ArrayDeque<Node>()
     nodes.add(this)
     while (nodes.isNotEmpty()) {
         when (val node = nodes.removeLast()) {
-            is TextNode -> if (node.getWholeText().any { !it.isBlankText() }) return true
-            is Element -> if (!node.isDropped()) nodes.addAll(node.childNodes())
+            is TextNode -> for (char in node.getWholeText()) {
+                if (!char.isBlankText() && ++shown > MAX_DATA_CELL_CHARS) return Cell.Layout
+            }
+
+            is Element -> if (!node.isDropped()) {
+                if (node.normalName() in layoutCellTags) return Cell.Layout
+                nodes.addAll(node.childNodes())
+            }
         }
     }
-    return false
+    return if (shown == 0) Cell.Blank else Cell.Value
 }
 
 /** Characters that show nothing on their own. */

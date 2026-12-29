@@ -229,11 +229,10 @@ class ChapterHtmlParserTest {
         fun table(rows: String) = lines("<table>$rows</table>")
         assertEquals(listOf("a | b", "c | d"), table("<tr><td><p>a</p></td><td><p>b</p></td></tr><tr><td><p>c</p></td> <td> <p>d</p> </td></tr>"))
         assertEquals(listOf("HP | 10"), table("<tr><td><div>HP</div></td><td><div>10</div></td></tr>"))
-        assertEquals(listOf("a b | c d"), table("<tr><td><p>a</p><p>b</p></td><td>c<hr>d</td></tr>"))
+        assertEquals(listOf("a b | c d"), table("<tr><td><p>a</p><p>b</p></td><td>c<br>d</td></tr>"))
         assertEquals(listOf("a | b c"), table("<tr><td>a<br></td><td><br>b<br><br>c</td></tr>"))
         assertEquals(listOf("a | c"), table("<tr><td><p>a</p></td><td><p>&nbsp;</p></td><td><p>c</p></td></tr>"))
         assertEquals(listOf("a | c"), table("<tr><td>&nbsp;</td><td>a</td><td></td><td>c</td></tr>"))
-        assertEquals(listOf("Name | Lv"), table("<tr><th><h3>Name</h3></th><th><blockquote>Lv</blockquote></th></tr>"))
         assertEquals(listOf("a", "in | ner", "b | c"), table("<tr><td>a<table><tr><td>in</td><td>ner</td></tr></table>b</td><td>c</td></tr>"))
     }
 
@@ -245,6 +244,49 @@ class ChapterHtmlParserTest {
         assertEquals(expected, lines("<table><tr><td>&nbsp;</td><td>$paragraphs</td><td><p hidden>no</p></td></tr></table>"))
         assertEquals(listOf("a", "b"), lines("<table><tr><td>a<br><br>b</td></tr></table>"))
         assertEquals(listOf("h"), parse("<table><tr><td><h2>h</h2></td></tr></table>").map { (it as Heading).text.text })
+    }
+
+    @Test
+    fun sidebarAndNavigationCellsDoNotFlattenTheChapter() {
+        val chapter = "<h1>Title</h1><p>Para one.</p><p>Para two.</p><hr><blockquote>q</blockquote>"
+        val blocks = listOf(
+            Heading(1, AnnotatedString("Title")),
+            Paragraph(AnnotatedString("Para one.")),
+            Paragraph(AnnotatedString("Para two.")),
+            Divider,
+            Quote(AnnotatedString("q")),
+        )
+        val links = Paragraph(AnnotatedString("links"))
+        assertEquals(listOf(links) + blocks, parse("<table><tr><td>links</td><td>$chapter</td></tr></table>"))
+        for (mark in listOf("<h6>x</h6>", "<hr>", "<blockquote>x</blockquote>", "<div><table><tr><td><h2>x</h2></td></tr></table></div>")) {
+            assertTrue(lines("<table><tr><td>Prev</td><td><p>a</p>$mark</td><td>Next</td></tr></table>").none { "|" in it }, mark)
+        }
+        val long = "word ".repeat(200).trim()
+        assertEquals(
+            listOf("Prev", long, "Para two.", "Next"),
+            lines("<table><tr><td>Prev</td><td><p>$long</p><p>Para two.</p></td><td>Next</td></tr></table>"),
+        )
+        // A hidden heading does not count.
+        assertEquals(listOf("a | b"), lines("<table><tr><td>a<h1 hidden>x</h1></td><td>b</td></tr></table>"))
+    }
+
+    @Test
+    fun aCellOverFiveHundredCharactersIsLayout() {
+        fun row(length: Int) = lines("<table><tr><td><p>HP</p></td><td><p>${"x".repeat(length)}</p></td></tr></table>")
+        assertEquals(listOf("HP | " + "x".repeat(500)), row(500))
+        assertEquals(listOf("HP", "x".repeat(501)), row(501))
+    }
+
+    @Test
+    fun tableInsidePreformattedText() {
+        assertEquals(
+            listOf(Preformatted("x\n\na\nb | c\ny")),
+            parse("<pre>x\n<table><tr><td>a\nb</td><td>c</td></tr></table>y</pre>"),
+        )
+        assertEquals(
+            listOf(Preformatted("a | b\nc | d")),
+            parse("<pre><table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table></pre>"),
+        )
     }
 
     @Test
