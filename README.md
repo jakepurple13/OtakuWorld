@@ -37,7 +37,7 @@ English | [中文](README-zh.md)
 | <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld** | Read manga with a list or page-by-page reader. Download chapters to read offline. Uses [Mihon](https://mihon.app/)/Tachiyomi extensions. | Android, Windows, macOS, Linux |
 | <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld** | Stream and download anime with a built-in player, subtitles, and Chromecast. Uses [Aniyomi](https://aniyomi.org/) extensions and [CloudStream](https://github.com/recloudstream/cloudstream) plugins. | Android, Windows, macOS, Linux |
 | <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld TV** | AnimeWorld for your TV, made for the remote. Link your phone to set it up, play on it, and type. | Android TV, Google TV |
-| <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. | Android, Windows, macOS, Linux |
+| <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. Uses [LNReader](https://github.com/lnreader/lnreader) plugins. | Android, Windows, macOS, Linux |
 
 The apps don't include any sources. You add sources as extensions from the in-app **Extensions**
 screen. See [Extensions](https://jakepurple13.github.io/OtakuWorld/extensions/) on the help site.
@@ -198,7 +198,9 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 - [How to install and use it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
 
 ### NovelWorld
-- Read novels from installed extensions in the built-in reader, on Android and Desktop
+- Read novels from LNReader plugins and other installed extensions in the built-in reader, on Android
+  and Desktop
+- Chapters from LNReader plugins keep their headings, bold and italic text, and images
 
 </details>
 
@@ -283,8 +285,8 @@ need Android resources or a WebView.
 
 ### NovelWorld Desktop
 
-**Works:** browsing, search, favorites, reading chapters in the built-in reader, and installed
-extensions.
+**Works:** browsing, search, favorites, reading chapters in the built-in reader, LNReader plugins and
+their settings, and other installed extensions.
 
 **Not yet supported:** downloads (NovelWorld has no download support on any platform yet).
 
