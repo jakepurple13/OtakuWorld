@@ -9,7 +9,8 @@ OtakuWorld is a multi-app Android project with three main consumer apps: **Manga
 reader), **AnimeWorld** (anime streamer), and **NovelWorld** (novel reader). They share a large
 common codebase and are actively being migrated to Kotlin Multiplatform (KMP) to eventually support
 JVM/Desktop (via Compose Multiplatform). A Desktop build of MangaWorld (`mangaworld:desktop`)
-already exists.
+already exists. All three apps also run on iOS (`<app>:ios` modules and `iosApp/`), checked on the
+simulator only.
 
 Apps contain no bundled sources — sources are loaded as external plugins/APKs at runtime via the
 extension loader system.
@@ -43,6 +44,24 @@ extension loader system.
 `-Potaku.includeIos=true` is passed (or set in `~/.gradle/gradle.properties`). Without it, `iosMain`
 source sets are not compiled. Gate any new iOS-only Gradle config (e.g. `kspIosArm64`) behind
 `AppInfo.includeIos(project)`.
+
+```bash
+# iOS tests. -Potaku.iosSimulatorDevice takes a simulator name or UDID and is optional
+./gradlew -Potaku.includeIos=true "-Potaku.iosSimulatorDevice=<name or UDID>" iosSimulatorArm64Test
+
+# Build an app through its scheme (MangaWorld, AnimeWorld, NovelWorld); `test` runs its UI smoke test
+xcodebuild -project iosApp/OtakuWorld.xcodeproj -scheme MangaWorld \
+  -destination 'platform=iOS Simulator,name=<simulator>' build
+```
+
+- Needs a JDK 21+ and the Xcode in `XCODE_VERSION` (`.github/workflows/ios_build.yaml`), with the
+  simulator runtime that matches its SDK. Without it, asset catalogs don't compile.
+- A destination by name means the newest runtime. For a simulator on an older one, add `,OS=<version>`.
+- The Xcode build runs Gradle itself (`iosApp/Scripts/build-kotlin.sh`), with the iOS flag. Debug
+  builds carry the app's example extension. Release builds don't.
+- The UI smoke tests need the network.
+- Features iOS lacks are switched off in `PlatformFeatures`. Turn a flag on with the work that makes
+  it true. Never leave `TODO()` in `iosMain` (`NoTodoInIosMainTest` fails on it).
 
 **Configuration cache is on** and **R classes are non-transitive**: reference a dependency's
 resources through its own R class (e.g. `com.programmersbox.uiviews.R.string.remove`).
@@ -90,6 +109,8 @@ Flavor-specific Firebase utility implementations live in
 | `mangaworld`              | MangaWorld Android app, `GenericManga` implementation                                                                           |
 | `mangaworld:shared`       | Shared manga reader UI (KMP)                                                                                                    |
 | `mangaworld:desktop`      | JVM/Desktop Compose app for MangaWorld                                                                                          |
+| `mangaworld:ios`, `animeworld:ios`, `novelworld:ios` | iOS app modules (only with `otaku.includeIos`): `PlatformGenericInfo`, Koin module, root view controller. Shared startup is in `kmpuiviews/shell/src/iosMain` |
+| `iosApp/`                 | Xcode project, one target and scheme per app (not a Gradle module)                                                              |
 | `animeworld`              | AnimeWorld Android app                                                                                                          |
 | `novelworld`              | NovelWorld Android app                                                                                                          |
 | `novelworld:shared`       | Shared novel reader UI (KMP)                                                                                                    |
@@ -168,7 +189,7 @@ Koin is used throughout. Module registration follows this pattern:
 - `commonMain` — shared logic and interfaces
 - `androidMain` — Android implementations
 - `jvmMain` — Desktop/JVM implementations
-- `iosMain` — iOS stubs
+- `iosMain` — iOS implementations
 - `deviceMain` / `httpMain` — intermediate groupings defined in `applyDefaultHierarchyTemplate`
 
 ## Convention plugins (buildSrc)

@@ -6,6 +6,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 ### Highlights
 
+- **iPhone and iPad apps.** MangaWorld, AnimeWorld, and NovelWorld now run on iOS 17 or newer.
+  They are sideloaded, and have only been tested in simulators, not on a real device
+- **Import your own JavaScript or TypeScript extensions** from a file or a link, on every platform
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -26,6 +29,14 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 #### New Features
 
+- **iPhone and iPad apps:** MangaWorld, AnimeWorld, and NovelWorld for iOS 17 or newer. Install
+  them with AltStore or SideStore, or sideload the IPA file yourself. See
+  [iPhone & iPad](https://jakepurple13.github.io/OtakuWorld/setup/ios/) for the steps. Installing
+  on a real device is untested. Only JavaScript and TypeScript extensions work there. AnimeWorld
+  can't play episodes on iOS yet, and downloads, new chapter and episode notifications, backup,
+  sync, app lock, AI, translation, casting, and QR scanning aren't there yet
+- **Import extensions:** the **+** button on the Extensions screen adds a `.js` or `.ts` extension
+  from a file or a link. Imported extensions stay after a restart and can be uninstalled
 - **Browse:** the first tab is now called Browse. Tap the source name to switch between **Recent**
   and **Popular** (**All** for sources without a popular list). The search button searches the
   source you're on
@@ -59,6 +70,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - A source that doesn't answer within 30 seconds counts as failed, so it can't hold up a search. This
   also goes for searching other sources from Details
   ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
+
+#### Bug Fixes
+
+- Importing a list no longer crashes the app as soon as you pick a file
+- Exporting a list to a new file on Desktop made a folder. It now makes a file
+- NovelWorld: the first lines of a chapter are no longer hidden behind the top bar
 
 #### Removed
 

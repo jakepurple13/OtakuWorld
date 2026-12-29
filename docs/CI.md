@@ -12,6 +12,8 @@ affect.
 | Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                              | All                     |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
+Pushes to `develop`, nightlies and `vX.Y.Z` tags also build the iOS IPAs. See [iOS IPAs](#ios-ipas).
+
 PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` at all.
 
 iOS tests run only on PRs that can affect them. `unit_tests.yaml`, which the other triggers use, runs on
@@ -22,7 +24,8 @@ Linux and leaves them out.
 A change on platform *P* in module *M* builds every *P* app whose runtime classpath contains *M*,
 and runs every *P* test task whose classpath contains *M*. The platforms are Android, desktop and
 iOS. Shared code counts as each platform that compiles it: all three for `commonMain`, Android and
-desktop for `usesJvmMain`.
+desktop for `usesJvmMain`. iOS tests run only for modules that at least one iOS app depends on, so a
+change in `mihonsupport`, `aniyomi` or `cloudstream` starts no macOS job.
 
 | Changed file                                       | Builds                                                   |
 |----------------------------------------------------|----------------------------------------------------------|
@@ -31,6 +34,7 @@ desktop for `usesJvmMain`.
 | `mangaworld/shared/src/commonMain/…`               | MangaWorld Android, Desktop and iOS                      |
 | `mangaworld/shared/src/iosMain/…`                  | MangaWorld iOS                                           |
 | `iosApp/…`, `scripts/ios/…`                        | All three iOS apps, no Gradle tests                      |
+| `.github/scripts/upload-ios-assets.sh`             | No apps; the iOS script tests only                       |
 | `kmpuiviews/src/androidMain/…`                     | All three Android apps                                   |
 | `kmpuiviews/src/httpMain/…`                        | All three Desktop apps (`httpMain` only feeds `jvmMain`) |
 | `kmpuiviews/src/deviceMain/…`                      | All three Android and all three iOS apps                 |
@@ -55,6 +59,44 @@ desktop for `usesJvmMain`.
    macOS runner.
 6. When build logic changed, the `module_graph` job runs the check below and fails if the committed
    graph is stale.
+
+## iOS on pull requests
+
+The `ios` job runs on a macOS runner with a 90 minute limit, and every step has its own shorter
+limit. It uses the Xcode version in `XCODE_VERSION` and an iPhone simulator that has that Xcode's SDK
+version. A new run for the same PR cancels the old one. PR runs read the Gradle and Kotlin/Native
+caches and don't save them.
+
+## iOS IPAs
+
+`ios_build.yaml` builds one app for devices with signing off, checks it, and uploads
+`<app>-ios-<version>.ipa` as the artifact `ios-ipa-<app>`. `scripts/ios/package_ipa.sh` does the
+build.
+
+| Trigger                | Version                                   | Where the IPA goes                  |
+|------------------------|-------------------------------------------|-------------------------------------|
+| Push to `develop`      | Next nightly version                      | Workflow artifact                   |
+| Nightly                | Nightly version                           | The `nightly` release               |
+| `vX.Y.Z` tag           | `X.Y.Z`                                   | The release, with `altstore.json`   |
+| Manual run             | What you enter, or the next nightly one   | Workflow artifact                   |
+
+iOS takes only numbers in an app's version number, so it leaves out a nightly's `-alpha...` part.
+
+The job has a 60 minute limit, and each step has a shorter one. This is on purpose: a job that hits
+its limit counts as cancelled, which can cancel the whole run and the Android release with it. A
+step that hits its limit only fails. Keep the step limits adding up to less than the job limit. The
+job also has `continue-on-error`, so a failed iOS build doesn't block a release. Releases do wait
+for it.
+
+To build one by hand, open **Actions › iOS Build › Run workflow**, pick the app, and enter a version
+such as `34.1.0`, or leave it empty. From the command line:
+
+```bash
+gh workflow run ios_build.yaml -f app=mangaworld -f version=34.1.0
+```
+
+`XCODE_VERSION` is set in both `ios_build.yaml` and `ios_check.yaml`. Change them together. The
+runner image must have that Xcode and the simulator runtime of its SDK.
 
 ## Preview what CI will run
 
@@ -142,6 +184,8 @@ The script checks each changed file against these in order. The first match wins
 | `.github/workflows/<app>_build.yaml`                                                   | That app only                         |
 | `.github/workflows/unit_tests.yaml`                                                    | All unit tests except iOS             |
 | `iosApp/*`, `scripts/ios/*`, `.github/workflows/ios_*.yaml`                            | All three iOS apps; `ios_check.yaml` also runs all iOS tests |
+| `.github/scripts/upload-ios-assets.sh`                                                 | iOS script tests only, no app         |
+| A module's `.gitignore`                                                                | Ignored                               |
 | A file inside a module                                                                 | Classified by source set (below)      |
 | Anything else (root files, `app/`, `animeworldtv/`)                                    | Ignored: CI doesn't build them        |
 
@@ -156,10 +200,12 @@ Inside a module, the source set decides:
   `src/androidTest*` is ignored (instrumented tests don't run in CI), everything else is Android.
 - **Test source sets** (`commonTest`, `jvmTest`, `androidHostTest`, `iosTest`) run that module's
   tests and build no apps. An iOS test task is left out when its module has no test files for iOS.
-- **Files outside `src/`** (ProGuard rules, Room schemas) count as every platform the module has.
+- **ProGuard files** (`*.pro`) count as Android only.
+- **Other files outside `src/`** (Room schemas, for example) count as every platform the module has.
 
 Any change to a `.kt` file also runs `:navgraph:jvmTest`, because its `RepoGraphTest` scans every
-Kotlin file in the repo. The example scripts in `sharedutils/jsextensionloader/src/androidMain/res/raw`
+Kotlin file in the repo. A `.kt` change under any `src/iosMain` also runs `:kmpuiviews:shell:jvmTest`
+on Linux, because its `NoTodoInIosMainTest` scans the whole repo too. The example scripts in `sharedutils/jsextensionloader/src/androidMain/res/raw`
 also affect the iOS app that copies them and the iOS tests that read them.
 
 A deleted file counts like a changed one, and a moved file counts at both its old and new path.
