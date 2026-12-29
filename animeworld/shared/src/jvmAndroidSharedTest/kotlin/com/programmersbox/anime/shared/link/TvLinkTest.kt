@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -19,7 +20,9 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -29,6 +32,9 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -63,12 +69,28 @@ class TvLinkTest {
 
     private val link by lazy { link() }
 
+    /** One thread that always goes on with what came last, so that a chain of coroutines overtakes what waits already. */
+    private val waiting = object : LinkedBlockingDeque<Runnable>() {
+        override fun offer(e: Runnable) = offerFirst(e)
+    }
+    private val newestFirst = ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, waiting).asCoroutineDispatcher()
+
+    /** Until [newestFirst] has nothing else to do. */
+    private suspend fun untilIdle() {
+        val isIdle = CompletableDeferred<Unit>()
+        waiting.putLast { isIdle.complete(Unit) }
+        isIdle.await()
+    }
+
+    private fun newestFirstLink() = TvLink(tvs, finder, CoroutineScope(scope.coroutineContext + newestFirst), { "Pixel 9" }, localAddress = { it })
+
     @AfterTest
     fun tearDown() {
         scope.cancel()
         servers.forEach(TestTv::stop)
         sockets.forEach(ServerSocket::close)
         connections.forEach(Socket::close)
+        newestFirst.close()
     }
 
     private fun TestTv(id: String = "living-room", name: String = "Living room") = TestTv(scope, id, name).also { servers += it }
@@ -1206,6 +1228,48 @@ class TvLinkTest {
         assertEquals(listOf("living-room"), link.knownTvs.value.map { it.deviceId })
         watching.cancel()
         assertEquals(listOf(emptyList(), listOf("living-room")), seen)
+    }
+
+    /** The search ends because the TV is connected, and that must not be noticed first. */
+    @Test
+    fun aTvThatIsConnectedStaysKnownInAnyOrder() = test {
+        val link = newestFirstLink()
+        val tv = TestTv().start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open)
+        val seen = CopyOnWriteArrayList<List<String>>()
+        val watching = launch(Dispatchers.Unconfined) { link.knownTvs.collect { tvs -> seen += tvs.map { it.deviceId } } }
+        link.setForeground(true)
+        until<LinkStatus.Connected>(link)
+        finder.searches.first { it == 0 }
+        untilIdle()
+        assertEquals(listOf(emptyList(), listOf("living-room")), seen.toList())
+        // One that really went away
+        finder.tvs.value = emptyList()
+        tv.stop()
+        link.knownTvs.first { it.isEmpty() }
+        watching.cancel()
+    }
+
+    /** What the last search found stays until the next one had time to find it too. */
+    @Test
+    fun aNewTvStaysDuringANewSearchInAnyOrder() = test {
+        val link = newestFirstLink()
+        val new = TestTv("new", "New").start().open
+        finder.tvs.value = listOf(new)
+        val seen = CopyOnWriteArrayList<List<OpenTv>>()
+        val watching = launch(Dispatchers.Unconfined) { link.newTvs.collect { seen += it } }
+        link.newTvs.first { it.isNotEmpty() }
+        // It isn't found again. At once, so that the search before doesn't notice
+        withContext(newestFirst) {
+            finder.tvs.value = emptyList()
+            link.searchAgain()
+        }
+        while (finder.started.get() < 2) yield()
+        untilIdle()
+        link.newTvs.first { it.isEmpty() }
+        watching.cancel()
+        assertEquals(listOf(emptyList(), listOf(new), emptyList()), seen.toList())
     }
 
     // endregion

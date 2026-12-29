@@ -36,7 +36,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.programmersbox.anime.shared.VideoScreen
@@ -48,6 +48,7 @@ import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.MatchConfirmed
+import com.programmersbox.anime.shared.link.MatchRequest
 import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
@@ -145,7 +146,9 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         return shownNumber()
     }
 
-    private fun shownNumber(): String {
+    private fun ComposeUiTest.shownNumber(): String {
+        // The TV can have it a moment later than the computer
+        waitUntil("the TV shows the number", WAIT) { !numbers.isEmpty }
         val number = numbers.tryReceive().getOrThrow()
         assertEquals(6, number.length)
         return number.take(3) + " " + number.drop(3)
@@ -379,7 +382,8 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         pressedLink.complete(Unit)
         waitUntil("it is linked", WAIT) { picked.isNotEmpty() }
         assertEquals("living-room", picked.single().deviceId)
-        assertEquals(1, tv.firsts.size)
+        // The login that follows is another one
+        assertEquals(1, tv.firsts.count { it is MatchRequest })
     }
 
     @Test

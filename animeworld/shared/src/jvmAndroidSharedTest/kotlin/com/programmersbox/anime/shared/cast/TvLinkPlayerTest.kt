@@ -15,12 +15,9 @@ import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.TestTv
 import com.programmersbox.kmpmodels.KmpSubtitle
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,7 +27,6 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -691,18 +687,13 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
 
     /** Casts [stream] to a TV that has said its [answer] before the cast knows that it was sent. */
     private suspend fun castThatIsAnsweredFirst(answer: suspend (LinkPlayRequest) -> Unit): CastResult {
-        val rest = Channel<Runnable>(Channel.UNLIMITED)
-        val held = object : CoroutineDispatcher() {
-            // The state changes right before it is sent
-            override fun dispatch(context: CoroutineContext, block: Runnable) {
-                if (player.state.value.showTitle == stream.showTitle) rest.trySend(block) else main.dispatch(context, block)
-            }
-        }
-        val result = scope.async(held) { player.cast(stream) }
+        val isAnswered = CompletableDeferred<Unit>()
+        afterPlay = { isAnswered.await() }
+        val result = scope.async(main) { player.cast(stream) }
         answer(received())
         untilError()
         player.onMain { }
-        scope.launch(main) { for (block in rest) block.run() }
+        isAnswered.complete(Unit)
         return result.await()
     }
 

@@ -46,7 +46,13 @@ internal abstract class TvLinkPlayerHarness {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     val finder = FakeFinder()
-    val link = TvLink(tvs, finder, scope, { "Pixel 9" }, retryAfter = listOf(50.milliseconds), localAddress = { it })
+
+    /** Runs when an episode was sent, before the player knows it. */
+    @Volatile
+    var afterPlay: suspend () -> Unit = {}
+    val link: TvLink = object : TvLink(tvs, finder, scope, { "Pixel 9" }, retryAfter = listOf(50.milliseconds), localAddress = { it }) {
+        override suspend fun send(message: LinkMessage) = super.send(message).also { if (message is Play) afterPlay() }
+    }
     val http = OkHttpClient()
     var wifi: String? = "127.0.0.1"
     val server = CastMediaServer(http, { wifi })

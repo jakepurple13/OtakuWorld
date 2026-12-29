@@ -62,6 +62,8 @@ class RecentViewTest {
         vm = runOnUiThread { fixture.viewModel() }
         setContent { fixture.Surroundings { RecentView(vm) } }
         waitFor("A recent 0")
+        // The title comes from the list of sources, which is read separately
+        waitFor("A Display")
         check()
     }
 
