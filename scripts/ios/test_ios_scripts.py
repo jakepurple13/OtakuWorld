@@ -240,6 +240,7 @@ while [ $# -gt 0 ]; do
     -scheme) scheme="$2"; shift ;;
     -archivePath) archive="$2"; shift ;;
     OTAKU_VERSION=*) version="${1#*=}" ;;
+    OTAKU_FULL_VERSION=*) full_version="${1#*=}" ;;
     OTAKU_BUILD=*) build="${1#*=}" ;;
     CODE_SIGNING_ALLOWED=NO) unsigned=1 ;;
   esac
@@ -257,6 +258,7 @@ plutil -create xml1 "$app/Info.plist"
 plutil -insert CFBundleIdentifier -string "${FAKE_ID:-$id}" "$app/Info.plist"
 plutil -insert CFBundleExecutable -string "$scheme" "$app/Info.plist"
 plutil -insert CFBundleShortVersionString -string "${FAKE_VERSION:-$version}" "$app/Info.plist"
+plutil -insert OtakuFullVersion -string "${FAKE_FULL_VERSION:-$full_version}" "$app/Info.plist"
 plutil -insert CFBundleVersion -string "${FAKE_BUILD:-$build}" "$app/Info.plist"
 plutil -insert MinimumOSVersion -string "${FAKE_MIN_OS:-17.0}" "$app/Info.plist"
 plutil -create xml1 "$app/Frameworks/Kit.framework/Info.plist"
@@ -291,9 +293,10 @@ class PackageTest(TempCase):
         with zipfile.ZipFile(ipa) as archive:
             return plistlib.loads(archive.read("Payload/MangaWorld.app/Info.plist"))
 
-    def test_nightly_version_drops_its_suffix_inside_the_app_only(self):
+    def test_nightly_version_keeps_its_suffix_only_where_about_reads_it(self):
         info = self.info(self.package(version="34.1.0-alpha.20261230.0000", OTAKU_VERSION_CODE="1570000"))
         self.assertEqual("34.1.0", info["CFBundleShortVersionString"])
+        self.assertEqual("34.1.0-alpha.20261230.0000", info["OtakuFullVersion"])
         self.assertEqual("1570000", info["CFBundleVersion"])
 
     def test_layout_keeps_links_and_modes_without_mac_files(self):
@@ -310,6 +313,7 @@ class PackageTest(TempCase):
         for env, message in (
                 ({"FAKE_ID": "com.programmersbox.mangaworld.debug"}, "bundle ID"),
                 ({"FAKE_VERSION": "1.0"}, "version"),
+                ({"FAKE_FULL_VERSION": "34.1.0-alpha.1"}, "full version"),
                 ({"FAKE_BUILD": "3"}, "build number"),
                 ({"FAKE_MIN_OS": "18.0"}, "minimum iOS"),
                 ({"FAKE_ARCHS": "x86_64 arm64"}, "architecture"),

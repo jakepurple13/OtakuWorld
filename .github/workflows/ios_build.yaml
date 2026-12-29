@@ -102,6 +102,9 @@ jobs:
           # Minutes since 2024-01-01 UTC, as in the Android build workflows.
           OTAKU_VERSION_CODE="$(( ($(date -u +%s) - 1704067200) / 60 ))"
           export OTAKU_VERSION_CODE
+          # As the nightly Android builds do. Only a nightly version has a suffix.
+          case "$VERSION" in *-*) IS_PRERELEASE=true ;; *) IS_PRERELEASE=false ;; esac
+          export IS_PRERELEASE
           bash scripts/ios/package_ipa.sh "$APP" "$VERSION" "$RUNNER_TEMP/ipa"
 
       - name: Upload IPA

@@ -23,13 +23,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.BuildKonfig
-import com.programmersbox.kmpuiviews.appVersion
+import com.programmersbox.kmpuiviews.currentAppVersion
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.selfUpdateSupported
@@ -84,14 +85,14 @@ fun AboutScreen(
     val lastCheckedMillis by appUpdateRepository.lastCheckedMillis.collectAsStateWithLifecycle()
     // Desktop updates from its toolbar. Everyone else uses the Update screen, which links to the release where it can't install.
     val usesUpdateScreen = selfUpdateSupported() || !features.selfUpdate
-    val appVersion = appVersion()
+    val installedVersion = remember { currentAppVersion() }
 
     val releaseNotesRepository: ReleaseNotesRepository = koinInject()
     val releaseNotes by releaseNotesRepository.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { releaseNotesRepository.loadSaved() }
     // CategoryGroupListItem caches its content lambda, so read state here: plain values change the lambda.
     val updateVersion = appUpdate?.updateRealVersion
-    val showUpdateRow = AppUpdate.checkForUpdate(appVersion, updateVersion.orEmpty())
+    val showUpdateRow = AppUpdate.checkForUpdate(installedVersion, updateVersion.orEmpty())
     val skipped = updateVersion == skippedVersion
     val checkStatus = when {
         usesUpdateScreen -> null

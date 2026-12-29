@@ -5,6 +5,8 @@
 // otakuVersionName in buildSrc/src/main/kotlin/AppInfo.kt.
 OTAKU_VERSION = 34.0.0
 OTAKU_BUILD = 2
+// What About shows. iOS takes only numbers in OTAKU_VERSION, so a nightly passes its version with the suffix here.
+OTAKU_FULL_VERSION = $(OTAKU_VERSION)
 
 PRODUCT_NAME = $(TARGET_NAME)
 PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.$(OTAKU_APP)$(OTAKU_BUNDLE_ID_SUFFIX)

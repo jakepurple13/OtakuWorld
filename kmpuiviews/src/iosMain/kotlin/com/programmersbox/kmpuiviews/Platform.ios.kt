@@ -170,13 +170,17 @@ actual fun rememberCustomUriHandler(): CustomUriHandler = remember { CustomUriHa
 actual fun versionCode(): String = BuildKonfig.VERSION_CODE_KMP
 
 @Composable
-actual fun appVersion(): String = currentAppVersion()
+actual fun appVersion(): String = remember { fullVersionOf(NSBundle.mainBundle) }
 
 actual fun currentAppVersion(): String = versionOf(NSBundle.mainBundle)
 
 /** The version the app was packaged with. A unit test's bundle has none. */
 internal fun versionOf(bundle: NSBundle): String =
     bundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: BuildKonfig.VERSION_NAME_KMP
+
+/** The version with the suffix of a nightly, which Apple's own key can't have. */
+internal fun fullVersionOf(bundle: NSBundle): String =
+    (bundle.objectForInfoDictionaryKey("OtakuFullVersion") as? String)?.ifBlank { null } ?: versionOf(bundle)
 
 actual fun selfUpdateSupported(): Boolean = false
 
