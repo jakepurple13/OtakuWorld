@@ -66,10 +66,19 @@ internal fun desktopLinkStore(folder: File, scope: CoroutineScope): DataStore<Pr
 
 /** The app can run twice, so only one at a time may look for the key and make one. The lock ends with the app at the latest. */
 @Synchronized // The lock is only for other processes
-internal fun openKey(folder: File, read: (Path) -> ByteArray = Files::readAllBytes): Aead {
+internal fun openKey(
+    folder: File,
+    lock: (FileChannel) -> Unit = { it.lock() },
+    read: (Path) -> ByteArray = Files::readAllBytes,
+): Aead {
     val key = File(folder, LINK_KEY_FILE).toPath()
     return FileChannel.open(File(folder, LINK_LOCK_FILE).toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use {
-        it.lock()
+        try {
+            lock(it)
+        } catch (e: IOException) {
+            // Some network folders have no locks. Then only a second copy of the app at the same moment could go wrong
+            logWarning(TAG, "The key of the linked TVs can't be locked", e)
+        }
         readKey(key, read) ?: try {
             newKey(key)
         } catch (e: FileAlreadyExistsException) {

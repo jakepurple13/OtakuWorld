@@ -95,6 +95,14 @@ class DesktopLinkStoreTest {
         withLinks { assertEquals(listOf(tv), it.tvs.first()) }
     }
 
+    @Test
+    fun worksWhereNothingCanBeLocked() {
+        folder.mkdirs()
+        AeadConfig.register()
+        val aead = openKey(folder, lock = { throw IOException("No locks available") })
+        assertEquals("text", openKey(folder).decrypt(aead.encrypt("text".encodeToByteArray(), null), null).decodeToString())
+    }
+
     /** The app can run twice. */
     @Test
     fun copiesOfTheAppMakeOneKey() {

@@ -92,7 +92,7 @@ internal fun LinkQuestionHost(
         delay(QUIET_AFTER)
         afterwards.isQuiet = false
     }
-    CoveredContent(Modifier.onPreviewKeyEvent { it.key in OkKeys && !afterwards.lets(it) }, content)
+    CoveredContent(Modifier.onPreviewKeyEvent { ends > 0 && it.key in OkKeys && !afterwards.lets(it) }, content)
 
     val question by questions.collectAsState()
     val field by typing.field.collectAsState()

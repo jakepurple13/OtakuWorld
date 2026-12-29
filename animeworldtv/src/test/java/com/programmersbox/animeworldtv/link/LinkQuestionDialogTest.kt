@@ -471,6 +471,15 @@ class LinkQuestionDialogTest {
         assertEquals(2, pagePresses)
     }
 
+    // Such as one whose beginning went to a dialog of Android
+    @Test
+    fun okIsLeftAloneBeforeTheFirstQuestion() {
+        showPage()
+        send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, repeat = 1)
+        send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP)
+        assertEquals(1, pagePresses)
+    }
+
     @Test
     fun okWorksAtOnceAfterAnAnswer() {
         showPage()
