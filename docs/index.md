@@ -32,6 +32,7 @@ On phones, tablets, and computers, all three share the same layout: **Browse** (
 - Stream episodes in a built-in player, with subtitles you can restyle
 - Download episodes to watch offline (subtitles are kept)
 - Cast to a Chromecast or Google TV (Android only)
+- Play on AnimeWorld TV, from a phone or a computer
 - Works with Aniyomi extensions and CloudStream plugins
 - Has its own app for Android TV and Google TV, made for the remote. See
   [AnimeWorld TV setup](setup/animeworld-tv.md)

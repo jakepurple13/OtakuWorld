@@ -180,9 +180,22 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 #### Bug Fixes
 
+- When you jump in the remote of a linked TV, the position no longer snaps back for a moment
+- The remote's timeline no longer looks full while an episode opens on the TV
 - The old Aniyomi bridge no longer crashes AnimeWorld on your phone or TV when it is installed. The app
   runs Aniyomi extensions itself, so you can uninstall the bridge in **Extensions**
   ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
+
+### Desktop
+
+#### New Features
+
+- **Play on AnimeWorld TV from your computer:** link a TV in **Settings › TV**, or with the cast button in
+  the player, by checking that both show the same number.
+  [How to link it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/#from-your-computer)
+  - Streamed and downloaded episodes go on where you were, with their subtitles
+  - While the TV plays, its name in the toolbar opens a remote
+  - When a text field is open on the TV, you can type with your computer's keyboard
 
 ### Android TV
 

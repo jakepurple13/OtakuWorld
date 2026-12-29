@@ -11,6 +11,7 @@ first. Pick your app to see what it can use and how to set each feature up.
 | [AnimeWorld](animeworld.md)         | [Export videos](animeworld.md#export-videos)              | Desktop             | ffmpeg                                  |
 | [AnimeWorld](animeworld.md)         | [AI features](animeworld.md#ai-features)                  | Android and desktop | Android: Gemini Nano or a model file. Desktop: Ollama |
 | [AnimeWorld TV](animeworld-tv.md)   | [Link your phone](animeworld-tv.md#link-your-phone)       | Android TV          | AnimeWorld on an Android phone, on the same Wi-Fi |
+| [AnimeWorld TV](animeworld-tv.md)   | [Link your computer](animeworld-tv.md#from-your-computer) | Android TV and desktop | AnimeWorld for Desktop, on the same network |
 | [AnimeWorld TV](animeworld-tv.md)   | [AI features](animeworld-tv.md#ai-features)               | Android TV          | A TV with 4 GB of memory, and an AI model |
 | [MangaWorld](mangaworld.md)         | [Translate titles and descriptions](mangaworld.md#translate-titles-and-descriptions) | Android and desktop | Android: the full build. Desktop: nothing (built-in), or Ollama or your own server |
 | [MangaWorld](mangaworld.md)         | [AI features](mangaworld.md#ai-features)                  | Android and desktop | Android: Gemini Nano or a model file. Desktop: Ollama |
