@@ -107,7 +107,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.novel.shared.reader.translate.ChipAction
+import com.programmersbox.novel.shared.reader.translate.TranslateToggle
+import com.programmersbox.novel.shared.reader.translate.onChipAction
 import com.programmersbox.novel.shared.reader.translate.NovelSetupSheet
 import com.programmersbox.novel.shared.reader.translate.NovelTranslateBarItem
 import com.programmersbox.novel.shared.reader.translate.NovelTranslateChip
@@ -214,6 +215,7 @@ private fun NovelReadViewContent(
         translateOptionsOpen = true
     }
     val translateOn = translation?.enabled?.collectAsState()?.value == true
+    val toggleTranslation = remember(translation) { translation?.let(::TranslateToggle) }
     val translatedTitle = translation?.chapterTitle?.collectAsState()?.value
     val translateKeys = if (translation != null) {
         val focus = remember { FocusRequester() }
@@ -233,7 +235,7 @@ private fun NovelReadViewContent(
                     }
                 }
             }
-            .novelTranslateKeys(onToggle = translation::toggle, onOptions = openTranslateOptions)
+            .novelTranslateKeys(onToggle = { toggleTranslation?.invoke() }, onOptions = openTranslateOptions)
             .focusRequester(focus)
             .focusable()
     } else {
@@ -343,7 +345,7 @@ private fun NovelReadViewContent(
                             {
                                 NovelTranslateBarItem(
                                     on = translateOn,
-                                    onClick = it::toggle,
+                                    onClick = { toggleTranslation?.invoke() },
                                     onHold = openTranslateOptions,
                                     popover = {
                                         if (translateOptionsOpen) {
@@ -391,6 +393,7 @@ private fun NovelReadViewContent(
                     barShown = showItems,
                     barHeight = barSpace.bottom,
                     onPick = openTranslateOptions,
+                    askedAgain = toggleTranslation?.turnedOn ?: 0,
                 )
             }
         }
@@ -404,6 +407,7 @@ private fun TranslateOverlay(
     barShown: Boolean,
     barHeight: Dp,
     onPick: () -> Unit,
+    askedAgain: Int,
 ) {
     val status by translation.status.collectAsState()
     val nextReady by translation.nextReady.collectAsState()
@@ -412,13 +416,8 @@ private fun TranslateOverlay(
         chip = novelChip(status, languages?.target, nextReady),
         barShown = barShown,
         barHeight = barHeight,
-        onAction = {
-            when (it) {
-                ChipAction.Retry -> translation.retry()
-                ChipAction.Cancel -> translation.toggle()
-                ChipAction.Pick -> onPick()
-            }
-        },
+        onAction = { translation.onChipAction(it, onPick) },
+        askedAgain = askedAgain,
     )
 
     val setup by translation.setup.collectAsState()

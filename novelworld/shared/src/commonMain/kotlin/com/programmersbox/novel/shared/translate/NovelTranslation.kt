@@ -90,6 +90,12 @@ interface NovelTranslation {
     /** Target languages picked before, most recent first. */
     suspend fun recentTargets(): List<String>
 
+    /**
+     * The downloads to translate from [source] (null = auto-detect) to [target], for languages picked but not yet
+     * set. Empty when nothing is needed or it can't be told. Saves nothing.
+     */
+    suspend fun packsFor(source: String?, target: String): List<TranslatorPack>
+
     /** Those of [codes] whose language pack isn't on the device. */
     suspend fun packsNeeded(codes: List<String>): Set<String>
 }

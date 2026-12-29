@@ -644,6 +644,25 @@ class NovelTranslationControllerTest {
     }
 
     @Test
+    fun `packs are listed for the pair asked, saving nothing`() = runTest {
+        packs.missing = listOf(TranslatorPack("m", "Model", 30_000_000))
+        val reader = reader().also { it.open() }
+        reader.show(chapter("a", "one"), null)
+        reader.toggle()
+        settle()
+        packs.asked.clear()
+
+        assertEquals(packs.missing, reader.packsFor("fr", "es"))
+        // Auto-detect goes by what was found
+        assertEquals(packs.missing, reader.packsFor(null, "es"))
+        assertEquals(listOf("fr" to "es", "ja" to "es"), packs.asked)
+        // Nothing to translate, and a target that isn't one
+        assertEquals(emptyList(), reader.packsFor("es", "es"))
+        assertEquals(emptyList(), reader.packsFor("fr", "nothing"))
+        assertNull(prefs.get(ITEM))
+    }
+
+    @Test
     fun `other languages picked in the setup sheet are the title's own`() = runTest {
         val reader = reader().also { it.open() }
         reader.show(chapter("a", "one"), null)

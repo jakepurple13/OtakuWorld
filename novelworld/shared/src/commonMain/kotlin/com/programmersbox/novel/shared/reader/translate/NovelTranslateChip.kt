@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,6 +32,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,12 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.TranslateLemon
 import com.programmersbox.kmpuiviews.translation.languageName
+import com.programmersbox.novel.shared.translate.NovelTranslation
 import com.programmersbox.novel.shared.translate.RunStatus
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -53,6 +57,9 @@ internal enum class ChipAction { Retry, Cancel, Pick }
 
 /** [fraction] null = no bar. [autoHide]: it leaves after a moment. */
 internal data class NovelChip(val text: String, val fraction: Float?, val action: ChipAction?, val autoHide: Boolean)
+
+/** The same while only a count in the text changes. */
+private val NovelChip.kind get() = text.filterNot(Char::isDigit) to action
 
 /** What the chip says for [status]; null = no chip. */
 internal fun novelChip(status: RunStatus?, target: String?, nextReady: Boolean): NovelChip? {
@@ -75,10 +82,34 @@ internal fun novelChip(status: RunStatus?, target: String?, nextReady: Boolean):
 
         is RunStatus.Stopped -> chip(status.message, action = ChipAction.Retry.takeIf { status.retryable })
         RunStatus.SameLanguage -> chip(
-            "This chapter is already in ${target?.let(::languageName) ?: "the target language"}"
+            "This chapter is already in ${target?.let(::languageName) ?: "the target language"}",
+            autoHide = true,
         )
 
         RunStatus.UnknownLanguage -> chip("Couldn't tell the language", action = ChipAction.Pick)
+    }
+}
+
+internal fun NovelTranslation.onChipAction(action: ChipAction, onPick: () -> Unit) {
+    when (action) {
+        ChipAction.Retry -> retry()
+        // Never turns it back on
+        ChipAction.Cancel -> if (enabled.value) toggle()
+        ChipAction.Pick -> onPick()
+    }
+}
+
+/**
+ * 文A's tap, and T. [turnedOn] counts the taps that asked for a translation: the answer can be the one the chip
+ * already gave and hid, such as "already in English", which the status alone doesn't show.
+ */
+internal class TranslateToggle(private val translation: NovelTranslation) : () -> Unit {
+    var turnedOn by mutableIntStateOf(0)
+        private set
+
+    override fun invoke() {
+        if (!translation.enabled.value) turnedOn++
+        translation.toggle()
     }
 }
 
@@ -94,7 +125,7 @@ private val ChipColor = Color(0xFF2B2930)
 
 /**
  * The status chip, over the page it fills: just above the bottom bar, whose height is [barHeight], and at the
- * bottom edge while the bar is away.
+ * bottom edge while the bar is away. A change of [askedAgain] shows a chip that had hidden itself.
  */
 @Composable
 internal fun NovelTranslateChip(
@@ -103,9 +134,10 @@ internal fun NovelTranslateChip(
     barHeight: Dp,
     onAction: (ChipAction) -> Unit,
     modifier: Modifier = Modifier,
+    askedAgain: Int = 0,
 ) {
-    var timedOut by remember(chip) { mutableStateOf(false) }
-    LaunchedEffect(chip) {
+    var timedOut by remember(chip, askedAgain) { mutableStateOf(false) }
+    LaunchedEffect(chip, askedAgain) {
         if (chip?.autoHide == true) {
             delay(HIDE_AFTER)
             timedOut = true
@@ -123,26 +155,34 @@ internal fun NovelTranslateChip(
             exit = fadeOut(tween(SHOWN_MILLIS)) + slideOutVertically(tween(SHOWN_MILLIS)) { it / 4 },
             modifier = Modifier.padding(bottom = bottom.coerceAtLeast(0.dp), start = 16.dp, end = 16.dp),
         ) {
-            last?.let { ChipSurface(it, onAction) }
+            // One on its way out takes no presses
+            last?.let { shown -> ChipSurface(shown) { if (chip != null && !timedOut) onAction(it) } }
         }
     }
 }
 
 @Composable
 private fun ChipSurface(chip: NovelChip, onAction: (ChipAction) -> Unit) {
+    // What a screen reader is told: the text as a new status began, so a count going up isn't read out
+    val announcement = remember(chip.kind) { chip.text }
     Surface(
         color = ChipColor,
         contentColor = Color.White,
         shape = RoundedCornerShape(18.dp),
         shadowElevation = 4.dp,
-        modifier = Modifier
-            .testTag(NOVEL_CHIP_TAG)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.testTag(NOVEL_CHIP_TAG),
     ) {
+        // Beside the content, not around it: its changes aren't announced
+        Box(
+            Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = announcement
+            }.size(1.dp)
+        )
         AnimatedContent(
             targetState = chip,
             // A count going up changes in place
-            contentKey = { state -> state.text.filterNot(Char::isDigit) to state.action },
+            contentKey = { it.kind },
             transitionSpec = { fadeIn(tween(MOVE_MILLIS)) togetherWith fadeOut(tween(MOVE_MILLIS)) },
             label = "chipContent",
             modifier = Modifier.animateContentSize(),

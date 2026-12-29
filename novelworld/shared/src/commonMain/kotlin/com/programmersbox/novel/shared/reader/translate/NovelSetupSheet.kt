@@ -30,6 +30,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,9 +45,9 @@ import com.programmersbox.kmpuiviews.presentation.components.translate.ToLanguag
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.kmpuiviews.translation.fileSize
 import com.programmersbox.kmpuiviews.translation.languageName
-import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.novel.shared.translate.NovelSetup
 import com.programmersbox.novel.shared.translate.NovelTranslation
+import kotlinx.coroutines.launch
 
 /** What has to happen before translation can turn on: confirm the languages, or set up a translator. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,17 +58,37 @@ internal fun NovelSetupSheet(
     sendsText: Boolean,
     onOpenModels: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = translation::dismissSetup,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        NovelSetupContent(
-            setup = setup,
-            translation = translation,
-            sendsText = sendsText,
-            onOpenModels = onOpenModels,
-            modifier = Modifier.navigationBarsPadding(),
-        )
+    // Start can end in "no translator": that is a sheet of its own, not the one that slid away
+    key(setup is NovelSetup.NoEngine) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        var starting by remember { mutableStateOf(false) }
+        ModalBottomSheet(
+            // Once Start is pressed there is nothing left to dismiss
+            onDismissRequest = { if (!starting) translation.dismissSetup() },
+            sheetState = sheetState,
+        ) {
+            NovelSetupContent(
+                setup = setup,
+                translation = translation,
+                sendsText = sendsText,
+                onOpenModels = onOpenModels,
+                onStart = { source, target ->
+                    if (!starting) {
+                        starting = true
+                        scope.launch {
+                            try {
+                                sheetState.hide()
+                            } finally {
+                                // Also when a dismiss cuts the slide short
+                                translation.start(source, target)
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.navigationBarsPadding(),
+            )
+        }
     }
 }
 
@@ -79,6 +100,7 @@ internal fun NovelSetupContent(
     sendsText: Boolean,
     onOpenModels: () -> Unit,
     modifier: Modifier = Modifier,
+    onStart: (source: String?, target: String) -> Unit = translation::start,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -90,7 +112,7 @@ internal fun NovelSetupContent(
     ) {
         Text("Translate this novel", style = MaterialTheme.typography.titleLarge)
         when (setup) {
-            is NovelSetup.FirstRun -> FirstRun(setup, translation, sendsText)
+            is NovelSetup.FirstRun -> FirstRun(setup, translation, sendsText, onStart)
             NovelSetup.NoEngine -> {
                 Text("No translator set up", style = MaterialTheme.typography.titleSmall)
                 Note("Pick a translator in Translation models. With Ollama or a custom server, chapter text is sent there.")
@@ -104,7 +126,12 @@ private enum class SetupList { None, From, To }
 
 /** Picks are held here and go to [NovelTranslation.start]: closing the sheet saves nothing. */
 @Composable
-private fun FirstRun(setup: NovelSetup.FirstRun, translation: NovelTranslation, sendsText: Boolean) {
+private fun FirstRun(
+    setup: NovelSetup.FirstRun,
+    translation: NovelTranslation,
+    sendsText: Boolean,
+    onStart: (source: String?, target: String) -> Unit,
+) {
     var source by remember(setup.source) { mutableStateOf(setup.source) }
     var target by remember(setup.target) { mutableStateOf(setup.target) }
     var open by remember { mutableStateOf(SetupList.None) }
@@ -136,22 +163,21 @@ private fun FirstRun(setup: NovelSetup.FirstRun, translation: NovelTranslation, 
         )
     }
 
-    // The packs fill in after the sheet shows. Those listed are for the languages offered
+    // The packs fill in after the sheet shows. The setup's are for the languages offered; another pick is asked for
     val offered = source == setup.source && target == setup.target
-    val picked by produceState(emptyList<TranslatorPack>(), offered, source, target, setup.detected) {
-        val codes = listOfNotNull(source ?: setup.detected, target).distinct()
-        // One code alone: the source is the target, so there is nothing to translate
-        value = if (offered || (codes.size < 2 && source != null)) emptyList()
-        else translation.packsNeeded(codes).map { TranslatorPack(it, "${packLanguageName(it)} pack") }
+    val pick = source to target
+    // With the pick it answers, so an earlier one's list is never shown for this one
+    val listed by produceState<Pair<Pair<String?, String>, List<TranslatorPack>>?>(null, pick, offered, setup.detected) {
+        if (!offered) value = pick to translation.packsFor(pick.first, pick.second)
     }
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Downloads(if (offered) setup.packs else picked)
+        Downloads(if (offered) setup.packs else listed?.takeIf { it.first == pick }?.second.orEmpty())
     }
     Note(
         (if (sendsText) "Chapter text is sent to your server." else "Text is translated on this device.") +
             " Later chapters start with one tap."
     )
-    LemonButton("Start", onClick = { translation.start(source, target) })
+    LemonButton("Start", onClick = { onStart(source, target) })
 }
 
 @Composable
@@ -167,7 +193,9 @@ private fun Field(label: String, value: String, tag: String, onClick: () -> Unit
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedCard(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = "Translate ${label.lowercase()}" },
+            // The description takes the place of the card's text, so it says the value too
+            modifier = Modifier.fillMaxWidth().testTag(tag)
+                .semantics { contentDescription = "Translate ${label.lowercase()}: $value" },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
                 AnimatedContent(

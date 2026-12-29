@@ -1,6 +1,7 @@
 package com.programmersbox.novel.shared.reader.translate
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -94,6 +95,7 @@ internal fun NovelTranslateOptionsContent(
 ) {
     val languages = translation.languages.collectAsState().value ?: return
     var open by remember { mutableStateOf(OpenList.None) }
+    val on by translation.enabled.collectAsState()
 
     fun pick(source: String?, target: String?) {
         if (target != null) translation.setLanguages(source, target, languages.remember)
@@ -169,17 +171,25 @@ internal fun NovelTranslateOptionsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button) {
+                // It drops the saved text, so only where it is translated again
+                .clickable(enabled = on, role = Role.Button) {
                     translation.retranslateChapter()
                     onDismiss()
                 }
+                .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text("Retranslate chapter", style = MaterialTheme.typography.bodyMedium)
+            val alpha by animateFloatAsState(if (on) 1f else .38f, label = "retranslate")
+            Text(
+                "Retranslate chapter",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            )
             Text(
                 "Edits in it are lost",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
             )
         }
     }

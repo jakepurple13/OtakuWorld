@@ -378,6 +378,20 @@ class NovelTranslationController(
 
     override suspend fun recentTargets(): List<String> = prefs.recentTargets()
 
+    override suspend fun packsFor(source: String?, target: String): List<TranslatorPack> {
+        val to = pickable(target) ?: return emptyList()
+        val from = statedLanguage(source) ?: found
+        return orNull("packs listed") {
+            withContext(worker) {
+                when (from) {
+                    null -> packs.missingForAnyLanguage(to)
+                    to -> null
+                    else -> packs.missing(from, to)
+                }
+            }
+        }.orEmpty()
+    }
+
     override suspend fun packsNeeded(codes: List<String>): Set<String> = withContext(worker) { packs.missingOf(codes) }
 
     private fun childScope() = CoroutineScope(scope.coroutineContext + SupervisorJob(job))
@@ -521,19 +535,9 @@ class NovelTranslationController(
                 publishLanguages()
                 show(emptyList())
             }
-            show(packsFor(languages.source ?: found, languages.target))
+            show(packsFor(languages.source, languages.target))
         }
     }
-
-    private suspend fun packsFor(source: String?, target: String): List<TranslatorPack> = orNull("packs listed") {
-        withContext(worker) {
-            when (source) {
-                null -> packs.missingForAnyLanguage(target)
-                target -> null
-                else -> packs.missing(source, target)
-            }
-        }
-    }.orEmpty()
 
     private fun turnOn() {
         dismissSetup()

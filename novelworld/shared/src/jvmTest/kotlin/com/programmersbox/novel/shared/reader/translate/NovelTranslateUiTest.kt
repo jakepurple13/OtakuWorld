@@ -51,6 +51,20 @@ import com.programmersbox.novel.shared.translate.NovelTranslation
 import com.programmersbox.novel.shared.translate.ReadPosition
 import com.programmersbox.novel.shared.translate.RunStatus
 import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performSemanticsAction
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_SWAP_TAG
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -72,8 +86,12 @@ private class FakeNovelTranslation : NovelTranslation {
         calls += "toggle"
     }
 
+    var packsFor: suspend (String?, String) -> List<TranslatorPack> = { _, _ -> emptyList() }
+    override suspend fun packsFor(source: String?, target: String) = packsFor.invoke(source, target)
+
     override fun start(source: String?, target: String) {
         calls += "start $source $target"
+        setup.value = null
     }
 
     override fun dismissSetup() {
@@ -142,7 +160,7 @@ class NovelTranslateUiTest {
         )
         assertEquals(NovelChip("No luck", null, ChipAction.Retry, false), chip(RunStatus.Stopped("No luck", true)))
         assertEquals(NovelChip("No luck", null, null, false), chip(RunStatus.Stopped("No luck", false)))
-        assertEquals(NovelChip("This chapter is already in English", null, null, false), chip(RunStatus.SameLanguage))
+        assertEquals(NovelChip("This chapter is already in English", null, null, true), chip(RunStatus.SameLanguage))
         assertEquals(
             NovelChip("Couldn't tell the language", null, ChipAction.Pick, false),
             chip(RunStatus.UnknownLanguage),
@@ -400,4 +418,222 @@ class NovelTranslateUiTest {
         waitForIdle()
         assertEquals(1 to 1, toggles to opens)
     }
+
+    /** Picks Spanish in the sheet's To list. */
+    private fun ComposeUiTest.pickSpanish() {
+        onNodeWithTag(TRANSLATE_TO_TAG).performScrollTo().performClick()
+        onNodeWithTag(TRANSLATE_SEARCH_TAG).performTextInput("Spanish")
+        onNodeWithTag(TO_OPTION_TAG + "es").performScrollTo().performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun `a changed pick lists that pair's packs and Start takes it`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        translation.packsFor = { source, target ->
+            listOf(TranslatorPack("$source-$target", "Model to $target", 12_000_000))
+        }
+        val offered = listOf(TranslatorPack("m", "Model to en", 30_000_000))
+        setupSheet(translation, { NovelSetup.FirstRun(null, "ja", "en", offered) })
+        pickSpanish()
+
+        onNodeWithText("Model to es").performScrollTo().assertIsDisplayed()
+        onNodeWithText("12.0 MB").assertExists()
+        onNodeWithText("Model to en").assertDoesNotExist()
+
+        onNodeWithText("Start").performScrollTo().performClick()
+        assertEquals(listOf("start null es"), translation.calls)
+    }
+
+    @Test
+    fun `a late pack list of an earlier pick is dropped`() = runComposeUiTest {
+        val spanish = CompletableDeferred<List<TranslatorPack>>()
+        val translation = FakeNovelTranslation()
+        translation.packsFor = { _, target ->
+            if (target == "es") spanish.await() else listOf(TranslatorPack(target, "Model to $target"))
+        }
+        setupSheet(translation, { NovelSetup.FirstRun(null, "ja", "en", emptyList()) })
+        pickSpanish()
+        onNodeWithTag(TRANSLATE_TO_TAG).performScrollTo().performClick()
+        onNodeWithTag(TRANSLATE_SEARCH_TAG).performTextInput("French")
+        onNodeWithTag(TO_OPTION_TAG + "fr").performScrollTo().performClick()
+        waitForIdle()
+
+        spanish.complete(listOf(TranslatorPack("es", "Model to es")))
+        waitForIdle()
+        onNodeWithText("Model to fr").assertExists()
+        onNodeWithText("Model to es").assertDoesNotExist()
+    }
+
+    private fun ComposeUiTest.sheet(translation: FakeNovelTranslation) {
+        translation.setup.value = NovelSetup.FirstRun(null, "ja", "en", emptyList())
+        setContent {
+            MaterialTheme {
+                val setup by translation.setup.collectAsState()
+                setup?.let { NovelSetupSheet(it, translation, sendsText = false, onOpenModels = {}) }
+            }
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun `the sheet slides away before Start, which runs once`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        sheet(translation)
+        mainClock.autoAdvance = false
+        onNodeWithText("Start").performClick()
+        mainClock.advanceTimeByFrame()
+        // Still sliding
+        assertEquals(emptyList(), translation.calls)
+        onNodeWithText("Start").performClick()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(listOf("start null en"), translation.calls)
+        onNodeWithText("Start").assertDoesNotExist()
+    }
+
+    @Test
+    fun `dismissing the sheet while it slides away still starts once`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        sheet(translation)
+        mainClock.autoAdvance = false
+        onNodeWithText("Start").performClick()
+        mainClock.advanceTimeByFrame()
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+            .onFirst()
+            .performSemanticsAction(SemanticsActions.Dismiss)
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(listOf("start null en"), translation.calls)
+    }
+
+    @Test
+    fun `the setup fields say their value`() = runComposeUiTest {
+        setupSheet(FakeNovelTranslation(), { NovelSetup.FirstRun(null, "ja", "en", emptyList()) })
+        onNodeWithTag(TRANSLATE_FROM_TAG)
+            .assert(hasContentDescription("Translate from: Auto-detect · Japanese found"))
+        onNodeWithTag(TRANSLATE_TO_TAG).assert(hasContentDescription("Translate to: English"))
+    }
+
+    private fun ComposeUiTest.liveRegion() = onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+
+    @Test
+    fun `a screen reader hears a new status, not its progress`() = runComposeUiTest {
+        var status by mutableStateOf<RunStatus>(RunStatus.Translating(1, 42))
+        setContent {
+            MaterialTheme {
+                NovelTranslateChip(novelChip(status, "en", false), barShown = true, barHeight = 100.dp, onAction = {})
+            }
+        }
+        liveRegion().assertContentDescriptionEquals("Translating 1 of 42")
+        status = RunStatus.Translating(7, 42)
+        waitForIdle()
+        onNodeWithText("Translating 7 of 42").assertIsDisplayed()
+        liveRegion().assertContentDescriptionEquals("Translating 1 of 42")
+
+        status = RunStatus.Incomplete(2)
+        waitForIdle()
+        liveRegion().assertContentDescriptionEquals("2 paragraphs were not translated")
+    }
+
+    @Test
+    fun `the chip's buttons retry, cancel and pick`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        translation.enabled.value = true
+        var status by mutableStateOf<RunStatus>(RunStatus.Incomplete(1))
+        var picks = 0
+        setContent {
+            MaterialTheme {
+                NovelTranslateChip(
+                    novelChip(status, "en", false),
+                    barShown = true,
+                    barHeight = 100.dp,
+                    onAction = { translation.onChipAction(it) { picks++ } },
+                )
+            }
+        }
+        onNodeWithText("Retry").performClick()
+        status = RunStatus.WaitingForWifi("Japanese pack")
+        waitForIdle()
+        onNodeWithText("Cancel").performClick()
+        status = RunStatus.UnknownLanguage
+        waitForIdle()
+        onNodeWithText("Pick").performClick()
+
+        assertEquals(listOf("retry", "toggle"), translation.calls)
+        assertEquals(1, picks)
+    }
+
+    @Test
+    fun `a chip on its way out does nothing`() = runComposeUiTest {
+        val actions = mutableListOf<ChipAction>()
+        var chip by mutableStateOf(novelChip(RunStatus.WaitingForWifi("Japanese pack"), "en", false))
+        setContent {
+            MaterialTheme { NovelTranslateChip(chip, barShown = true, barHeight = 100.dp, onAction = { actions += it }) }
+        }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        chip = null
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("Cancel").performClick()
+        assertEquals(emptyList(), actions)
+    }
+
+    @Test
+    fun `cancel never turns translation back on`() {
+        val translation = FakeNovelTranslation()
+        translation.onChipAction(ChipAction.Cancel) {}
+        assertEquals(emptyList(), translation.calls)
+    }
+
+    @Test
+    fun `a tap that gets the same answer shows it again`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        val toggle = TranslateToggle(translation)
+        mainClock.autoAdvance = false
+        setContent {
+            MaterialTheme {
+                NovelTranslateChip(
+                    novelChip(RunStatus.SameLanguage, "en", false),
+                    barShown = true,
+                    barHeight = 100.dp,
+                    onAction = {},
+                    askedAgain = toggle.turnedOn,
+                )
+            }
+        }
+        mainClock.advanceTimeBy(5_000)
+        onNodeWithText("This chapter is already in English").assertDoesNotExist()
+
+        toggle()
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("This chapter is already in English").assertIsDisplayed()
+        assertEquals(listOf("toggle"), translation.calls)
+    }
+
+    @Test
+    fun `retranslate works only while translation is on`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        var dismissed = 0
+        options(translation, onDismiss = { dismissed++ })
+        val retranslate = onNodeWithText("Retranslate chapter")
+        retranslate.performScrollTo().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+        retranslate.performClick()
+        assertEquals(emptyList(), translation.calls)
+
+        translation.enabled.value = true
+        waitForIdle()
+        retranslate.assertIsEnabled().performClick()
+        assertEquals(listOf("retranslateChapter"), translation.calls)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun `swap turns the found language into the target`() = runComposeUiTest {
+        val translation = FakeNovelTranslation()
+        options(translation)
+        onNodeWithTag(TRANSLATE_SWAP_TAG).performClick()
+        assertEquals(listOf("setLanguages en ja true"), translation.calls)
+    }
 }
+
