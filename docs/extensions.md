@@ -22,8 +22,7 @@ On AnimeWorld TV, extensions are in **Settings › Sources and extensions › Ex
 ## Adding a repo (a list of extensions)
 
 Community extension lists are called *repos*. Repos work on Android, Android TV, and
-desktop, not on iPhone or iPad. To add one
-on a phone, tablet, or computer:
+desktop, not on iPhone or iPad. To add one on a phone, tablet, or computer:
 
 1. Go to **Extensions** › **⋮** menu › **Custom repos**.
 2. Paste the repo link and tap **Add**.
