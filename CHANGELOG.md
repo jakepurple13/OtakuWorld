@@ -209,6 +209,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   - While the TV plays, its name in the toolbar opens a remote
   - When a text field is open on the TV, you can type with your computer's keyboard
 
+  ([#2840](https://github.com/jakepurple13/OtakuWorld/pull/2840))
+
 ### Android TV
 
 #### New Features
