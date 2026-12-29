@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   # Picks the targets and test tasks to run, as build_check.yaml does for pull requests.
-  # Manual runs skip it and use the checkboxes instead.
+  # Manual runs skip it and use the checkboxes instead. iOS has its own workflow, ios_ci.yaml.
   changes:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -43,15 +43,11 @@ jobs:
     outputs:
       mangaworld: ${{ steps.affected.outputs.mangaworld }}
       mangaworld_desktop: ${{ steps.affected.outputs.mangaworld_desktop }}
-      mangaworld_ios: ${{ steps.affected.outputs.mangaworld_ios }}
       animeworld: ${{ steps.affected.outputs.animeworld }}
       animeworld_desktop: ${{ steps.affected.outputs.animeworld_desktop }}
-      animeworld_ios: ${{ steps.affected.outputs.animeworld_ios }}
       animeworldtv: ${{ steps.affected.outputs.animeworldtv }}
       novelworld: ${{ steps.affected.outputs.novelworld }}
       novelworld_desktop: ${{ steps.affected.outputs.novelworld_desktop }}
-      novelworld_ios: ${{ steps.affected.outputs.novelworld_ios }}
-      ios_test_tasks: ${{ steps.affected.outputs.ios_test_tasks }}
       test_tasks: ${{ steps.affected.outputs.test_tasks }}
       run_tests: ${{ steps.affected.outputs.run_tests }}
     steps:
@@ -91,13 +87,6 @@ jobs:
     with:
       ALL_OS: false
 
-  mangaworld_ios:
-    needs: changes
-    uses: ./.github/workflows/ios_build.yaml
-    if: ${{ !cancelled() && (github.event.inputs.build_mangaworld == 'true' || needs.changes.outputs.mangaworld_ios == 'true') }}
-    with:
-      app: mangaworld
-
   animeworld:
     needs: changes
     uses: ./.github/workflows/animeworld_build.yaml
@@ -111,13 +100,6 @@ jobs:
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
-
-  animeworld_ios:
-    needs: changes
-    uses: ./.github/workflows/ios_build.yaml
-    if: ${{ !cancelled() && (github.event.inputs.build_animeworld == 'true' || needs.changes.outputs.animeworld_ios == 'true') }}
-    with:
-      app: animeworld
 
   animeworldtv:
     needs: changes
@@ -138,21 +120,6 @@ jobs:
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
-
-  novelworld_ios:
-    needs: changes
-    uses: ./.github/workflows/ios_build.yaml
-    if: ${{ !cancelled() && (github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.novelworld_ios == 'true') }}
-    with:
-      app: novelworld
-
-  # Only the tests: the IPA jobs build the apps. It also saves the caches that pull requests read.
-  ios_tests:
-    needs: changes
-    if: needs.changes.outputs.ios_test_tasks != ''
-    uses: ./.github/workflows/ios_check.yaml
-    with:
-      TEST_TASKS: ${{ needs.changes.outputs.ios_test_tasks }}
 
   unit_tests:
     needs: changes

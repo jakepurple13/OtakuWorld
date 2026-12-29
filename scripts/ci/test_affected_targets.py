@@ -201,10 +201,11 @@ class AffectedTargetsTest(unittest.TestCase):
             self.assertFalse(r.full, path)
 
     def test_ios_check_recipe_also_runs_every_ios_test(self):
-        r = run(".github/workflows/ios_check.yaml")
-        self.assertEqual(r.targets, IOS)
-        self.assertEqual(r.ios_tests, GRAPH.all_ios_tests())
-        self.assertEqual(r.tests, set())
+        for path in [".github/workflows/ios_check.yaml", ".github/workflows/ios_ci.yaml"]:
+            r = run(path)
+            self.assertEqual(r.targets, IOS, path)
+            self.assertEqual(r.ios_tests, GRAPH.all_ios_tests(), path)
+            self.assertEqual(r.tests, set(), path)
 
     def test_release_script_tests_run_only_when_those_files_change(self):
         for path, expected in [("scripts/ios/altstore_source.py", "true"),
@@ -319,12 +320,30 @@ class AffectedTargetsTest(unittest.TestCase):
                 files = at.changed_files("HEAD~1", "HEAD")
             self.assertEqual(set(files), {str(p.relative_to(tmp)) for p in (old, new, gone, accented)})
 
-    def test_push_check_uses_every_output(self):
-        """Each app has a job that push_check.yaml starts from the script's output of the same name."""
-        workflow = (at.REPO_ROOT / ".github/workflows/push_check.yaml").read_text()
-        for key in [*GRAPH.targets, "test_tasks", "run_tests", "ios_test_tasks"]:
-            self.assertIn(f"{key}: ${{{{ steps.affected.outputs.{key} }}}}", workflow)
-            self.assertIn(f"needs.changes.outputs.{key}", workflow.split("\n  mangaworld:\n", 1)[1])
+    def test_workflows_use_every_output(self):
+        """Each app has a job that starts from the script's output of the same name."""
+        folder = at.REPO_ROOT / ".github/workflows"
+        for name in ["build_check.yaml", "push_check.yaml"]:
+            outputs, jobs = (folder / name).read_text().split("\n  mangaworld:\n", 1)
+            for key in [*(ANDROID | DESKTOP), "test_tasks", "run_tests"]:
+                self.assertIn(f"{key}: ${{{{ steps.affected.outputs.{key} }}}}", outputs, name)
+                self.assertIn(f"needs.changes.outputs.{key}", jobs, name)
+        workflow = (folder / "ios_ci.yaml").read_text()
+        for key in [*IOS, "ios", "ios_test_tasks", "ios_script_tests"]:
+            self.assertIn(f"${{{{ steps.affected.outputs.{key} }}}}", workflow)
+        for key in ["apps", "apps_json", "ios", "ios_test_tasks", "ios_script_tests"]:
+            self.assertIn(f"needs.changes.outputs.{key}", workflow)
+
+    def test_nothing_waits_for_ios(self):
+        """iOS is slow, so the other builds and the releases must not depend on it."""
+        folder = at.REPO_ROOT / ".github/workflows"
+        for name in ["build_check.yaml", "push_check.yaml"]:
+            self.assertNotIn("/ios_", (folder / name).read_text(), name)
+        for name in ["nightly_release.yaml", "main_release.yml"]:
+            before, release = (folder / name).read_text().split("\n  release:\n", 1)
+            self.assertNotIn("/ios_", before, name)
+            needs = next(line for line in release.splitlines() if line.startswith("    needs:"))
+            self.assertNotIn("ios", needs.lower(), name)
 
     def test_bad_ref_fails_open(self):
         import contextlib

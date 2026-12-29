@@ -65,7 +65,7 @@ WORKFLOW_ALL_TESTS = ".github/workflows/unit_tests.yaml"
 
 # Affect every iOS app, and nothing else.
 IOS_ALL_APPS = ["iosApp/*", "scripts/ios/*", ".github/workflows/ios_*.yaml"]
-WORKFLOW_ALL_IOS_TESTS = ".github/workflows/ios_check.yaml"
+WORKFLOW_ALL_IOS_TESTS = [".github/workflows/ios_check.yaml", ".github/workflows/ios_ci.yaml"]
 # What scripts/ios/test_ios_scripts.py covers. Its packaging tests need macOS, so the iOS job runs it.
 # The upload script affects no app, and its tests run on Linux.
 IOS_SCRIPT_TESTS = ["scripts/ios/*", ".github/workflows/ios_*.yaml", ".github/scripts/upload-ios-assets.sh"]
@@ -230,9 +230,9 @@ def affected(files: list[str], graph: Graph) -> Result:
         if matches(path, IOS_ALL_APPS):
             targets = sorted(key for key, t in graph.targets.items() if t["platform"] == "ios")
             result.targets.update(targets)
-            if path == WORKFLOW_ALL_IOS_TESTS:
+            if path in WORKFLOW_ALL_IOS_TESTS:
                 result.ios_tests.update(graph.all_ios_tests())
-            tests = " and all iOS tests" if path == WORKFLOW_ALL_IOS_TESTS else ""
+            tests = " and all iOS tests" if path in WORKFLOW_ALL_IOS_TESTS else ""
             result.reasons.append(f"{path}: iOS build changed -> {', '.join(targets)}{tests}")
             continue
         if path in EXTRA_TARGETS:

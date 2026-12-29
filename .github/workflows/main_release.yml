@@ -62,18 +62,6 @@ jobs:
       app: novelworld
       version: ${{ needs.desktopVersion.outputs.version }}
 
-  ios:
-    needs: desktopVersion
-    if: ${{ needs.desktopVersion.outputs.version != '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [ mangaworld, animeworld, novelworld ]
-    uses: ./.github/workflows/ios_build.yaml
-    with:
-      app: ${{ matrix.app }}
-      version: ${{ needs.desktopVersion.outputs.version }}
-
   animeworldtv:
     uses: ./.github/workflows/animeworldtv_build.yaml
     secrets: inherit # pass all secrets
@@ -312,19 +300,21 @@ jobs:
 
   release:
     name: Release APK
-    needs: [ unitTests, mangaworld, animeworld, animeworldtv, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop, ios ]
-    # desktop and iOS jobs may fail or be skipped (non-stable tag); still release the Android build then
+    needs: [ unitTests, mangaworld, animeworld, animeworldtv, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
+    # desktop jobs may fail or be skipped (non-stable tag); still release the Android build then
     # animeworldtv may fail: the release waits for it, and is then made without the TV app
     if: ${{ !cancelled() && needs.unitTests.result == 'success' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.create_release.outputs.url && env.VERSION_TAG || '' }} # empty when there is no release
     steps:
 
       - name: Download all build artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: '!ios-ipa-*' # these have their own step below, which can't stop the Android release
+          pattern: '!ios-ipa-*' # from an earlier attempt of this run; iosRelease uploads these
           path: release-artifacts
 
       #      - name: Download APK from build
@@ -371,14 +361,13 @@ jobs:
           set -x
           echo "VERSION_TAG=${GITHUB_REF/refs\/tags\//}" >> $GITHUB_ENV
       - name: Fetch the previous iOS store file
-        # An app whose iOS build failed keeps its entry from here. After the next step, "latest" is
-        # this release.
+        # After the next step, "latest" is this release.
         continue-on-error: true
         timeout-minutes: 5
         run: |
-          curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/previous-altstore.json" \
+          curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/altstore.json" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/altstore.json" \
-            || echo "::warning::could not fetch the previous altstore.json; an app without a new IPA will leave the store source"
+            || echo "::warning::could not fetch the previous altstore.json"
 
       - name: Create Release
         id: create_release
@@ -393,13 +382,23 @@ jobs:
           files: |
             ${{ github.workspace }}/release-artifacts/**/*.apk
 
+      # Keeps the store link working until iosRelease replaces the file, or for good when there are no IPAs.
+      - name: Carry the iOS store file over
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -f "$RUNNER_TEMP/altstore.json" ]; then
+            gh release upload "$VERSION_TAG" "$RUNNER_TEMP/altstore.json" --clobber
+          fi
+
       - name: Check out upload script
         if: always()
         uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            .github/scripts
-            scripts/ios
+          sparse-checkout: .github/scripts
           path: repo
 
       - name: Upload desktop assets
@@ -409,28 +408,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: bash repo/.github/scripts/upload-desktop-assets.sh "${{ env.VERSION_TAG }}" release-artifacts
-
-      - name: Download iOS artifacts
-        id: ios_artifacts
-        if: always()
-        continue-on-error: true # iOS problems must never block the Android release
-        timeout-minutes: 5
-        uses: actions/download-artifact@v8
-        with:
-          pattern: ios-ipa-*
-          path: ios-artifacts
-
-      - name: Upload iOS assets
-        if: always()
-        continue-on-error: true # iOS problems must never block the Android release
-        timeout-minutes: 15
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          # A download that failed may have left part of an IPA, so nothing is taken from it.
-          IPA_DIR: ${{ steps.ios_artifacts.outcome == 'success' && 'ios-artifacts' || 'no-ios-artifacts' }}
-          RELEASE_TAG: ${{ env.VERSION_TAG }}
-        run: bash repo/.github/scripts/upload-ios-assets.sh "$RELEASE_TAG" "$IPA_DIR" "$RUNNER_TEMP/previous-altstore.json"
 
       #            mangaworld-release.apk
       #            animeworld-release.apk
@@ -453,3 +430,53 @@ jobs:
         uses: Ilshidur/action-discord@d2594079a10f1d6739ee50a2471f0ca57418b554 # 0.4.0 (master as of 2026-11-12)
         with:
           args: 'The project {{ EVENT_PAYLOAD.repository.full_name }} has been deployed at ${{ steps.create_release.outputs.url }}.'
+
+  # iOS starts when the release is out, so it can't delay it or take the macOS runners that the desktop
+  # builds need. The IPAs are added to the release when they are ready.
+  ios:
+    needs: [ desktopVersion, release ]
+    if: ${{ !cancelled() && needs.release.outputs.tag != '' && needs.desktopVersion.outputs.version != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ mangaworld, animeworld, novelworld ]
+    uses: ./.github/workflows/ios_build.yaml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ needs.desktopVersion.outputs.version }}
+
+  iosRelease:
+    name: Add IPAs to the release
+    needs: [ release, ios ]
+    if: ${{ !cancelled() && needs.release.outputs.tag != '' && needs.ios.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - name: Check out upload script
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts
+            scripts/ios
+
+      - name: Download iOS artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ios-ipa-*
+          path: ${{ runner.temp }}/ios-artifacts
+
+      # The release job put the previous one there. An app whose build failed keeps its entry from it.
+      - name: Fetch the previous store file
+        continue-on-error: true
+        run: gh release download "$RELEASE_TAG" --pattern altstore.json --dir "$RUNNER_TEMP"
+
+      - name: Upload iOS assets
+        run: |
+          mkdir -p "$RUNNER_TEMP/ios-artifacts" # missing when every build failed
+          bash .github/scripts/upload-ios-assets.sh "$RELEASE_TAG" "$RUNNER_TEMP/ios-artifacts" "$RUNNER_TEMP/altstore.json"

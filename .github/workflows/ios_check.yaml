@@ -1,7 +1,7 @@
 name: iOS Check
 
-# Called by build_check.yaml for pull requests and by push_check.yaml for pushes to develop, only when a
-# change can affect iOS. It compiles and tests for the simulator. ios_build.yaml makes the IPAs.
+# Called by ios_ci.yaml for pull requests and pushes to develop, only when a change can affect iOS. It
+# compiles and tests for the simulator. ios_build.yaml makes the IPAs.
 on:
   workflow_call:
     inputs:

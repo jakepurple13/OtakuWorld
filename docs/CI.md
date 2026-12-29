@@ -7,18 +7,18 @@ affect.
 
 | Trigger                              | Workflow                                     | Builds                                               | Unit tests              |
 |--------------------------------------|----------------------------------------------|------------------------------------------------------|-------------------------|
-| PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop, iOS simulator) | Only affected test tasks |
+| PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop)  | Only affected test tasks |
 | Manual run of `build_check.yaml`     | `build_check.yaml`                           | Apps whose checkbox is ticked                        | None                    |
-| Push or merge to `develop`           | `push_check.yaml`                            | Only affected app targets, all flavors, and their IPAs | Only affected test tasks |
+| Push or merge to `develop`           | `push_check.yaml`                            | Only affected app targets, all flavors               | Only affected test tasks |
+| PR, or push to `develop`             | `ios_ci.yaml`                                | Only affected iOS apps: simulator on PRs, IPAs on pushes | Only affected iOS test tasks |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
-Pushes to `develop` that affect an iOS app, nightlies and `vX.Y.Z` tags also build the iOS IPAs. See
+Nightlies and `vX.Y.Z` tags also build the iOS IPAs, after the release is out. See
 [iOS IPAs](#ios-ipas).
 
-PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` at all.
+PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` or `ios_ci.yaml`.
 
-iOS tests run on PRs and pushes to `develop` that can affect them. `unit_tests.yaml` runs on Linux and
-leaves them out, so nightlies and tags don't run them.
+`unit_tests.yaml` runs on Linux and leaves the iOS tests out, so nightlies and tags don't run them.
 
 ## What a push to `develop` builds
 
@@ -26,8 +26,6 @@ The same rules as for a PR, below, applied to everything since the last push who
 not always the push before it: a new push cancels the run before it, and a run can fail. What such a
 run missed is built by the next one. When there is no passed run, or its commit is gone, everything is
 built. A push that only changes docs builds nothing.
-
-An IPA build that fails doesn't fail the run, so the next push doesn't repeat it. The nightly does.
 
 To build an app without a change, open **Actions › Android Push Workflow › Run workflow**.
 
@@ -67,20 +65,32 @@ change in `mihonsupport`, `aniyomi` or `cloudstream` starts no macOS job.
    The reasons go to the job summary.
 4. Each build job has `if: needs.changes.outputs.<app> == 'true'`. Skipped jobs count as passing
    for required checks.
-5. All affected iOS apps and tests share one macOS job, `ios` (`ios_check.yaml`). It links each
-   app's debug simulator framework, runs the iOS tests, and builds each app and its UI tests with
-   `xcodebuild`. It doesn't run the UI tests or make an IPA. A PR that can't affect iOS starts no
-   macOS runner.
-6. When the iOS release script tests are needed and the `ios` job doesn't run, the `ios_scripts` job
-   runs `scripts/ios/test_ios_scripts.py` on Linux. Otherwise the `ios` job runs them.
-7. When build logic changed, the `module_graph` job runs the check below and fails if the committed
+5. When build logic changed, the `module_graph` job runs the check below and fails if the committed
    graph is stale.
 
-## iOS on pull requests
+## iOS
 
-The `ios` job runs on a macOS runner with a 180 minute limit, and every step has its own shorter
-limit. It uses the Xcode version in `XCODE_VERSION` and an iPhone simulator that has that Xcode's SDK
-version. A new run for the same PR cancels the old one.
+iOS builds are slow: the first check took an hour and a half. So nothing waits for them.
+
+- They have their own workflow, `ios_ci.yaml`, which picks what to build with the same script. The
+  Android and desktop runs finish without it. `develop` doesn't require its checks, so a PR can be
+  merged while they run or after they fail. Look at them anyway when a PR changes shared code.
+- Nightlies and releases build iOS after they are published, and then add the IPAs.
+- On `develop`, iOS uses one macOS runner at a time, because an account can run only a few macOS jobs at
+  once and the desktop builds need them.
+
+On a PR, all affected apps and tests share one macOS job, `check` (`ios_check.yaml`). It links each
+app's debug simulator framework, runs the iOS tests, and builds each app and its UI tests with
+`xcodebuild`. It doesn't run the UI tests or make an IPA. A PR that can't affect iOS starts no macOS
+runner, and a new commit cancels the old run.
+
+On a push to `develop`, `check` runs only the tests, and then each affected app's IPA is built. A run is
+never cancelled by the next push, so it can save its cache. Pushes that come in the meantime are built
+together afterwards. An IPA build that fails doesn't fail the run, so the next push doesn't repeat it.
+The nightly does.
+
+The `check` job has a 180 minute limit, and every step has its own shorter limit. It uses the Xcode
+version in `XCODE_VERSION` and an iPhone simulator that has that Xcode's SDK version.
 
 Most of the time of a first run goes into compiling the libraries (Compose, for example) for the
 simulator. The Kotlin/Native cache keeps them. Pushes to `develop` save it, and every PR can read it. A
@@ -102,11 +112,13 @@ build.
 
 iOS takes only numbers in an app's version number, so it leaves out a nightly's `-alpha...` part.
 
-The job has a 60 minute limit, and each step has a shorter one. This is on purpose: a job that hits
-its limit counts as cancelled, which can cancel the whole run and the Android release with it. A
-step that hits its limit only fails. Keep the step limits adding up to less than the job limit. The
-job also has `continue-on-error`, so a failed iOS build doesn't block a release. Releases do wait
-for it.
+The job has a 150 minute limit, and each step has a shorter one. This is on purpose: a job that hits
+its limit counts as cancelled, which can cancel the whole run. A step that hits its limit only fails.
+Keep the step limits adding up to less than the job limit.
+
+A nightly or a release is published without the IPAs. Then `ios` builds them, and `iosRelease` adds
+those that worked. Until then the release carries the `altstore.json` of the release before, so the
+store link keeps working.
 
 To build one by hand, open **Actions › iOS Build › Run workflow**, pick the app, and enter a version
 such as `34.1.0`, or leave it empty. From the command line:
@@ -169,10 +181,10 @@ Pass either `--base` or `--files`.
 |------------------------------------------------------------|-----------------------------------------------------|------------------------------|
 | `mangaworld`, `animeworld`, `animeworldtv`, `novelworld`   | `true` / `false`                                    | Android build jobs           |
 | `mangaworld_desktop`, `animeworld_desktop`, `novelworld_desktop` | `true` / `false`                              | Desktop build jobs           |
-| `mangaworld_ios`, `animeworld_ios`, `novelworld_ios`       | `true` / `false`                                    | `ios` job (`APPS` input)     |
-| `ios`                                                      | `true` / `false`                                    | Whether the `ios` job runs   |
-| `ios_test_tasks`                                           | Space-separated Gradle tasks                        | `ios` job (`TEST_TASKS` input) |
-| `ios_script_tests`                                         | `true` / `false`                                    | Whether `scripts/ios/test_ios_scripts.py` runs: in the `ios` job, or in the Linux `ios_scripts` job when `ios` is `false` |
+| `mangaworld_ios`, `animeworld_ios`, `novelworld_ios`       | `true` / `false`                                    | `ios_ci.yaml`                |
+| `ios`                                                      | `true` / `false`                                    | `ios_ci.yaml`: whether `check` runs |
+| `ios_test_tasks`                                           | Space-separated Gradle tasks                        | `ios_ci.yaml`: `check` (`TEST_TASKS` input) |
+| `ios_script_tests`                                         | `true` / `false`                                    | Whether `scripts/ios/test_ios_scripts.py` runs: in the `check` job of `ios_ci.yaml`, or in its Linux `scripts` job when `ios` is `false` |
 | `test_tasks`                                               | Space-separated Gradle tasks, e.g. `:kmpuiviews:jvmTest` | `unit_tests` (`TASKS` input) |
 | `run_tests`                                                | `true` / `false`                                    | Whether `unit_tests` runs    |
 | `full`                                                     | `true` / `false`                                    | Whether `module_graph` runs  |
@@ -212,8 +224,8 @@ The script checks each changed file against these in order. The first match wins
 | `ci/*`, `scripts/ci/*`, `.github/workflows/build_check.yaml`                           | Full build                            |
 | `.github/workflows/<app>_build.yaml`                                                   | That app only                         |
 | `.github/workflows/unit_tests.yaml`                                                    | All unit tests except iOS             |
-| `iosApp/*`, `scripts/ios/*`, `.github/workflows/ios_*.yaml`                            | All three iOS apps; `ios_check.yaml` also runs all iOS tests |
-| `.github/scripts/upload-ios-assets.sh`                                                 | iOS script tests only (`ios_scripts`), no app |
+| `iosApp/*`, `scripts/ios/*`, `.github/workflows/ios_*.yaml`                            | All three iOS apps; `ios_check.yaml` and `ios_ci.yaml` also run all iOS tests |
+| `.github/scripts/upload-ios-assets.sh`                                                 | iOS script tests only (`scripts` in `ios_ci.yaml`), no app |
 | A module's `.gitignore`                                                                | Ignored                               |
 | A file inside a module                                                                 | Classified by source set (below)      |
 | Anything else (root files, `app/`)                                                     | Ignored: CI doesn't build them        |
@@ -272,8 +284,8 @@ Check locally with `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph --ch
 
 1. Add it to `ciTargets` in `CiModuleGraph.kt`.
 2. Add a job and a `changes` output for it in `build_check.yaml`, and its workflow file to
-   `WORKFLOW_TARGETS` in `affected_targets.py`. For an iOS app, add a `changes` output and a line in
-   the `ios` job's `APPS` instead, and its scheme to `ios_check.yaml`.
+   `WORKFLOW_TARGETS` in `affected_targets.py`. For an iOS app, add it to the
+   *List the affected apps* step of `ios_ci.yaml` instead, and its scheme to `ios_check.yaml`.
 3. Regenerate the graph.
 
 ### Add a module
@@ -290,6 +302,6 @@ any classpath. Add it to `REPO_SCANNING_TESTS` in `affected_targets.py` with the
 | Problem                                  | What to do                                                                                                                                       |
 |------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
 | An app I expected to build was skipped   | Open the `changes` job summary and read the *Why* section, or run the script with `--explain`. If a dependency is missing, the graph is stale: regenerate it. |
-| I want everything built on my PR         | Run `build_check.yaml` manually from the Actions tab with all boxes ticked, or touch any `*.gradle.kts`.                                        |
+| I want everything built on my PR         | Run `build_check.yaml` manually from the Actions tab with all boxes ticked, and `ios_ci.yaml` for iOS, or touch any `*.gradle.kts`.                                        |
 | `module_graph` failed                    | `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph`, commit `ci/module-graph.json`.                                                                       |
 | The `changes` job failed                 | Its first step runs the script's tests. Run `python3 scripts/ci/test_affected_targets.py` locally.                                              |

@@ -31,11 +31,11 @@ jobs:
   build:
     name: Build ${{ inputs.app }} IPA
     runs-on: macos-latest
-    continue-on-error: true # iOS problems must never block the Android or desktop release
+    continue-on-error: true # a failed app must not keep the others from being released
     # A job that reaches this limit counts as cancelled, continue-on-error or not, and that can cancel
-    # the whole run and its Android release. The limits of the steps add up to less, because a step
-    # that reaches its limit only fails.
-    timeout-minutes: 60
+    # the whole run. The limits of the steps add up to less, because a step that reaches its limit only
+    # fails.
+    timeout-minutes: 150
     env:
       # The Xcode that the project is developed with. The runner image must have it, and the simulator
       # runtime of its iOS SDK, which compiling the asset catalogs needs.
@@ -81,17 +81,26 @@ jobs:
           # Other branches and tags can't use a cache that a tag or a pull request saved.
           cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
 
+      # As in ios_check.yaml: the runner has 7 GB of memory.
+      - name: Fit Gradle into the runner's memory
+        timeout-minutes: 1
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+
       - name: Restore Kotlin/Native
         id: konan
         continue-on-error: true # the build downloads it if this fails
-        timeout-minutes: 2
+        timeout-minutes: 5
         uses: actions/cache/restore@v6
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/*.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Package IPA
-        timeout-minutes: 45
+        id: package
+        timeout-minutes: 110
         env:
           APP: ${{ inputs.app }}
           VERSION: ${{ inputs.version }}
@@ -118,9 +127,12 @@ jobs:
           compression-level: 0 # an IPA is a zip already
 
       - name: Save Kotlin/Native
-        if: github.ref == 'refs/heads/develop' && steps.konan.outputs.cache-hit != 'true'
+        # Also after a failure: the libraries are compiled by then.
+        if: >-
+          !cancelled() && steps.package.outcome != 'skipped' && steps.konan.outputs.cache-hit != 'true'
+          && github.ref == 'refs/heads/develop'
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 8
         uses: actions/cache/save@v6
         with:
           path: ~/.konan

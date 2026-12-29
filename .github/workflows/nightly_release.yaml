@@ -121,18 +121,6 @@ jobs:
       app: novelworld
       version: ${{ needs.desktopVersion.outputs.version }}
 
-  ios:
-    needs: [ checkNightly, desktopVersion ]
-    if: ${{ needs.checkNightly.outputs.shouldRun == 'true' && needs.desktopVersion.outputs.version != '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [ mangaworld, animeworld, novelworld ]
-    uses: ./.github/workflows/ios_build.yaml
-    with:
-      app: ${{ matrix.app }}
-      version: ${{ needs.desktopVersion.outputs.version }}
-
   #  otakuworld:
   #    needs: checkNightly
   #    if: ${{ needs.checkNightly.outputs.shouldRun == 'true' }}
@@ -143,17 +131,19 @@ jobs:
 
   release:
     name: Release APK
-    needs: [ checkNightly, unitTests, mangaworld, animeworld, animeworldtv, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop, ios ]
-    # desktop jobs, iOS jobs and animeworldtv may fail or be skipped; only the unit tests and the other Android builds gate the release
+    needs: [ checkNightly, unitTests, mangaworld, animeworld, animeworldtv, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
+    # desktop jobs and animeworldtv may fail or be skipped; only the unit tests and the other Android builds gate the release
     if: ${{ !cancelled() && needs.checkNightly.outputs.shouldRun == 'true' && needs.unitTests.result == 'success' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.create_release.outputs.url && format('nightly_{0}', env.NIGHTLY_TAG) || '' }} # empty when there is no release
     steps:
       - name: Download all build artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: '!ios-ipa-*' # these have their own step below, which can't stop the Android release
+          pattern: '!ios-ipa-*' # from an earlier attempt of this run; iosRelease uploads these
           path: release-artifacts
 
       - name: Get tag name
@@ -183,9 +173,7 @@ jobs:
         if: always()
         uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            .github/scripts
-            scripts/ios
+          sparse-checkout: .github/scripts
           path: repo
 
       - name: Upload desktop assets
@@ -196,31 +184,54 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash repo/.github/scripts/upload-desktop-assets.sh "nightly_${{ env.NIGHTLY_TAG }}" release-artifacts
 
-      - name: Download iOS artifacts
-        id: ios_artifacts
-        if: always()
-        continue-on-error: true # iOS problems must never block the Android release
-        timeout-minutes: 5
-        uses: actions/download-artifact@v8
-        with:
-          pattern: ios-ipa-*
-          path: ios-artifacts
-
-      - name: Upload iOS assets
-        if: always()
-        continue-on-error: true # iOS problems must never block the Android release
-        timeout-minutes: 15
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          # A download that failed may have left part of an IPA, so nothing is taken from it.
-          IPA_DIR: ${{ steps.ios_artifacts.outcome == 'success' && 'ios-artifacts' || 'no-ios-artifacts' }}
-          RELEASE_TAG: nightly_${{ env.NIGHTLY_TAG }}
-        run: bash repo/.github/scripts/upload-ios-assets.sh "$RELEASE_TAG" "$IPA_DIR"
-
       - name: Discord notification
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         uses: Ilshidur/action-discord@d2594079a10f1d6739ee50a2471f0ca57418b554 # 0.4.0 (master as of 2026-11-12)
         with:
           args: 'Nightly Release of the project {{ EVENT_PAYLOAD.repository.full_name }} has been deployed at ${{ steps.create_release.outputs.url }}.'
+
+  # iOS starts when the release is out, so it can't delay it or take the macOS runners that the desktop
+  # builds need. The IPAs are added to the release when they are ready.
+  ios:
+    needs: [ desktopVersion, release ]
+    if: ${{ !cancelled() && needs.release.outputs.tag != '' && needs.desktopVersion.outputs.version != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ mangaworld, animeworld, novelworld ]
+    uses: ./.github/workflows/ios_build.yaml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ needs.desktopVersion.outputs.version }}
+
+  iosRelease:
+    name: Add IPAs to the release
+    needs: [ release, ios ]
+    if: ${{ !cancelled() && needs.release.outputs.tag != '' && needs.ios.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - name: Check out upload script
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts
+            scripts/ios
+
+      - name: Download iOS artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ios-ipa-*
+          path: ${{ runner.temp }}/ios-artifacts
+
+      - name: Upload iOS assets
+        run: |
+          mkdir -p "$RUNNER_TEMP/ios-artifacts" # missing when every build failed
+          bash .github/scripts/upload-ios-assets.sh "$RELEASE_TAG" "$RUNNER_TEMP/ios-artifacts"

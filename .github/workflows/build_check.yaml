@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   # Picks the targets and test tasks this PR can affect. See scripts/ci/affected_targets.py.
-  # Manual runs skip it and use the checkboxes instead.
+  # Manual runs skip it and use the checkboxes instead. iOS has its own workflow, ios_ci.yaml.
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -57,12 +57,6 @@ jobs:
       animeworldtv: ${{ steps.affected.outputs.animeworldtv }}
       novelworld: ${{ steps.affected.outputs.novelworld }}
       novelworld_desktop: ${{ steps.affected.outputs.novelworld_desktop }}
-      mangaworld_ios: ${{ steps.affected.outputs.mangaworld_ios }}
-      animeworld_ios: ${{ steps.affected.outputs.animeworld_ios }}
-      novelworld_ios: ${{ steps.affected.outputs.novelworld_ios }}
-      ios: ${{ steps.affected.outputs.ios }}
-      ios_test_tasks: ${{ steps.affected.outputs.ios_test_tasks }}
-      ios_script_tests: ${{ steps.affected.outputs.ios_script_tests }}
       test_tasks: ${{ steps.affected.outputs.test_tasks }}
       run_tests: ${{ steps.affected.outputs.run_tests }}
       full: ${{ steps.affected.outputs.full }}
@@ -158,36 +152,6 @@ jobs:
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
-
-  # One macOS job for every affected iOS app and test, because they share most of their Kotlin code.
-  # The condition is on the job, so a pull request that can't affect iOS starts no macOS runner.
-  ios:
-    needs: changes
-    uses: ./.github/workflows/ios_check.yaml
-    if: ${{ !cancelled() && (github.event.inputs.build_mangaworld == 'true' || github.event.inputs.build_animeworld == 'true' || github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.ios == 'true') }}
-    with:
-      APPS: >-
-        ${{ (github.event.inputs.build_mangaworld == 'true' || needs.changes.outputs.mangaworld_ios == 'true') && 'mangaworld' || '' }}
-        ${{ (github.event.inputs.build_animeworld == 'true' || needs.changes.outputs.animeworld_ios == 'true') && 'animeworld' || '' }}
-        ${{ (github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.novelworld_ios == 'true') && 'novelworld' || '' }}
-      TEST_TASKS: ${{ needs.changes.outputs.ios_test_tasks }}
-      SCRIPT_TESTS: ${{ needs.changes.outputs.ios_script_tests == 'true' }}
-
-  # The ios job runs these tests too, with the ones that need macOS. This is for a change to the
-  # upload script alone.
-  ios_scripts:
-    needs: changes
-    if: needs.changes.outputs.ios_script_tests == 'true' && needs.changes.outputs.ios != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Test the iOS release scripts
-        run: python3 scripts/ios/test_ios_scripts.py
 
   unit_tests:
     needs: changes
