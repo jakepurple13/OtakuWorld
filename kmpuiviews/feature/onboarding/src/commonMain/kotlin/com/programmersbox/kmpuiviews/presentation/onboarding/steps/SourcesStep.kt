@@ -72,6 +72,7 @@ fun onboardingCatalogs(names: List<String>, hasCustomBridge: Boolean): List<Cata
 
             "aniyomi" in key -> CatalogInfo(Icons.Default.PlayCircle, "Aniyomi repos", "Anime extensions", false)
             "cloudstream" in key -> CatalogInfo(Icons.Default.Cloud, "CloudStream", ".cs3 plugins", false)
+            "lnreader" in key -> CatalogInfo(Icons.Default.Extension, name, "Novel plugins", false)
             else -> CatalogInfo(Icons.Default.Extension, name, "Extensions", false)
         }
     }.distinctBy { it.title }

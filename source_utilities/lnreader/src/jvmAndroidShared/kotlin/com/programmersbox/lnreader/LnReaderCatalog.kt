@@ -329,11 +329,11 @@ class LnReaderCatalog internal constructor(
                 placeholder(plugin, "Failed to load: ${e.message ?: e}")
             }
 
-            plugin.key in checks || plugin.key in uninstalling -> placeholder(plugin, "Checking the plugin")
+            plugin.key in checks || plugin.key in uninstalling -> placeholder(plugin, "Checking the plugin", isChecking = true)
             failure != null -> placeholder(plugin, "Failed to load: $failure")
             else -> {
                 startCheck(plugin, queue = plugin.key != urgent)
-                placeholder(plugin, "Checking the plugin")
+                placeholder(plugin, "Checking the plugin", isChecking = true)
             }
         }
         return KmpSourceInformation(
@@ -359,8 +359,8 @@ class LnReaderCatalog internal constructor(
         return ConfigurableLnReaderApiService(plugin, loaded.runtime, cache, USER_AGENT)
     }
 
-    private fun placeholder(plugin: InstalledLnPlugin, reason: String, canTrust: Boolean = false) =
-        UntrustedLnReaderApiService(plugin, reason, canTrust, onTrust = { if (canTrust) trust(plugin) })
+    private fun placeholder(plugin: InstalledLnPlugin, reason: String, canTrust: Boolean = false, isChecking: Boolean = false) =
+        UntrustedLnReaderApiService(plugin, reason, canTrust, isChecking, onTrust = { if (canTrust) trust(plugin) })
 
     private suspend fun trust(plugin: InstalledLnPlugin) {
         addTrustedRepo(plugin.repoKey)

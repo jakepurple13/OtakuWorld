@@ -1,14 +1,21 @@
 package com.programmersbox.desktop
 
+import androidx.navigation3.runtime.NavKey
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.datastore.createDataStore
 import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.NativeCatalogs
+import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.tabs.CoreNavKeySerializers
+import com.programmersbox.kmpuiviews.tabs.NavKeyRoutes
+import com.programmersbox.kmpuiviews.tabs.TabSessionStore
+import com.programmersbox.kmpuiviews.tabs.navKeyJson
 import com.programmersbox.lnreader.LnReaderCatalog
 import com.programmersbox.lnreader.LnSettingsAccess
 import com.programmersbox.lnreader.lnReaderModule
+import com.programmersbox.novel.shared.novelSharedModule
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
@@ -22,7 +29,9 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** The LNReader catalog as Koin wires it in `main.kt`. */
 class LnReaderWiringTest {
@@ -41,6 +50,7 @@ class LnReaderWiringTest {
                 // Like the app's own module.
                 single { NativeCatalogs(getAll()) }
             },
+            novelSharedModule(),
             lnReaderModule,
         )
     }
@@ -62,5 +72,13 @@ class LnReaderWiringTest {
         catalog.initialize()
         assertEquals(emptyList(), catalog.getSources())
         assertEquals(emptyList(), settings.trustedLnReaderRepos.first())
+    }
+
+    @Test
+    fun `a tab with the settings of a plugin is saved and restored`() {
+        val page = Screen.SourcePreferences("lnreader:foo")
+        val tabs = TabSessionStore(File(root, "tabs.json"), navKeyJson(listOf(CoreNavKeySerializers)))
+        assertEquals<NavKey?>(page, tabs.decode(assertNotNull(tabs.encode(page))))
+        assertTrue(NavKeyRoutes(koin.koin.getAll()).routable(page))
     }
 }

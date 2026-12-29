@@ -4,6 +4,7 @@ import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpTrustQuestion
 import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.lnreader.repo.LnRepoClient
 import com.programmersbox.lnreader.repo.lnPackageName
@@ -201,6 +202,34 @@ class LnReaderCatalogTest {
         assertIs<KmpUntrustedApiService>(source().apiService)
         assertEquals(emptyList(), runtimes)
         assertEquals(emptySet(), trusted)
+    }
+
+    @Test
+    fun `trust asks first and names the repo`() = runBlocking {
+        fun question(id: String) = assertIs<KmpUntrustedApiService>(source(id).apiService).trustQuestion
+        install("foo", repo = "https://raw.githubusercontent.com/Owner/Repo/main/plugins.json")
+        install("bar", repo = REPO_B)
+        val text = "This allows every plugin from this repo, now and later, to run its code in NovelWorld. " +
+            "Only trust repos you know."
+        assertEquals(KmpTrustQuestion("Trust owner/repo?", text), question("foo"))
+        assertEquals(KmpTrustQuestion("Trust $REPO_B?", text), question("bar"))
+        assertFalse(assertIs<KmpUntrustedApiService>(source("foo").apiService).isChecking)
+    }
+
+    @Test
+    fun `only a running check says that it is one`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        infos["foo"] = { gate.await(); throw LnPluginException("broken") }
+        install()
+        trusted += REPO_A
+        catalog.initialize()
+        val checking = assertIs<KmpUntrustedApiService>(source().apiService)
+        assertEquals("Checking the plugin", checking.reason)
+        assertTrue(checking.isChecking)
+        assertEquals(null, checking.trustQuestion)
+        gate.complete(Unit)
+        waitFor { source().reason != "Checking the plugin" }
+        assertFalse(assertIs<KmpUntrustedApiService>(source().apiService).isChecking)
     }
 
     @Test
