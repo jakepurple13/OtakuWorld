@@ -272,3 +272,140 @@ class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun c
 - [ ] **Step 5: Start a minified AnimeWorld release build** on `otaku_xr`, play an episode in both spaces, and record its size against `feature/android-xr`.
 - [ ] **Step 6: Docs.** Changelog, `docs/install.md` (it says the player shows in the normal window), and "Left for later" at the end of this plan.
 - [ ] **Step 7: Commit.** `docs: describe the player in Full Space`
+
+## Findings from Task 1
+
+Checked with a throwaway spike on `otaku_xr` (Media3 1.11.1, XR Compose 1.1.0-alpha01, SceneCore 1.1.0-alpha03). **Video, moving it, subtitles, upscaling, menus and dimming all work**, each under the conditions below. "Measured" means seen in logs or screenshots on the emulator. The emulator says nothing about real frame rate, and its view (about 80 degrees) is not a headset's.
+
+**Changes this makes to the plan**
+
+- The video surface is a `SurfaceEntity` in a `SceneCoreEntity`, not a `SpatialExternalSurface` (Tasks 3 and 6).
+- `PlayerOutput.show` needs a size as well as a `Surface` (Tasks 3, 4 and 6).
+- The screen sits 700 dp back, not 260, and the window moves down (Task 4).
+- Dimming needs a black environment, and must never use exactly 1.0 for the bright end while it is in use (Task 8).
+
+### For Tasks 3 and 4: the surface
+
+- `SpatialExternalSurface` shows video, but has no way to set its size in pixels, and the upscaling pipeline needs one. This works for both:
+
+```kotlin
+// SurfaceEntity.setSurfacePixelDimensions needs ExperimentalSurfaceEntityPixelDimensionsApi
+val pixelsPerMeter = session.scene.virtualPixelDensity.pixelsPerMeter
+val entity = remember {
+    SurfaceEntity.create(session = session, stereoMode = SurfaceEntity.StereoMode.MONO, parent = session.scene.activitySpace)
+}
+SceneCoreEntity(factory = { entity }, modifier = place, sizeAdapter = adapter)
+// adapter.onLayoutSizeChanged(entity, size):
+//   entity.shape = SurfaceEntity.Shape.Quad(FloatSize2d(size.width / pixelsPerMeter, size.height / pixelsPerMeter))
+DisposableEffect(entity) {
+    val surface = entity.getSurface()
+    entity.setSurfacePixelDimensions(IntSize2d(width, height))              // first
+    player.setVideoSurfaceHolder(SizedHolder(surface, width, height))       // second
+    onDispose { player.clearVideoSurface(surface) }
+}
+```
+
+- `SizedHolder` is a small `SurfaceHolder` of our own. Only `getSurface`, `getSurfaceFrame` (`Rect(0, 0, width, height)`) and the callbacks do something. To change the size, set the entity's pixel dimensions, then call `surfaceChanged` on the callbacks.
+- Set the pixel dimensions before the player gets the surface. The other way round, a paused player with upscaling showed one solid color.
+- Release with `clearVideoSurface(surface)`, never `clearVideoSurface()`. The flat view sometimes takes the player before the old surface reports that it is gone, and the version with an argument then does nothing.
+- The surface stretches the picture to its quad. Fit the quad to the video's shape in the size's box: for Large, 16:9 is 1500 x 844, 4:3 is 1125 x 844, 21:9 is 1500 x 643. With that, 1280x720, 960x720, 1680x720 and 854x480 videos were whole and undistorted.
+- Take the shape from the selected video track in `onTracksChanged` (`width * pixelWidthHeightRatio / height`, and its rotation). With upscaling, `onVideoSizeChanged` never comes and `player.videoSize` stays 0x0.
+
+### For Task 4: moving between the spaces
+
+- **Playing, 10 round trips:** position within 10 ms of the clock, no rebuffering, same decoder, audio track never recreated, no audio underrun. Sound was judged from these logs, not heard. With Anime4K, 5 round trips: about 45 ms behind, 2 frames dropped.
+- A screen recording shows about 130 ms without a picture at each move, and no black flash.
+- **Paused, 10 round trips:** the picture comes back by itself each time. Without upscaling it runs one or two frames ahead per move, while the position stays the same (0.7 s after 20 moves).
+- To get the exact frame back after a move, use `seekTo(position + 1)`. `seekTo(currentPosition)` does nothing. With upscaling no seek is needed.
+- **Order on entering:** the flat view lets go; the scene registers; `isSpatialUiEnabled` is true within about 150 ms; the surface exists about 50 ms later; the first frame comes 15 to 45 ms after that.
+- **Order on leaving:** surface size 0x0, then the surface's dispose (it is still valid then), 5 to 10 ms around the scene's own dispose in either order; `isSpatialUiEnabled` is false about 30 ms later; first flat frame within about 40 ms.
+- Each entry makes a new `Surface`.
+
+| Event | Surface | Player |
+|---|---|---|
+| Home key and return | kept, same `Surface` | goes on playing unless told to stop |
+| Screen off and on | kept, same `Surface` | goes on playing unless told to stop |
+| Leaving Full Space | destroyed | moves to the flat view |
+| `finish()` | destroyed after `onStop`, before `onDestroy` | must be released |
+
+- So neither the surface nor its callbacks can stop the sound. **Stop in `onStop`.** Screen off gives `onPause` and `onStop` within 60 ms; the Home key gives `onStop` about 1.5 s after `onPause`.
+- After returning, paused or playing, with or without upscaling, the right picture was there with no extra call. Playing on in the background with upscaling dropped 88 frames in 6 s.
+
+### For Task 4: screen, window and sizes at scale 2.008
+
+Offsets are in dp from the center of the `Subspace`. The viewer is about 700 dp in front of `z = 0` (calculated from screenshots).
+
+| Size | Screen (16:9) | Screen y, z | Episode panel, 360 wide: center x, z |
+|---|---|---|---|
+| Large | 1500 x 844 | 0, -700 | 892, -600 |
+| Medium | 1200 x 675 | 0, -700 | 690, -450 |
+| Small | 900 x 506 | 0, -700 | 530, -300 |
+
+- The window is 900 x 180 at `y = -385`, `z = 0` for all three. All three rows fit in view with the window (Large's panel only just), nothing overlaps, and the Home Space bar sits between window and screen.
+- Seen from the front, the gap between Large and the window is about 84 dp, close to the 80 dp planned.
+- At the planned 260 dp back, Large filled 94% of the view, the panel was out of view, and the Home Space bar covered the picture.
+- A window left in the center pushes the screen out of view at the top, so the window has to move, with `offset` on its `SpatialCurvedRow`.
+- **Set that offset back to 0 before `requestHomeSpace()`**, and lower the window again after entering. Otherwise Home Space opens where the lowered window was, the next entry starts from there, and each round trip sinks further, until the window is out of view. The spike waited 1 s after the reset; shorter waits are untested.
+- A panel at the screen's own distance has text half as large as the window's. Nearer is easier to read, and only Medium and Small have room for it. For Large, `z = -583` is the calculated limit.
+- `rotate(yaw = -20f)` turns the end panel toward the viewer. At Medium it just fits beside the screen. Not needed.
+- After the Home key and return, the scale looked like 1.75 again. Everything is smaller then, so it still fits.
+
+### For Task 5: controls
+
+- Pointer clicks (the emulator's mouse) reach the window and its buttons while the video plays behind it.
+- Clicking the video does nothing by itself. If a click should play or pause, a transparent panel has to take it.
+- The system Back key reaches the screen's own `BackHandler` only when no menu is open.
+
+### For Task 6: subtitles
+
+- A transparent `SpatialPanel` with the screen's size and offset, 20 dp nearer (`z = -680`), draws in front of the picture and lets it show through. The existing `SubtitleOverlay(player, settings, modifier)` works in it unchanged and puts the text at the bottom of the picture.
+- 20, 1, 0 and even -5 dp all drew in front on the emulator. Keep 20.
+- Checked with 16:9 only. For 4:3 and 21:9, give the panel the fitted size of the video, not of the box, so the text stays on the picture.
+
+### For Task 6: upscaling
+
+Keep the button: FSR and Anime4K both work, and their output differs from Off and from each other.
+
+| Surface and handover | With the pipeline |
+|---|---|
+| `SpatialExternalSurface`, `setVideoSurface` | picture freezes, sound goes on, no error |
+| `SpatialExternalSurface`, `SizedHolder` | one solid color (a 1x1 buffer) |
+| `SurfaceEntity` with pixel dimensions, `SizedHolder` | correct |
+
+- Changing the mode live works, playing and paused. Rebuilding the player from Off to a mode and back keeps the position and works on the same surface.
+- Use a **fixed** pixel box, 2560 x 1440, fitted to the video's shape, whatever the screen size. Changing the screen size then never touches the pipeline, and a paused picture stays right. The chain itself stops at twice the source size.
+- With upscaling, a paused picture in the flat view looks stretched while the window is still resizing. It is right once the window settles.
+
+### For Task 6: menus
+
+| Opened from the 180 dp window | Result |
+|---|---|
+| `SpatialPopup` | whole, may be larger than the window |
+| `SpatialDialog` | whole, but centered on the low window: ten items ran out of view at the bottom |
+| `DropdownMenu`, `AlertDialog`, `ModalBottomSheet` | cut to the window's 180 dp |
+
+- **Use `SpatialPopup`, below the picture:** `alignment = Alignment.BottomStart`, `offset = IntOffset(0, 116.dp)` in pixels from a button in the top row, content at most 256 dp high and scrolling. Eight items fit this way without covering the video. Opening upward covers it.
+- Use `SpatialDialog` only for short content.
+- Back closed all five, and the screen's own `BackHandler` didn't run. Items take clicks.
+- A click outside closes both: in the window, on the video, or on nothing. With a popup that isn't focusable, a click on another control closes it **and** presses that control. With a dialog the click only closes it. `focusable = true` was checked for Back only.
+- Existing menus that use Material's dropdowns, dialogs or sheets can't be reused as they are. Their contents can.
+
+### For Task 8: dimming
+
+- `preferredPassthroughOpacity = 0.3f` alone does **not** dim. Without a preferred environment the room was replaced by the system's own home scene (opacity went to 0.0).
+- **It works with `preferredSpatialEnvironment = SpatialEnvironmentPreference(null, null)` set first.** The room is then clearly darker; video and window keep their brightness.
+- **Every change to or from 1.0 fades the whole view to black and back, video and window included**, for about 1 s. `currentPassthroughOpacity` reports the new value about 0.55 s after the call.
+- **Changes between values below 1.0 have no black fade** and arrive in about 20 ms, so the app can animate them. Over seven steps from 0.99 to 0.3 the room got darker step by step, and the video's brightness stayed the same.
+- So: go to the black environment and 0.99 once, when the player opens in Full Space, ideally together with the space change. While it is open, animate between 0.99 and 0.3. Go back to the user's surroundings once, on leaving. Then pausing never blacks out the video. Combining it with the space change is untested.
+- Setting the environment back to null while opacity is 1.0 shows no change.
+- **With a virtual scene showing, 0.3 brings the real room back** at 30%, and the scene can't be seen. Don't touch the opacity then, as the plan's test says.
+- Going from a virtual scene to My room leaves the old scene set as the environment. Set the black environment explicitly instead of relying on what is there.
+
+### Not tested or not explained
+
+- Real hardware: frame rate, brightness, what fits in view, and how far away feels right.
+- Leaving with the system's own Full Space button, taking off the headset, process death, and `am kill`. The window offset can't be reset first in those cases.
+- HDR, protected (DRM), streamed and rotated video. All tests used local H.264 files of up to 1680x720.
+- Changing the space while buffering or right after the end.
+- Untagged video had slightly different colors in space than in the flat view (near-black was darker, greens less strong). Not explained.
+- `adb shell input mouse` and `input tap` don't reach a window in Full Space. `adb emu event mouse x y 0 1`, after a move with button 0, does. In one run the system's home window had taken the focus, and only restarting the app gave it back.
