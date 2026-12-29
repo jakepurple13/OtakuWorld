@@ -82,10 +82,10 @@ internal class LnInstalledRuntime(
         runtime ?: withContext(Dispatchers.IO) { open().also { runtime = it } }
     }
 
-    /** A call cancels this under the lock, so it never takes the runtime away from one. */
+    /** A call cancels this, but maybe too late to stop it at the lock. So it also checks that no call is running. */
     private suspend fun closeWhenIdle() {
         delay(IDLE_TIME)
-        val idle = lock.withLock { runtime.also { runtime = null } }
+        val idle = lock.withLock { if (runningCalls > 0) null else runtime.also { runtime = null } }
         // A call that starts now opens a new runtime, and must not keep this one from being closed.
         withContext(NonCancellable) { idle?.close() }
     }
