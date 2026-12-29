@@ -106,7 +106,8 @@ private class ImportFixture {
 
     val repository = JsExtensionRepository()
     val sources = SourceRepository()
-    val notifier = DefaultInAppNotifier(scope)
+    // The notifier keeps its timers without a lock, so its scope has to run one thing at a time, as Main does.
+    val notifier = DefaultInAppNotifier(CoroutineScope(scope.coroutineContext + Dispatchers.Default.limitedParallelism(1)))
     val importer = JsExtensionImporter(
         discovery = ExtensionDiscovery(
             extensionsDir = { saved },

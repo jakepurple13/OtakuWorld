@@ -251,6 +251,12 @@ class IosKoinGraphTest {
         }
     }
 
+    // Each app adds the screens itself. Without them it builds and starts, and then has nothing to show.
+    @Test
+    fun startAddsTheScreens() {
+        assertTrue(start().koin.instanceRegistry.instances.keys.any { "RecentScreen" in it })
+    }
+
     @Test
     fun everyViewModelResolves() {
         val app = start()

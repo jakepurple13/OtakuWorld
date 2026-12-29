@@ -258,6 +258,8 @@ class TvKoinTest {
                 Screen.DetailsScreen.Details::class,
                 Screen.CustomListScreen.CustomListItem::class,
                 Screen.DictionaryScreen.Form::class,
+                Screen.ImportFullListScreen::class,
+                Screen.ImportListScreen::class,
                 VideoScreen::class,
                 SavedStateHandle::class,
                 // Constructor parameters that the definitions fill by hand in their lambda (verify() only reads constructors)
