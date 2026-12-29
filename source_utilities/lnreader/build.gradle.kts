@@ -92,5 +92,10 @@ tasks.named<Test>("jvmTest") {
             ?: File(gradle.gradleUserHomeDir, "caches/otaku-test-fixtures/lnreader").absolutePath,
     )
     // LnPluginScanTest only runs when this is set.
-    providers.gradleProperty("lnreader.scan").orNull?.let { systemProperty("lnreader.scan", it) }
+    providers.gradleProperty("lnreader.scan").orNull?.let {
+        systemProperty("lnreader.scan", it)
+        // It reads from the network, so an earlier result says nothing.
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
 }

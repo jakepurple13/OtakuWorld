@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
  *
  * It loads each plugin and reads its info, but calls nothing else, and every request a plugin makes is refused, so no
  * novel site is contacted. The report goes to the test output, which `--info` shows. Fails when the plugins that do not
- * load are not exactly [UNSUPPORTED].
+ * load, and their errors, are not exactly [UNSUPPORTED].
  *
  * Downloaded plugins are untrusted code: they only run in [LnPluginRuntime] and are deleted at the end.
  */
@@ -45,12 +45,14 @@ class LnPluginScanTest {
         try {
             val client = LnRepoClient(http)
             val remotes = client.fetch(listOf("$BASE/.dist/plugins.min.json"))
+            val entries = remotes.map { checkNotNull(client.pluginFor(it.downloadLink)).second }
+                // The index links to a tag, which can move.
+                .map { it.copy(url = it.url.replace("$REPO/plugins/v3.0.0/", "$BASE/")) }
+            assertEquals(emptyList(), entries.map { it.url }.filterNot { it.startsWith("$BASE/") }, "not at the pinned commit")
             val store = LnPluginStore(root, OkHttpClient())
             val parallel = Semaphore(8)
-            val results = remotes.map { remote ->
-                async {
-                    parallel.withPermit { scan(store, checkNotNull(client.pluginFor(remote.downloadLink)).second) }
-                }
+            val results = entries.map { entry ->
+                async { parallel.withPermit { scan(store, entry) } }
             }.awaitAll().sortedBy { it.id }
 
             val failed = results.filter { it.error != null }
@@ -60,16 +62,14 @@ class LnPluginScanTest {
                 .toSortedMap().forEach { (note, ids) -> println("NOTE $note: ${ids.size}: ${ids.joinToString()}") }
 
             assertEquals(PLUGINS, results.size)
-            assertEquals(UNSUPPORTED, failed.map { it.id }.toSet())
+            assertEquals(UNSUPPORTED, failed.associate { it.id to it.error })
         } finally {
             http.close()
             root.deleteRecursively()
         }
     }
 
-    private suspend fun scan(store: LnPluginStore, listed: LnPluginEntry): Result {
-        // The index links to a tag, which can move.
-        val entry = listed.copy(url = listed.url.replace("$REPO/plugins/v3.0.0", BASE))
+    private suspend fun scan(store: LnPluginStore, entry: LnPluginEntry): Result {
         val requests = ConcurrentLinkedQueue<String>()
         val fetcher = LnFetcher { request ->
             requests += request.url
@@ -118,7 +118,7 @@ class LnPluginScanTest {
         const val PLUGINS = 393
 
         /** Needs `BigInt`, which this QuickJs does not have. */
-        val UNSUPPORTED = setOf("mvlempyr.com")
+        val UNSUPPORTED = mapOf("mvlempyr.com" to "invalid number literal")
 
         val REQUIRE = Regex("""\brequire\(["']([^"']+)["']\)""")
     }
