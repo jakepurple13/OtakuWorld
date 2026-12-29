@@ -14,17 +14,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -674,26 +670,3 @@ class NovelTranslationController(
 private fun pickable(code: String): String? = TranslationLanguages.byCode(code.normalizeLang().primaryLang())?.code
 
 private fun BlockState?.doneText(): String? = (this as? BlockState.Done)?.text
-
-/** Null when [block] fails, whatever the reason. Only our own cancellation goes on. */
-private suspend fun <T> orNull(what: String, block: suspend () -> T): T? = try {
-    block()
-} catch (e: Throwable) {
-    currentCoroutineContext().ensureActive()
-    println("novel translations: not $what: $e")
-    null
-}
-
-/**
- * A state that changes when [flow] does, without a coroutine while nobody collects it. Collectors get [current] too:
- * what [flow] has queued may be from the chapter before.
- */
-@OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-private class DerivedStateFlow<T>(private val flow: Flow<*>, private val current: () -> T) : StateFlow<T> {
-    override val value: T get() = current()
-    override val replayCache: List<T> get() = listOf(value)
-    override suspend fun collect(collector: FlowCollector<T>): Nothing {
-        flow.map { current() }.distinctUntilChanged().collect(collector)
-        awaitCancellation()
-    }
-}
