@@ -1,0 +1,430 @@
+package com.programmersbox.novel.shared.translate
+
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.normalizeLang
+import com.programmersbox.kmpuiviews.translation.packTimeoutMessage
+import com.programmersbox.kmpuiviews.translation.primaryLang
+import com.programmersbox.kmpuiviews.translation.statedLanguage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+sealed interface BlockState {
+    data object Working : BlockState
+    data class Done(val text: String, val edited: Boolean) : BlockState
+    data object Failed : BlockState
+}
+
+sealed interface RunStatus {
+    /** [fraction] is null when the pack's size isn't known. */
+    data class DownloadingPack(val label: String, val fraction: Float?) : RunStatus
+    data class WaitingForWifi(val label: String) : RunStatus
+
+    /** [number] is the block being worked on, counting the ones already translated. */
+    data class Translating(val number: Int, val total: Int) : RunStatus
+    data object Finished : RunStatus
+    data class Incomplete(val failed: Int) : RunStatus
+    data class Stopped(val message: String, val retryable: Boolean) : RunStatus
+    data object SameLanguage : RunStatus
+    data object UnknownLanguage : RunStatus
+}
+
+/** [first]: first visible block index. [limit]: blocks at or past this index aren't laid out yet. */
+data class ReadPosition(val first: Int, val limit: Int)
+
+/** Chosen again before each block, so the run follows the reader. */
+internal fun nextBlock(pending: Collection<Int>, position: ReadPosition): Int? =
+    pending.filter { it >= position.first && it < position.limit }.minOrNull()
+        ?: pending.filter { it < position.first }.minOrNull()
+        ?: pending.minOrNull()
+
+/** Translates one chapter, block by block. Safe to call from any coroutine. */
+class ChapterTranslationRun(
+    val itemUrl: String,
+    val chapterUrl: String,
+    val blocks: List<TranslatableBlock>,
+    private val translator: TranslationHandler,
+    private val packs: LanguagePacks,
+    private val store: NovelTranslationStore,
+    /** Whether Wi-Fi is connected; null when that can't be told. */
+    private val onWifi: suspend () -> Boolean?,
+) {
+    // Locks are taken in this order. [run] holds the first throughout, so a new run starts after a cancelled one is tidied up.
+    private val running = Mutex()
+
+    /** One translator call or pack download at a time. Only its holder makes a block [BlockState.Working]. */
+    private val translating = Mutex()
+
+    /** Guards the fields below and the order of saves. Never held while translating. */
+    private val writing = Mutex()
+    private var target: String? = null
+
+    /** The language the texts in [states] were translated from. */
+    private var textSource: String? = null
+
+    /** What the store holds. */
+    private var saved: SavedChapter? = null
+
+    /** Found by [detect]; only [run] uses it. */
+    private var detected: String? = null
+
+    private val states = blocks.associate { it.index to MutableStateFlow<BlockState?>(null) }
+    private val noBlock = MutableStateFlow<BlockState?>(null)
+    private val _status = MutableStateFlow<RunStatus?>(null)
+    private val _source = MutableStateFlow<String?>(null)
+
+    /** Null while nothing runs, after a cancel, and while the language is being found. */
+    val status: StateFlow<RunStatus?> = _status.asStateFlow()
+
+    /** The chapter's language, once known. */
+    val source: StateFlow<String?> = _source.asStateFlow()
+
+    /** Null: not translated. */
+    fun block(index: Int): StateFlow<BlockState?> = states[index] ?: noBlock
+
+    /**
+     * Loads saved text, then translates what is missing from [source] (null or "auto": detect it) to
+     * [target]. Returns when done or stopped. Cancel the caller to stop. A second call waits for the first.
+     */
+    suspend fun run(source: String?, target: String, position: () -> ReadPosition) = running.withLock {
+        _status.value = null
+        var end: RunStatus? = null
+        try {
+            end = coroutineScope {
+                val finished = Channel<Unit>(Channel.CONFLATED)
+                // A save rewrites the whole chapter, so blocks that finish quickly share one
+                val saver = launch {
+                    for (block in finished) {
+                        change { }
+                        delay(SAVE_INTERVAL)
+                    }
+                }
+                translateMissing(statedLanguage(source), target, position) { finished.trySend(Unit) }.also { saver.cancel() }
+            }
+        } finally {
+            change {
+                // Counted here, as an edit or a reset may have come since
+                _status.value = if (end == RunStatus.Finished) outcome() else end
+            }
+        }
+    }
+
+    /** Replaces the translation of a block. Does nothing before the first [run], which is what sets the target. */
+    suspend fun edit(index: Int, text: String) {
+        val state = states[index] ?: return
+        val edit = text.trim().ifEmpty { return }
+        change { if (target != null) state.value = BlockState.Done(edit, edited = true) }
+    }
+
+    /**
+     * Translates a block again, dropping its edit, after the block in progress. Null when it worked;
+     * otherwise why it didn't, and the block keeps the translation it had.
+     */
+    suspend fun retranslate(index: Int): RunStatus.Stopped? {
+        val block = blocks.firstOrNull { it.index == index } ?: return null
+        return translating.withLock {
+            val (from, to) = writing.withLock { textSource to target }
+            if (from == null || to == null) return null
+            preparePacksAgain(from, to)?.let { return it }
+            val before = writing.withLock {
+                // The languages changed meanwhile, so the block is translated again anyway
+                if (textSource != from || target != to) return null
+                states.getValue(index).getAndUpdate { BlockState.Working }
+            }
+            try {
+                translate(block, before, from, to)?.stopped()
+            } finally {
+                change { }
+            }
+        }
+    }
+
+    /** Drops everything saved, edits included. A run that is going on starts over. */
+    suspend fun reset() = change {
+        val target = target ?: return@change
+        states.values.forEach { it.value = null }
+        bestEffort("deleted") {
+            store.delete(itemUrl, chapterUrl, target)
+            saved = null
+        }
+    }
+
+    /** Failed blocks may run again. */
+    fun clearFailures() = states.values.forEach { it.compareAndSet(BlockState.Failed, null) }
+
+    /** [RunStatus.Finished] when no block is left to try, whether or not some failed. */
+    private suspend fun translateMissing(
+        requested: String?,
+        target: String,
+        position: () -> ReadPosition,
+        onBlock: () -> Unit,
+    ): RunStatus {
+        val targetLang = target.normalizeLang().primaryLang()
+        val known = requested ?: detected
+        // Before opening: saved text from another language stays saved
+        if (known == targetLang) return sameLanguage(known)
+        writing.withLock { open(target, known) }
+        if (pending().isEmpty()) return RunStatus.Finished
+
+        val language = known
+            ?: guarded { translating.withLock { translator.detectLanguage(detectionSample(blocks)) } }
+                .getOrElse { return it.stopped() }
+                .let(::statedLanguage)
+                ?.also { detected = it }
+            // Not recognised this time: the saved text says what it was
+            ?: writing.withLock { textSource }
+            ?: return RunStatus.UnknownLanguage
+        if (language == targetLang) return sameLanguage(language)
+        writing.withLock { use(language) }
+        translating.withLock { preparePacks(language, target) }?.let { return it }
+
+        var failures = 0
+        while (true) {
+            val failure = translating.withLock {
+                val pending = pending()
+                val index = nextBlock(pending, position()) ?: return RunStatus.Finished
+                // False when the reader edited it just now
+                if (!states.getValue(index).compareAndSet(null, BlockState.Working)) return@withLock null
+                _status.value = RunStatus.Translating(blocks.size - pending.size + 1, blocks.size)
+                translate(blocks.first { it.index == index }, before = null, language, target)
+            }
+            onBlock()
+            if (failure == null) failures = 0
+            else if (failure is TranslatorUnavailable || ++failures == MAX_FAILURES) return failure.stopped()
+        }
+    }
+
+    private fun pending(): List<Int> = states.mapNotNull { (index, state) -> index.takeIf { state.value == null } }
+
+    private fun sameLanguage(language: String): RunStatus {
+        _source.value = language
+        return RunStatus.SameLanguage
+    }
+
+    /**
+     * Translates [block], which is [BlockState.Working]; returns the failure. [before] is what it goes back
+     * to when cancelled, when the translator is unavailable, and instead of losing a translation it had.
+     */
+    private suspend fun translate(block: TranslatableBlock, before: BlockState?, source: String, target: String): Throwable? {
+        var after = before
+        try {
+            val result = guarded { translateText(block.text, source, target.normalizeLang()) }
+            val failure = result.exceptionOrNull()
+            after = when {
+                failure == null -> BlockState.Done(result.getOrThrow(), edited = false)
+                failure is TranslatorUnavailable || before is BlockState.Done -> before
+                else -> BlockState.Failed
+            }
+            return failure
+        } finally {
+            // An edit, a reset or other languages came first: not Working any more, and this result is late
+            states.getValue(block.index).compareAndSet(BlockState.Working, after)
+        }
+    }
+
+    private suspend fun translateText(text: String, source: String, target: String): String {
+        val space = if (target.primaryLang() in UNSPACED) "" else " "
+        val result = StringBuilder()
+        for (part in splitLongText(text)) {
+            if (part.isBlank()) continue
+            val translation = withTimeout(TRANSLATE_TIMEOUT) { translator.translate(part.trim(), source, target) }.trim()
+            check(translation.isNotEmpty()) { "Blank translation" }
+            result.append(translation)
+            // Translators drop the space a part ended with
+            result.append(if (part.takeLastWhile(Char::isWhitespace).contains('\n')) "\n" else space)
+        }
+        return result.trim().toString()
+    }
+
+    /** Downloads what is missing, as its own step: inside a translation it would wait silently, maybe forever. */
+    private suspend fun preparePacks(source: String, target: String): RunStatus.Stopped? {
+        val missing = guarded { packs.missing(source, target.normalizeLang().primaryLang()) }.getOrElse { return it.stopped() }
+        for (pack in missing) {
+            val arrived = guarded {
+                // A pack without a size is ML Kit's, which waits for Wi-Fi without saying so
+                while (pack.bytes == null && onWifi() == false) {
+                    _status.value = RunStatus.WaitingForWifi(pack.label)
+                    delay(WIFI_CHECK)
+                }
+                download(pack)
+            }.getOrElse { return it.stopped() }
+            if (!arrived) return RunStatus.Stopped(packTimeoutMessage(pack), retryable = true)
+        }
+        return null
+    }
+
+    /** [preparePacks] outside a run, putting back the status it replaced. */
+    private suspend fun preparePacksAgain(source: String, target: String): RunStatus.Stopped? {
+        val before = _status.value.takeIf { it !is RunStatus.Translating }
+        try {
+            return preparePacks(source, target)
+        } finally {
+            val now = _status.value
+            if (now is RunStatus.DownloadingPack || now is RunStatus.WaitingForWifi) _status.compareAndSet(now, before)
+        }
+    }
+
+    /** False when it stalls: [PACK_TIMEOUT] passes with no report (a download that never reports gets it in all). */
+    private suspend fun download(pack: TranslatorPack): Boolean = coroutineScope {
+        fun show(done: Long) {
+            val fraction = pack.bytes?.takeIf { it > 0 }?.let { (done.toFloat() / it).coerceIn(0f, 1f) }
+            _status.value = RunStatus.DownloadingPack(pack.label, fraction)
+        }
+        show(0)
+        val reports = Channel<Long>(Channel.CONFLATED)
+        val download = async {
+            packs.download(pack) { reports.trySend(it) }
+            reports.close()
+        }
+        while (true) {
+            val report = withTimeoutOrNull(PACK_TIMEOUT) { reports.receiveCatching() }
+            if (report == null) {
+                download.cancel()
+                return@coroutineScope false
+            }
+            show(report.getOrNull() ?: break)
+        }
+        download.await()
+        true
+    }
+
+    // Everything below needs [writing], which [change] takes.
+
+    /** Changes texts, then saves them if they differ from the store. Finishes even when cancelled. */
+    private suspend fun change(block: suspend () -> Unit) = withContext(NonCancellable) {
+        writing.withLock {
+            block()
+            save()
+            val now = _status.value
+            if (now == RunStatus.Finished || now is RunStatus.Incomplete) _status.value = outcome()
+        }
+    }
+
+    /** Loads [target]'s saved text, or keeps what is here, without what [source] makes out of date. */
+    private suspend fun open(target: String, source: String?) {
+        if (this.target != target) {
+            var loaded: SavedChapter? = null
+            bestEffort("loaded") { loaded = store.load(itemUrl, chapterUrl, target) }
+            this.target = target
+            saved = loaded
+            val usable = if (source == null) loaded else loaded?.validFor(source)
+            textSource = usable?.source ?: source
+            show(usable?.blocks.orEmpty())
+        } else if (source != null) {
+            use(source)
+        }
+        _source.value = textSource
+    }
+
+    /** The texts are from [source] from now on. Those from another language go, unless edited. */
+    private fun use(source: String) {
+        val current = snapshot()
+        val kept = current?.validFor(source)
+        if (kept != null && kept !== current) show(kept.blocks)
+        textSource = kept?.source ?: source
+        _source.value = textSource
+    }
+
+    private fun show(texts: Map<String, SavedBlock>) = blocks.forEach { block ->
+        states.getValue(block.index).value = texts[block.key]?.let { BlockState.Done(it.text, it.edited) }
+    }
+
+    private fun snapshot(): SavedChapter? {
+        val source = textSource ?: return null
+        val target = target ?: return null
+        val texts = blocks.mapNotNull { block ->
+            (states.getValue(block.index).value as? BlockState.Done)?.let { block.key to SavedBlock(it.text, it.edited) }
+        }.toMap()
+        return SavedChapter(
+            itemUrl = itemUrl,
+            chapterUrl = chapterUrl,
+            source = source,
+            target = target,
+            blocks = texts,
+            complete = texts.size == blocks.size,
+        )
+    }
+
+    private suspend fun save() {
+        val chapter = snapshot() ?: return
+        if (chapter == saved || chapter.blocks.isEmpty() && saved == null) return
+        bestEffort("saved") {
+            store.save(chapter)
+            saved = chapter
+        }
+    }
+
+    /** Null when there is still something to translate. */
+    private fun outcome(): RunStatus? {
+        val now = states.values.map { it.value }
+        val failed = now.count { it == BlockState.Failed }
+        return when {
+            null in now -> null
+            failed > 0 -> RunStatus.Incomplete(failed)
+            else -> RunStatus.Finished
+        }
+    }
+
+    private companion object {
+        const val MAX_FAILURES = 3
+        val SAVE_INTERVAL = 1.seconds
+        val WIFI_CHECK = 3.seconds
+
+        /** As for MangaWorld's pages: one translator call, and a pack download without progress. */
+        val TRANSLATE_TIMEOUT = 90.seconds
+        val PACK_TIMEOUT = 3.minutes
+
+        /** Languages without spaces between sentences. */
+        val UNSPACED = setOf("ja", "zh")
+    }
+}
+
+/** Runs [block], turning every exception except cancellation into a failed [Result]. */
+private suspend inline fun <T> guarded(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: TimeoutCancellationException) {
+        // A timeout, not our cancellation. A real cancel still rethrows.
+        if (!currentCoroutineContext().isActive) throw e
+        Result.failure(e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+/** The disk failing mustn't stop a translation. */
+private suspend inline fun bestEffort(what: String, block: () -> Unit) {
+    guarded(block).onFailure { println("novel translations: chapter not $what: $it") }
+}
+
+private fun Throwable.stopped(): RunStatus.Stopped {
+    println("novel translations: stopped: $this")
+    return when (this) {
+        is TimeoutCancellationException -> RunStatus.Stopped("Translation timed out.", retryable = true)
+        // Pack steps and engines say what went wrong
+        is TranslatorUnavailable -> RunStatus.Stopped(message.orEmpty(), retryable)
+        else -> RunStatus.Stopped("Couldn't translate this text.", retryable = true)
+    }
+}
