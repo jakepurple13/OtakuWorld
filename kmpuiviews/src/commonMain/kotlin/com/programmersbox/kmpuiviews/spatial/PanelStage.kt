@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -22,9 +22,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
 /** A [PanelRequest] at one moment. */
@@ -65,7 +63,7 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
         if (wanted == null) return
         // The system resizes the window after the panels have moved, and they would overlap until then.
         if (wanted.sides.any { progress(it) == 0f }) {
-            withTimeoutOrNull(ResizeTimeout) { snapshotFlow { hasWindowSize(wanted.main) }.first { it } }
+            awaitWindowSize { hasWindowSize(wanted.main) }
         }
         animate(wanted.sides, 1f, enter)
     }
@@ -85,6 +83,14 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
         shown = wanted
         leaving = emptySet()
         progresses.keys.retainAll(wanted?.sides.orEmpty().toSet())
+    }
+
+    /** Counts frames' time like the animations around it, so that a test's clock moves it too. */
+    private suspend fun awaitWindowSize(hasSize: () -> Boolean) {
+        val start = withFrameNanos { it }
+        while (!hasSize()) {
+            if (withFrameNanos { it } - start >= ResizeTimeout.inWholeNanoseconds) return
+        }
     }
 
     private suspend fun animate(sides: Collection<SlotContent>, target: Float, spec: AnimationSpec<Float>) = coroutineScope {

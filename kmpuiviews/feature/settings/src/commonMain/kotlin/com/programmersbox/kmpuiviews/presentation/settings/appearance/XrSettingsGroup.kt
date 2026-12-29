@@ -137,6 +137,7 @@ private fun <T> CategoryGroupScope.choiceItem(
     note: StringResource? = null,
 ) = item(includeDivider = false) {
     ListItem(
+        headlineContent = { Text(stringResource(title)) },
         leadingContent = leadingContent,
         supportingContent = {
             Column {
@@ -159,5 +160,5 @@ private fun <T> CategoryGroupScope.choiceItem(
         },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.clip(ListItemDefaults.segmentedShapes(index, RowCount).shape),
-    ) { Text(stringResource(title)) }
+    )
 }
