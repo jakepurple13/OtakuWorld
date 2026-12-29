@@ -49,8 +49,8 @@ one. That's normal.
 NovelWorld runs plugins made for LNReader, a novel reader for Android. You don't need LNReader
 itself.
 
-1. Go to **Extensions** › **⋮** menu › **Custom repos**, paste the link to the repo's plugin list,
-   and tap **Add**. The link has to start with `https://`.
+1. Go to **Extensions** › **⋮** menu › **Custom repos**, tap **Add repo**, paste the link to the
+   repo's plugin list, and tap **Add**. The link has to start with `https://`.
 2. Under **Get extensions**, install a plugin.
 3. Tap **Trust** on the plugin, then **Trust** again to confirm.
 
@@ -66,6 +66,12 @@ What doesn't work:
 - Downloading chapters
 - Sites that show a Cloudflare check, or that need you to log in on their web page
 - Plugins that need a JavaScript feature called `BigInt`. They show **Failed to load**
+- A few chapters, because their plugin needs a feature that the app's JavaScript engine blocks
 
-If a plugin update moves to a new website address, its novels show up as new. Favorites and reading
-history you already have stay with the old address.
+If a plugin update moves to a new website address, its novels show up as new. Favorites you already
+have still open, but chapters you already read there can show as unread.
+
+Removing a repo link keeps the plugins you installed from it, and the app still trusts that repo.
+
+Android's cloud backup leaves out plugins and their settings, because they can hold logins. Install
+your plugins again after you restore a backup.
