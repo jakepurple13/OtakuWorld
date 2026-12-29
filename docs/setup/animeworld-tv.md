@@ -258,7 +258,7 @@ On the TV, go to **Settings › Account and sync › Sync account** and pick one
   **Your sync account** on. You can turn the rest off. The phone has to be signed in to sync with an
   email and password.
 - **Type it with the remote:** type the project address, the project key, your email, and your
-  password. A linked phone can type them for you.
+  password. A linked device can type them for you.
 
 **Sync now** and **What syncs** are on the same page. Your place in an episode and the TV's
 **History** don't sync.

@@ -137,7 +137,7 @@ internal fun SignInContent(saved: SavedProject?, state: AccountWorkState, action
 
     AccountPage(
         title = "Sign in to sync",
-        text = "A linked phone can type for you: AnimeWorld on it offers that while one of these is open.",
+        text = "A linked device can type for you: AnimeWorld on it offers that while one of these is open.",
         rows = if (saved == null) emptyList() else listOf(
             field(SignInField.Address),
             field(SignInField.Key, shown = shortKey(key)),

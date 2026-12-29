@@ -71,7 +71,7 @@ import org.robolectric.shadows.ShadowLog
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
-private const val HINT = "Or type on your phone"
+private const val HINT = "Or type on a linked device"
 
 /** The TV's fields and real connections of phones. */
 @RunWith(RobolectricTestRunner::class)

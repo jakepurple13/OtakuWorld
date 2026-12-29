@@ -179,7 +179,7 @@ private fun PhoneHint() {
     val field by typing.field.collectAsState()
     if (phones.isEmpty() || field == null) return
     Text(
-        "Or type on your phone",
+        "Or type on a linked device",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 12.dp),

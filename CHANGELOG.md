@@ -194,8 +194,6 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 #### Bug Fixes
 
-- When you jump in the remote of a linked TV, the position no longer snaps back for a moment
-- The remote's timeline no longer looks full while an episode opens on the TV
 - The old Aniyomi bridge no longer crashes AnimeWorld on your phone or TV when it is installed. The app
   runs Aniyomi extensions itself, so you can uninstall the bridge in **Extensions**
   ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
