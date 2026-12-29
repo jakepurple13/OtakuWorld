@@ -194,7 +194,7 @@ class ChapterTranslationRunTest {
 
     @Test
     fun `a fully saved chapter opens without a translator, packs or detection`() = runTest {
-        val whole = saved("a" to SavedBlock("saved a"), complete = true)
+        val whole = saved("a" to SavedBlock("saved a"), complete = true).copy(detected = true)
         store.save(whole)
         packs.missing = listOf(TranslatorPack("ja", "Japanese pack"))
 

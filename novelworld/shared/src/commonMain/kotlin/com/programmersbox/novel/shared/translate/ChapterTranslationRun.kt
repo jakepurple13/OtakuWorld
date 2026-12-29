@@ -80,6 +80,9 @@ class ChapterTranslationRun(
     /** The language the texts in [states] were translated from. Null while [target]'s text isn't loaded. */
     private var textSource: String? = null
 
+    /** Whether detection said so. If not, [textSource] was stated and auto-detect can't trust the texts. */
+    private var textDetected = false
+
     /** What the store holds. */
     private var saved: SavedChapter? = null
 
@@ -88,9 +91,6 @@ class ChapterTranslationRun(
 
     /** The language detection found; only [run] uses it. */
     private var detected: String? = null
-
-    /** The last language used was stated, not detected, so auto-detect can't trust the texts; only [run] uses it. */
-    private var stated = false
 
     /** Auto-detect is on for texts of a stated language and hasn't confirmed it yet. */
     private var unconfirmed = false
@@ -183,16 +183,13 @@ class ChapterTranslationRun(
     ): RunStatus {
         val targetLang = target.normalizeLang().primaryLang()
         val known = requested ?: detected
-        if (requested != null) {
-            stated = true
-            _found.value = null
-        }
+        if (requested != null) _found.value = null
         if (known == targetLang) return sameLanguage(known, target, requested)
-        val unsure = known == null && stated
-        writing.withLock {
-            unconfirmed = unsure
-            open(target, known)
-            if (requested == null) _found.value = textSource.takeIf { !unsure }
+        val unsure = writing.withLock {
+            open(target, known, detected = requested == null)
+            unconfirmed = known == null && textSource != null && !textDetected
+            if (requested == null) _found.value = textSource.takeIf { !unconfirmed }
+            unconfirmed
         }
         if (pending().isEmpty() && !unsure) return RunStatus.Finished
 
@@ -200,18 +197,16 @@ class ChapterTranslationRun(
             ?: guarded { translating.withLock { translator.detectLanguage(detectionSample(blocks)) } }
                 .getOrElse { return it.stopped() }
                 .let(::statedLanguage)
-                ?.also {
-                    detected = it
-                    stated = false
-                }
+                ?.also { detected = it }
             // Not recognised this time: the saved text says what it was
             ?: writing.withLock { textSource }
             ?: return RunStatus.UnknownLanguage
         if (language == targetLang) return sameLanguage(language, target, requested)
-        writing.withLock {
+        // Saved at once: a chapter that lost texts isn't complete any more, and a confirmed language needs no other check
+        change {
             unconfirmed = false
-            use(language)
-            if (requested == null) _found.value = language
+            use(language, detected = requested == null && detected != null)
+            if (requested == null) _found.value = language.takeIf { textDetected }
         }
         if (pending().isEmpty()) return RunStatus.Finished
         translating.withLock { preparePacks(language, target) }?.let { return it }
@@ -327,8 +322,11 @@ class ChapterTranslationRun(
         }
     }
 
-    /** Loads [target]'s saved text, or keeps what is here, without what [source] makes out of date. */
-    private suspend fun open(target: String, source: String?) {
+    /**
+     * Loads [target]'s saved text, or keeps what is here, without what [source] makes out of date. [detected]: whether
+     * detection found [source].
+     */
+    private suspend fun open(target: String, source: String?, detected: Boolean) {
         if (this.target != target || textSource == null) {
             var loaded: SavedChapter? = null
             bestEffort("loaded") { loaded = store.load(itemUrl, chapterUrl, target) }
@@ -336,18 +334,20 @@ class ChapterTranslationRun(
             saved = loaded
             val usable = if (source == null) loaded else loaded?.validFor(source)
             textSource = usable?.source ?: source
+            textDetected = usable?.detected == true || source != null && detected
             show(usable?.blocks.orEmpty())
         } else if (source != null) {
-            use(source)
+            use(source, detected)
         }
     }
 
     /** The texts are from [source] from now on. Those from another language go, unless edited. */
-    private fun use(source: String) {
+    private fun use(source: String, detected: Boolean) {
         val current = snapshot()
         val kept = current?.validFor(source)
         if (kept != null && kept !== current) show(kept.blocks)
         textSource = kept?.source ?: source
+        textDetected = kept?.detected == true || detected
     }
 
     private fun show(texts: Map<String, SavedBlock>) = blocks.forEach { block ->
@@ -374,6 +374,7 @@ class ChapterTranslationRun(
             target = target,
             blocks = texts,
             complete = texts.size == blocks.size,
+            detected = textDetected,
         )
     }
 

@@ -148,6 +148,7 @@ class NovelTranslationControllerTest {
 
     private fun TestScope.reader(
         worker: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
+        store: NovelTranslationStore = this@NovelTranslationControllerTest.store,
     ): NovelTranslationController {
         val main = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext.job) + main)
@@ -457,6 +458,162 @@ class NovelTranslationControllerTest {
         assertEquals("ja" to "en", translator.pairs.last())
         assertEquals("ja", reader.languages.value?.detected)
         assertTrue(detected.none { it == "ko" })
+    }
+
+    /** Files in a folder of their own. Each [reopened] reads them like a new start of the app. */
+    private class Files(private val io: CoroutineDispatcher) {
+        val dir: File = createTempDirectory("novel-languages").toFile()
+        fun reopened() = DiskNovelTranslationStore(dir.path, io = io)
+        fun chapter(url: String) = dir.walk().single { it.isFile && it.name != "index.json" && "\"chapterUrl\":\"$url\"" in it.readText() }
+    }
+
+    private fun onDisk(test: suspend TestScope.(Files) -> Unit) = runTest {
+        val files = Files(StandardTestDispatcher(testScheduler))
+        try {
+            test(files)
+        } finally {
+            files.dir.deleteRecursively()
+        }
+    }
+
+    /** Translates [urls], of blocks "<url>0" and "<url>1", in a reader that then closes. The second block of each is edited. */
+    private suspend fun TestScope.readBefore(files: Files, source: String?, vararg urls: String) {
+        remembered(source = source ?: "auto")
+        nextSwitch.value = false
+        val reader = reader(store = files.reopened()).also { it.open() }
+        for (url in urls) {
+            reader.show(chapter(url, "${url}0", "${url}1"), null)
+            settle()
+            reader.edit(1, "mine")
+            settle()
+        }
+        reader.job.cancelAndJoin()
+        translator.calls.clear()
+        translator.detections = 0
+    }
+
+    private suspend fun NovelTranslationStore.complete() = completeTargets(ITEM).first()
+
+    @Test
+    fun `auto-detect picked in one chapter checks the others saved with a stated language`() = onDisk { files ->
+        readBefore(files, "ko", "a", "b")
+        val store = files.reopened()
+        val reader = reader(store = store).also { it.open() }
+        reader.show(chapter("b", "b0", "b1"), null)
+        settle()
+        assertEquals(emptyList(), translator.calls)
+        reader.setLanguages(null, "en", remember = true)
+        settle()
+        assertEquals(listOf("b0"), translator.calls)
+
+        val gate = CompletableDeferred<Unit>()
+        translator.reply = { gate.await(); "$it?" }
+        reader.show(chapter("a", "a0", "a1"), null)
+        settle()
+        assertEquals(BlockState.Working, reader.block(0).value)
+        // Not complete any more, so Details doesn't say so
+        assertEquals(mapOf("b" to setOf("en")), store.complete())
+        gate.complete(Unit)
+        settle()
+        assertEquals("a0?", reader.text(0))
+        assertEquals(BlockState.Done("mine", edited = true), reader.block(1).value)
+        assertEquals("ja" to "en", translator.pairs.last())
+        assertEquals("ja", reader.languages.value?.detected)
+        assertEquals(listOf("b0", "a0"), translator.calls)
+        assertEquals(2, translator.detections)
+        assertEquals(mapOf("a" to setOf("en"), "b" to setOf("en")), store.complete())
+        assertEquals(mapOf("a" to setOf("en"), "b" to setOf("en")), files.reopened().complete())
+    }
+
+    @Test
+    fun `a stated language that detection confirms is only checked once`() = onDisk { files ->
+        readBefore(files, "ja", "a")
+        packs.asked.clear()
+        remembered(source = "auto")
+        for (time in 1..2) {
+            val store = files.reopened()
+            val reader = reader(store = store).also { it.open() }
+            reader.show(chapter("a", "a0", "a1"), null)
+            settle()
+            assertEquals("a0!", reader.text(0))
+            assertEquals("mine", reader.text(1))
+            assertEquals(RunStatus.Finished, reader.status.value)
+            assertEquals("ja", reader.languages.value?.detected)
+            assertEquals(1, translator.detections, "after $time")
+            assertEquals(mapOf("a" to setOf("en")), store.complete())
+            reader.job.cancelAndJoin()
+        }
+        assertEquals(emptyList(), translator.calls)
+        assertEquals(emptyList(), packs.asked)
+    }
+
+    @Test
+    fun `a chapter whose language was detected opens without detection`() = onDisk { files ->
+        readBefore(files, null, "a")
+        // Stating the same language doesn't make it less sure
+        readBefore(files, "ja", "a")
+        remembered(source = "auto")
+        packs.asked.clear()
+        val reader = reader(store = files.reopened()).also { it.open() }
+        reader.show(chapter("a", "a0", "a1"), null)
+        settle()
+        assertEquals("a0!", reader.text(0))
+        assertEquals(RunStatus.Finished, reader.status.value)
+        assertEquals(0, translator.detections)
+        assertEquals(emptyList(), translator.calls)
+        assertEquals(emptyList(), packs.asked)
+    }
+
+    @Test
+    fun `a file that doesn't say where its language is from counts as stated`() = onDisk { files ->
+        readBefore(files, null, "a")
+        val file = files.chapter("a")
+        val old = file.readText().replace(Regex(""","detected":(true|false)"""), "")
+        assertFalse("detected" in old)
+        file.writeText(old)
+        remembered(source = "auto")
+        for (time in 1..2) {
+            val reader = reader(store = files.reopened()).also { it.open() }
+            reader.show(chapter("a", "a0", "a1"), null)
+            settle()
+            assertEquals("a0!", reader.text(0))
+            assertEquals(1, translator.detections, "after $time")
+            reader.job.cancelAndJoin()
+        }
+        assertEquals(emptyList(), translator.calls)
+    }
+
+    @Test
+    fun `a detection that fails keeps the saved text and its file`() = onDisk { files ->
+        readBefore(files, "ko", "a")
+        remembered(source = "auto")
+        val before = files.chapter("a").readText()
+        // It throws, then doesn't recognise the language
+        for (failure in listOf(IllegalStateException("no"), null)) {
+            translator.onDetect = { failure?.let { throw it } }
+            translator.detected = null
+            val store = files.reopened()
+            val reader = reader(store = store).also { it.open() }
+            reader.show(chapter("a", "a0", "a1"), null)
+            settle()
+            assertEquals("a0!", reader.text(0))
+            assertEquals("mine", reader.text(1))
+            assertNull(reader.languages.value?.detected)
+            if (failure != null) assertIs<RunStatus.Stopped>(reader.status.value)
+            reader.job.cancelAndJoin()
+            assertEquals(before, files.chapter("a").readText())
+            assertEquals(mapOf("a" to setOf("en")), store.complete())
+        }
+        assertEquals(2, translator.detections)
+
+        // Works the next time
+        translator.onDetect = {}
+        translator.detected = "ja"
+        val reader = reader(store = files.reopened()).also { it.open() }
+        reader.show(chapter("a", "a0", "a1"), null)
+        settle()
+        assertEquals(listOf("a0"), translator.calls)
+        assertEquals("ja", reader.languages.value?.detected)
     }
 
     @Test

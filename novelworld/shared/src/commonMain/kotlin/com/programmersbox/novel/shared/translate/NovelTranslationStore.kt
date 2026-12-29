@@ -18,6 +18,8 @@ data class SavedChapter(
     val target: String,
     val blocks: Map<String, SavedBlock>,
     val complete: Boolean,
+    /** Auto-detect found [source] or confirmed it. Otherwise it was stated, so auto-detect checks it first. */
+    val detected: Boolean = false,
 )
 
 data class StoreUsage(val chapters: Int, val bytes: Long)
@@ -38,4 +40,4 @@ interface NovelTranslationStore {
 /** The saved text usable for [source]: other languages' unedited blocks are dropped and the chapter is then incomplete. */
 fun SavedChapter.validFor(source: String): SavedChapter =
     if (this.source.normalizeLang().primaryLang() == source.normalizeLang().primaryLang()) this
-    else copy(source = source, blocks = blocks.filterValues { it.edited }, complete = false)
+    else copy(source = source, blocks = blocks.filterValues { it.edited }, complete = false, detected = false)
