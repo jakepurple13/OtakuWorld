@@ -6,7 +6,6 @@ pluginManagement {
         maven("https://jitpack.io")
         //maven { url "https://dl.bintray.com/piasy/maven" }
         maven("https://oss.sonatype.org/content/repositories/snapshots")
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
     }
 }
 dependencyResolutionManagement {
@@ -18,7 +17,6 @@ dependencyResolutionManagement {
         maven { url = uri("https://s01.oss.sonatype.org/content/repositories/snapshots") }
         maven("https://www.jitpack.io")
         maven("https://oss.sonatype.org/content/repositories/snapshots/")
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
         maven("https://jogamp.org/deployment/maven")
     }
 
