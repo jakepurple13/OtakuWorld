@@ -35,7 +35,8 @@ class SourceUpdateChecker(
         koinCrashReporter().setKey("last_worker", "SourceUpdateChecker")
         return try {
             val packageManager = applicationContext.packageManager
-            if (sourceRepository.list.isEmpty()) {
+            // The saved scripts can be in the list before the packages are, so also ask whether those have loaded
+            if (sourceRepository.list.isEmpty() || !sourceRepository.hasLoaded.value) {
                 sourceLoader.blockingLoad()
             }
             val remoteSources = otakuWorldCatalog.getRemoteSources() +
