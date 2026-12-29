@@ -72,6 +72,7 @@ import com.programmersbox.anime.shared.videochoice.serverLabels
 import com.programmersbox.anime.shared.videoplayer.formatPlayerTime
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
+import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
@@ -223,6 +224,7 @@ internal fun <T : Any> LoadingPage(step: T?, content: @Composable (T) -> Unit) {
     val active by rememberUpdatedState(step != null)
     val shown = rememberWhile(step != null, step)
     val isTopPage = LocalIsTopPage.current
+    val tracker = LocalTvFocusTracker.current
     val isOnTop = remember(isTopPage) { { active && isTopPage() } }
     AnimatedVisibility(step != null, enter = fadeIn(tween(LOADING_FADE_MILLIS)), exit = fadeOut(tween(LOADING_FADE_MILLIS))) {
         if (shown == null) return@AnimatedVisibility
@@ -234,7 +236,7 @@ internal fun <T : Any> LoadingPage(step: T?, content: @Composable (T) -> Unit) {
                     // An air mouse could click the page underneath
                     .then(if (step != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
                     .ignoreHeldOk(step, IGNORE_OK_MILLIS)
-                    .focusProperties { onExit = { if (isOnTop()) cancelFocusChange() } }
+                    .focusProperties { onExit = { if (isOnTop() && !tracker.isCovered) cancelFocusChange() } }
                     .focusGroup(),
             ) {
                 content(shown)

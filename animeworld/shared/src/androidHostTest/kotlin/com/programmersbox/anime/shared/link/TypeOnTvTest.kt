@@ -71,7 +71,7 @@ class TypeOnTvTest {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     private val finder = FakeFinder()
-    private val link = TvLink(tvs, finder, scope, "Pixel 9", retryAfter = listOf(1.milliseconds), localAddress = { it })
+    private val link = TvLink(tvs, finder, scope, { "Pixel 9" }, retryAfter = listOf(1.milliseconds), localAddress = { it })
     private val tv = TestTv(scope)
     private val notifier = DefaultInAppNotifier(main)
     private var isWatching by mutableStateOf(false)

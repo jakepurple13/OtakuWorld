@@ -142,10 +142,12 @@ class TvAppearanceTest {
 
     /** Lets the look do what it shouldn't. Twice, because one look can lead to another. */
     private fun settle() {
-        compose.waitForIdle()
+        // Not `waitForIdle`, which waits two seconds for content: these tests show none
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
         repeat(2) {
             runDefaultDispatcher()
-            compose.waitForIdle()
+            main.idle()
         }
     }
 
@@ -166,7 +168,7 @@ class TvAppearanceTest {
             apply!!()
             assertShown(green)
         }
-        compose.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
         assertShown(green)
         assertEquals(start, storedLook())
         disk.gate.complete(Unit)

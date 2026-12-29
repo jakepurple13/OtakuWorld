@@ -56,6 +56,12 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.LinkInvite
+import com.programmersbox.anime.shared.link.openAsPhone
+import com.programmersbox.anime.shared.link.OpenResult
+import com.programmersbox.anime.shared.link.MatchRequest
+import com.programmersbox.anime.shared.link.MatchConfirmed
+import com.programmersbox.anime.shared.link.LinkMode
+import com.programmersbox.anime.shared.link.LINK_PATH
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.OpenTv
@@ -93,6 +99,7 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkServerTest
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.LinkedPhonesKey
@@ -256,6 +263,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -472,7 +483,7 @@ class TvRootTest {
     private val phone = TvLink(
         LinkedTvs(TestPreferences().let { store -> { store } }),
         object : TvFinder { override val open = MutableStateFlow(emptyList<OpenTv>()) },
-        phoneScope, "Pixel 9", localAddress = { it },
+        phoneScope, { "Pixel 9" }, localAddress = { it },
     )
 
     @After
@@ -824,7 +835,7 @@ class TvRootTest {
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Account and sync"))
-        waitFor(isFocused() and hasText("No linked phones"))
+        waitFor(isFocused() and hasText("No linked devices"))
         assertEquals(TvDestination.Settings.key, actions.backStack.last())
 
         compose.pressBack()
@@ -864,12 +875,12 @@ class TvRootTest {
         compose.press(Key.DirectionRight)
         waitFor(isFocused() and hasText("Sync account") and hasText("Not signed in"))
         compose.press(Key.DirectionDown, times = 2)
-        waitFor(isFocused() and hasText("Linked phones"))
+        waitFor(isFocused() and hasText("Linked devices"))
         ok()
         waitForFocus("Link a phone")
         assertEquals(listOf(TvHome, Screen.Settings, LinkedPhonesKey), actions.backStack.toList())
         compose.pressBack()
-        waitForFocus("Linked phones")
+        waitForFocus("Linked devices")
 
         compose.pressBack()
         waitForFocus("Account and sync")
@@ -1664,6 +1675,7 @@ class TvRootTest {
         compose.runUntil { pages.isReady.value }
         navigation.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
         pages.openOnTop { navigation.goToDailyOverview() }
+        showNothing()
         compose.waitForIdle()
         navigation.popBackStack()
         compose.waitForIdle()
@@ -1682,6 +1694,7 @@ class TvRootTest {
         front.textPanels++
         var isDropped = false
         pages.openOnTop(onDropped = { isDropped = true }) { navigation.goToDailyOverview() }
+        showNothing()
         compose.waitForIdle()
         assertEquals(listOf<NavKey>(TvHome), navigation.backStack.toList())
         front.textPanels--
@@ -1699,9 +1712,13 @@ class TvRootTest {
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
         pages.openOnTop { navigation.goToDailyOverview() }
         compose.runUntil { pages.isReady.value }
+        showNothing()
         compose.waitForIdle()
         assertEquals(listOf<NavKey>(WelcomeKey), navigation.backStack.toList())
     }
+
+    /** For tests without a page. `waitForIdle` waits two seconds for content when there is none. */
+    private fun showNothing() = compose.setContent {}
 
     /** The page that the next start of the app begins with. */
     private fun nextStart(): NavKey {
@@ -1931,6 +1948,7 @@ class TvRootTest {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        showNothing()
         compose.waitForIdle()
         assertFalse(pages.isReady.value)
         navigation.navigate(Screen.RecentScreen)
@@ -1959,6 +1977,7 @@ class TvRootTest {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        showNothing()
         compose.waitForIdle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
         compose.runUntil { pages.isReady.value }
@@ -1979,6 +1998,7 @@ class TvRootTest {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())
         val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use(), onboarding(navigation))
+        showNothing()
         compose.waitForIdle()
         assertFalse(pages.isReady.value)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
@@ -3094,6 +3114,99 @@ class TvRootTest {
         compose.pressBack()
         waitForFocus("Hoshi")
         compose.onNodeWithText("Continue setup").assertDoesNotExist()
+    }
+
+    // endregion
+
+    // region The question about a computer
+
+    /** Runs [block] with the first second of the question over. Its channel is the computer's. */
+    private fun whileAComputerAsks(block: (OpenResult.Open) -> Unit) {
+        server.mayAsk = { true }
+        server.start("127.0.0.1")
+        val client = HttpClient(CIO) { install(WebSockets) }
+        try {
+            val computer = phoneScope.async {
+                val session = client.webSocketSession(host = "127.0.0.1", port = server.port!!, path = LINK_PATH)
+                val opened = openAsPhone(LinkServerTest.KtorTransport(session), "mac", LinkMode.Match, null) as OpenResult.Open
+                opened.also { it.channel.send(MatchRequest("MacBook")) }
+            }
+            waitForFocus("Don't link")
+            compose.passTime(1_000)
+            block(computer.getCompleted())
+        } finally {
+            client.close()
+        }
+    }
+
+    private fun awaitNoQuestion() = compose.runUntil {
+        server.question.value == null && compose.onAllNodes(hasText("Link this computer?")).fetchSemanticsNodes().isEmpty()
+    }
+
+    // The open menu holds on to its focus, and everything else has to wait for it
+    @Test
+    fun a_computer_asks_over_the_open_menu() {
+        showHome("Hoshi 0")
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        waitForFocus("Search")
+        whileAComputerAsks { opened ->
+            compose.onNodeWithText(opened.match!!.number).assertIsDisplayed()
+            compose.onNodeWithText("“MacBook”").assertIsDisplayed()
+            compose.press(Key.DirectionRight)
+            waitForFocus("Link")
+            ok()
+            waitFor(hasText("Now confirm on the computer."))
+            runBlocking { opened.channel.send(MatchConfirmed) }
+            compose.runUntil { server.connected.value == setOf("mac") }
+            awaitNoQuestion()
+            waitForFocus("Search")
+            assertEquals(listOf(TvHome), actions.backStack.toList())
+        }
+    }
+
+    // The source of a download can answer at any time
+    @Test
+    fun the_choice_of_a_server_waits_under_the_question() {
+        hoshi.qualities = listOf("1080p", "720p")
+        showHome("Hoshi 0")
+        whileAComputerAsks {
+            val show = runBlocking { hoshi.itemInfo(hoshi.recent(1).first()) }
+            phoneScope.launch { anime.episodeLoader.load(EpisodeAction.Download, show.chapters.first(), show, onResolved = {}) }
+            compose.runUntil { anime.episodeLoader.state?.step is EpisodeLoadStep.ChooseSource }
+            waitFor(hasText("1080p"))
+            compose.passTime(1_000)
+            waitForFocus("Don't link")
+            compose.press(Key.DirectionDown)
+            waitForFocus("Don't link")
+            compose.press(Key.DirectionRight)
+            waitForFocus("Link")
+
+            compose.pressBack()
+            awaitNoQuestion()
+            assertTrue(anime.episodeLoader.state?.step is EpisodeLoadStep.ChooseSource)
+            waitForFocus("1080p")
+            compose.pressBack()
+            waitForFocus("Hoshi 0")
+            compose.runUntil { anime.episodeLoader.state == null }
+        }
+    }
+
+    @Test
+    fun a_page_that_opens_under_the_question_gets_its_focus_afterwards() {
+        showHome("Hoshi 0")
+        whileAComputerAsks {
+            compose.runOnUiThread { actions.navigate(LinkedPhonesKey) }
+            waitFor(hasText("Link a phone"))
+            compose.passTime(1_000)
+            waitForFocus("Don't link")
+            ok()
+            awaitNoQuestion()
+            waitForFocus("Link a phone")
+            assertEquals(listOf(TvHome, LinkedPhonesKey), actions.backStack.toList())
+            compose.pressBack()
+            waitForFocus("Hoshi 0")
+        }
     }
 
     // endregion

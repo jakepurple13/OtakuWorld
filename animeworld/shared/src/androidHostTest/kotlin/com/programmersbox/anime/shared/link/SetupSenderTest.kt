@@ -51,7 +51,7 @@ class SetupSenderTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     private val finder = FakeFinder()
-    private val link = TvLink(tvs, finder, scope, "Pixel 9", retryAfter = listOf(1.milliseconds), localAddress = { it })
+    private val link = TvLink(tvs, finder, scope, { "Pixel 9" }, retryAfter = listOf(1.milliseconds), localAddress = { it })
     private val tv = TestTv(scope)
     private val folder by lazy { File(temporary.root, "setup") }
 

@@ -2,7 +2,7 @@ package com.programmersbox.animeworldtv.settings.sections
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,16 +23,16 @@ import org.koin.compose.koinInject
 internal object AccountSection : SectionContent {
     @Composable
     override fun state(): String? {
-        val phones = when (val count = koinInject<LinkedPhones>().collectPhones()?.size) {
+        val devices = when (val count = koinInject<LinkedPhones>().collectPhones()?.size) {
             null -> return null
-            0 -> "No linked phones"
-            1 -> "1 linked phone"
-            else -> "$count linked phones"
+            0 -> "No linked devices"
+            1 -> "1 linked device"
+            else -> "$count linked devices"
         }
         return when (koinInject<SyncSignIn>().rememberAccount()) {
-            is SyncAccount.SignedIn -> "Signed in · $phones"
-            is SyncAccount.Expired -> "Sign in again · $phones"
-            else -> phones
+            is SyncAccount.SignedIn -> "Signed in · $devices"
+            is SyncAccount.Expired -> "Sign in again · $devices"
+            else -> devices
         }
     }
 
@@ -61,9 +61,9 @@ internal object AccountSection : SectionContent {
                 ) { navActions.navigate(StatisticsKey) },
                 OpenRow(
                     key = "linkedPhones",
-                    title = "Linked phones",
-                    detail = "Phones that can set up this TV, play on it and type for it",
-                    icon = Icons.Default.Smartphone,
+                    title = "Linked devices",
+                    detail = "Phones and computers that can play on this TV and type for it",
+                    icon = Icons.Default.Devices,
                 ) { navActions.navigate(LinkedPhonesKey) },
             ),
             modifier,

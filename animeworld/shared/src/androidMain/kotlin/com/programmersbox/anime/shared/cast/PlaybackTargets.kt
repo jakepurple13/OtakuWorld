@@ -16,21 +16,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
 
-/** The linked TVs, as one player. */
-interface TvTarget : RemotePlayer {
-    /** A search for more goes on while this is collected. */
-    val openTvs: StateFlow<List<LinkedTv>>
-
-    /** As [openTvs], as far as it is known without that search. */
-    val knownTvs: StateFlow<List<LinkedTv>>
-
-    /**
-     * Starts a session with a TV. When this returns, [state] is `Connecting` or `Connected`, and it stays one of them until
-     * the session is over: any other state gives the controls back to Chromecast.
-     */
-    fun choose(deviceId: String)
-}
-
 /** The one everything uses: the linked TV while it is chosen, otherwise Chromecast. */
 class PlaybackTargets(
     private val chromecast: RemotePlayer,

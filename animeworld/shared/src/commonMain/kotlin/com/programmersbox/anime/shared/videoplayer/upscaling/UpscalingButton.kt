@@ -243,7 +243,7 @@ internal fun UpscalingPanel(
 }
 
 /** Right-aligns the popup to the anchor; below it or above it. [onOrigin] gets the nearest corner. */
-private class AnchoredPositionProvider(
+internal class AnchoredPositionProvider(
     private val below: Boolean,
     private val onOrigin: (TransformOrigin) -> Unit,
 ) : PopupPositionProvider {

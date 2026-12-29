@@ -88,7 +88,7 @@ internal class LinkSocket private constructor(
     }
 
     companion object {
-        /** Null if whoever is there doesn't ask for [LINK_PATH] as a WebSocket. There is no timeout. */
+        /** Null if whoever is there doesn't ask for [LINK_PATH] as a WebSocket, or is a web page. There is no timeout. */
         suspend fun accept(socket: Socket, context: CoroutineContext, silence: Duration): LinkSocket? {
             val input = socket.openReadChannel()
             val output = socket.openWriteChannel()
@@ -96,7 +96,10 @@ internal class LinkSocket private constructor(
             var key: String? = null
             repeat(MAX_HEADERS) {
                 val header = input.readLineStrict(MAX_LINE) ?: return null
-                if (header.substringBefore(':').equals("Sec-WebSocket-Key", ignoreCase = true)) key = header.substringAfter(':').trim()
+                val name = header.substringBefore(':')
+                // Browsers let any web page connect to any address, and always say which page it is. The apps never send it.
+                if (name.equals("Origin", ignoreCase = true)) return null
+                if (name.equals("Sec-WebSocket-Key", ignoreCase = true)) key = header.substringAfter(':').trim()
                 if (header.isNotEmpty()) return@repeat
 
                 output.writeStringUtf8(

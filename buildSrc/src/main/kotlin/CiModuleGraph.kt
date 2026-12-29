@@ -60,10 +60,16 @@ private val ciTargets = mapOf(
 /** Runtime classpath CI builds for Android apps (the noFirebase release APK). */
 private const val ANDROID_APP_CLASSPATH = "noFirebaseReleaseRuntimeClasspath"
 
+/** The one Android app whose own unit tests CI runs. It names that task after its flavor and build type. */
+private const val TV_APP = ":animeworldtv"
+private const val TV_TEST_TASK = "testNoFirebaseDebugUnitTest"
+private const val TV_TEST_CLASSPATH = "noFirebaseDebugUnitTestRuntimeClasspath"
+
 /** Test tasks the unit_tests and ios_check workflows run, with the platform each one exercises. */
 private val ciTestTasks = mapOf(
     "jvmTest" to "desktop",
     "testAndroidHostTest" to "android",
+    TV_TEST_TASK to "android",
     "iosSimulatorArm64Test" to "ios",
 )
 
@@ -89,6 +95,9 @@ fun Project.registerCiModuleGraph() {
                     sub.provider { sub.ciTestConfiguration("testAndroidHostTest", KotlinPlatformType.androidJvm) }
                 )
             )
+            if (sub.path == TV_APP) {
+                tvTestClasspath.set(sub.ciClasspath(sub.provider { TV_TEST_CLASSPATH }))
+            }
             iosTestClasspath.set(sub.ciClasspath(sub.provider { sub.ciIosConfiguration("test") }))
             output.set(sub.layout.buildDirectory.file("ci/module-graph-part.json"))
         }
@@ -238,6 +247,7 @@ abstract class CiModuleGraphPartTask : DefaultTask() {
     @get:Input @get:Optional abstract val appClasspath: Property<ResolvedComponentResult>
     @get:Input @get:Optional abstract val jvmTestClasspath: Property<ResolvedComponentResult>
     @get:Input @get:Optional abstract val androidHostTestClasspath: Property<ResolvedComponentResult>
+    @get:Input @get:Optional abstract val tvTestClasspath: Property<ResolvedComponentResult>
     @get:Input @get:Optional abstract val iosTestClasspath: Property<ResolvedComponentResult>
     @get:OutputFile abstract val output: RegularFileProperty
 
@@ -252,6 +262,9 @@ abstract class CiModuleGraphPartTask : DefaultTask() {
                 "platform" to ciTestTasks.getValue("testAndroidHostTest"),
                 "modules" to it.projectPaths(),
             )
+        }
+        tvTestClasspath.orNull?.let {
+            tests[TV_TEST_TASK] = mapOf("platform" to ciTestTasks.getValue(TV_TEST_TASK), "modules" to it.projectPaths())
         }
         iosTestClasspath.orNull?.let {
             tests["iosSimulatorArm64Test"] = mapOf(

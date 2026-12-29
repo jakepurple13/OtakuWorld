@@ -239,6 +239,7 @@ class AccountScreenTest {
         val phones = LinkedPhones(TestPreferences().let { store -> { store } })
         runBlocking {
             phones.add(LinkedPhone("a", "Fold", "token", "secret", 0))
+            phones.add(LinkedPhone("c", "Mac", "token", "secret", 0, isComputer = true))
             phones.add(LinkedPhone("b", "Pixel 9", "token", "secret", 0))
         }
         val connected = MutableStateFlow(emptySet<String>())
@@ -252,7 +253,13 @@ class AccountScreenTest {
         waitForFocus("Sign in with your phone")
         ok()
         assertEquals(listOf("code"), calls)
-        connected.value = setOf("b")
+        // A computer can't set up the TV
+        connected.value = setOf("c")
+        compose.waitForIdle()
+        ok()
+        compose.waitForIdle()
+        assertEquals(listOf("code", "code"), calls)
+        connected.value = setOf("c", "b")
         compose.waitForIdle()
         ok()
         compose.runUntil { shows("Sign in with Pixel 9") }

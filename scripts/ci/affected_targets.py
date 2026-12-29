@@ -29,7 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GRAPH = REPO_ROOT / "ci" / "module-graph.json"
 
 ALL = ("android", "desktop", "ios")
-FULL_TEST_TASKS = "jvmTest testAndroidHostTest"
+# The TV app is the only Android app whose own tests run in CI, and its task has a name of its own
+FULL_TEST_TASKS = "jvmTest testAndroidHostTest :animeworldtv:testNoFirebaseDebugUnitTest"
 # Kept apart from the other test tasks: it needs macOS, so ios_check.yaml runs it.
 IOS_TEST_TASK = "iosSimulatorArm64Test"
 

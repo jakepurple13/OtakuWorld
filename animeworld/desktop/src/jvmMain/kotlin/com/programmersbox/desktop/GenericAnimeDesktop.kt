@@ -4,6 +4,7 @@ import com.programmersbox.anime.shared.onboarding.animeOnboardingConfig
 import com.programmersbox.anime.shared.onboarding.playerSetupStep
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DesktopMac
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
@@ -14,40 +15,73 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.cast.CastRequest
+import com.programmersbox.anime.shared.cast.DesktopTv
+import com.programmersbox.anime.shared.cast.downloadCastRequest
+import com.programmersbox.anime.shared.cast.streamCastRequest
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
+import com.programmersbox.anime.shared.link.DesktopTvRoute
+import com.programmersbox.anime.shared.link.DesktopTvScreen
 import com.programmersbox.anime.shared.videoexport.VideoExportRoute
 import com.programmersbox.anime.shared.videoexport.VideoExportScreen
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
+import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.videoplayer.DesktopPlayerSettings
 import com.programmersbox.anime.shared.videoplayer.VideoPlayerUi
+import com.programmersbox.anime.shared.videoplayer.buildSubtitleTracks
 import com.programmersbox.anime.shared.videos.FreeUpSpaceRoute
 import com.programmersbox.anime.shared.videos.FreeUpSpaceScreen
 import com.programmersbox.anime.shared.videos.LibraryFoldersRoute
+import com.programmersbox.anime.shared.videos.SharedVideoContent
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.anime.shared.videos.ViewVideoScreen
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.tabs.navigationItem
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.sharedtools.SearchRegistryItem
+import com.programmersbox.sharedtools.SettingSearchItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+
+class AnimeDesktopSearchItems : SearchRegistryItem {
+    override fun addSearchItems() = listOf(
+        SettingSearchItem(
+            displayName = "TV",
+            keywords = listOf("link a tv", "android tv", "google tv", "television"),
+            breadcrumb = listOf(Screen.Settings),
+            targetScreen = DesktopTvRoute,
+            highlightKey = "tv",
+        ),
+    )
+}
 
 open class GenericAnimeDesktop(
     appConfig: AppConfig,
     private val episodeDownloads: EpisodeDownloadQueue,
     private val storageHolder: StorageHolder,
     private val notifier: DesktopNotifier,
+    private val tv: DesktopTv,
+    private val subtitleSettings: SubtitleSettingsRepository,
+    private val generatedSubtitles: SubtitleFallbackDirs,
 ) : GenericSharedAnime(appConfig = appConfig), PlatformGenericInfo {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,24 +117,55 @@ open class GenericAnimeDesktop(
         infoModel: KmpInfoModel,
         seedColor: Int?,
     ) {
+        val screen = VideoScreen(
+            showPath = storage.link.orEmpty(),
+            showName = model.name,
+            downloadOrStream = false,
+            referer = storage.headers["referer"] ?: storage.source.orEmpty(),
+            seedColor = seedColor,
+            episodeUrl = model.url,
+            itemUrl = infoModel.url,
+            episodeName = model.name,
+            source = runCatching { model.source.serviceName }.getOrNull(),
+        )
+        if (tv.isCasting) {
+            scope.launch {
+                tv.play(null) {
+                    streamCastRequest(storage, screen, infoModel.title, infoModel.imageUrl, 0, defaultSubtitle(storage.subtitles))
+                }
+            }
+            episodeLoader.finishHandoff()
+            return
+        }
         storageHolder.storageModel = storage
         storageHolder.showTitle = infoModel.title
         storageHolder.posterUrl = infoModel.imageUrl
         storageHolder.showUrl = infoModel.url
-        navController.navigate(
-            VideoScreen(
-                showPath = storage.link.orEmpty(),
-                showName = model.name,
-                downloadOrStream = false,
-                referer = storage.headers["referer"] ?: storage.source.orEmpty(),
-                seedColor = seedColor,
-                episodeUrl = model.url,
-                itemUrl = infoModel.url,
-                episodeName = model.name,
-                source = runCatching { model.source.serviceName }.getOrNull(),
-            )
-        )
+        navController.navigate(screen)
     }
+
+    /** Plays a video of the library on the TV in use. */
+    private fun castDownload(content: SharedVideoContent) {
+        scope.launch { tv.play(null) { withContext(Dispatchers.IO) { downloadRequest(content) } } }
+    }
+
+    private suspend fun downloadRequest(content: SharedVideoContent): CastRequest {
+        val video = File(content.path)
+        val request = downloadCastRequest(video, DownloadSidecars.read(video), content.lastPlayedPositionMs, generatedSubtitles.forVideo(video))
+        return request.copy(selectedSubtitle = defaultSubtitle(request.subtitles))
+    }
+
+    /** The one that the player here would show. */
+    private suspend fun defaultSubtitle(subtitles: List<KmpSubtitle>): Int? =
+        buildSubtitleTracks(subtitles, emptyList(), subtitleSettings.style.first(), Locale.getDefault().language).second
+
+    /** The library, whose videos open on the TV while it has an episode. Only tests need another [screen]. */
+    @Composable
+    internal fun Videos(
+        screen: @Composable (isCastActive: () -> Boolean, onCastLoad: (SharedVideoContent) -> Unit) -> Unit = { isCastActive, onCastLoad ->
+            ViewVideoScreen(isCastActive = isCastActive, onCastLoad = onCastLoad)
+        },
+    ) = screen({ tv.isCasting }, ::castDownload)
 
     override fun downloadChapter(
         model: KmpChapterModel,
@@ -147,17 +212,19 @@ open class GenericAnimeDesktop(
     context(navGraph: EntryProviderScope<NavKey>)
     override fun settingsNav3Setup() {
         navGraph.entry<PlatformSettings> { JvmSettingsScreen() }
-        navGraph.entry<VideoViewerRoute> { ViewVideoScreen() }
+        navGraph.entry<VideoViewerRoute> { Videos() }
         navGraph.entry<FreeUpSpaceRoute> { FreeUpSpaceScreen() }
         navGraph.entry<LibraryFoldersRoute> { LibraryFoldersScreen() }
         navGraph.entry<VideoExportRoute> { VideoExportScreen(it) }
         navGraph.entry<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
+        navGraph.entry<DesktopTvRoute> { DesktopTvScreen() }
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun composeCustomPreferences(): ComposeSettingsDsl.() -> Unit = {
         viewSettings {
             navigationItem(VideoViewerRoute, Icons.Default.VideoLibrary, "Videos")
+            navigationItem(DesktopTvRoute, Icons.Default.Tv, "TV")
             navigationItem(PlatformSettings, Icons.Default.DesktopMac, "Platform Settings")
         }
 

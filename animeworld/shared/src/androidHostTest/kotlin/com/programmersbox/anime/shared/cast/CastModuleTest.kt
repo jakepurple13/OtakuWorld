@@ -84,7 +84,7 @@ class CastModuleTest {
                 module {
                     single<Context> { app }
                     single<SubtitleSettingsRepository> { InMemorySubtitleSettingsRepository() }
-                    single { TvLink(linked, finder, scope, "Pixel 9", localAddress = { it }) }
+                    single { TvLink(linked, finder, scope, { "Pixel 9" }, localAddress = { it }) }
                     single { FavoritesRepository(dao, SystemAlerter(dao, app, app.packageName), nothing<AuthManager>(), SourceRepository()) }
                 },
             )
@@ -106,9 +106,13 @@ class CastModuleTest {
         val sent = assertIs<Play>(runBlocking { tv.received.receive() }).request
         assertTrue(sent.url.startsWith("http://127.0.0.1:"))
         assertNull(ofChromecast.baseUrl)
+        // The service runs for as long as the TV plays for this phone
+        assertEquals(tv.name, shadowOf(app).nextStartedService.getStringExtra("device"))
+        CastSessionService.starting = 0
 
         ofChromecast.start()
         targets.stop()
+        assertNotNull(shadowOf(app).nextStoppedService)
         assertNotNull(ofChromecast.baseUrl)
         ofChromecast.stop()
     }

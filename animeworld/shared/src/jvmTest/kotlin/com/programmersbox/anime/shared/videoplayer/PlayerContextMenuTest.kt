@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PlayerContextMenuTest {
-    private fun ComposeUiTest.show(support: UpscalingSupport, onUpscaling: (Upscaling) -> Unit = {}) =
+    private fun ComposeUiTest.show(support: UpscalingSupport, onCast: () -> Unit = {}, onUpscaling: (Upscaling) -> Unit = {}) =
         setContent {
             MaterialTheme {
                 PlayerContextMenu(
@@ -37,6 +37,7 @@ class PlayerContextMenuTest {
                     onFullscreen = {},
                     onPictureSize = {},
                     onUpscaling = onUpscaling,
+                    onCast = onCast,
                     onSubtitles = {},
                     onShortcuts = {},
                 )
@@ -53,6 +54,14 @@ class PlayerContextMenuTest {
     }
 
     @Test
+    fun playOnTvIsInTheMenu() = runComposeUiTest {
+        var presses = 0
+        show(UpscalingSupport.None, onCast = { presses++ })
+        onNodeWithText("Play on TV…").performClick()
+        assertEquals(1, presses)
+    }
+
+    @Test
     fun anime4kDisabledWhenFsrOnly() = runComposeUiTest {
         show(UpscalingSupport.FsrOnly)
         onNodeWithText("Upscaling").performClick()
@@ -63,7 +72,7 @@ class PlayerContextMenuTest {
     fun rowsStayOneLineHigh() = runComposeUiTest {
         show(UpscalingSupport.Full)
         // Shortcut hints must not wrap a row onto two lines.
-        listOf("Pause", "Fullscreen", "Picture size", "Upscaling", "Subtitles…", "Keyboard shortcuts")
+        listOf("Pause", "Fullscreen", "Picture size", "Upscaling", "Play on TV…", "Subtitles…", "Keyboard shortcuts")
             .forEach { onNodeWithText(it).assertHeightIsEqualTo(48.dp) }
     }
 
@@ -83,6 +92,7 @@ class PlayerContextMenuTest {
                         onFullscreen = {},
                         onPictureSize = {},
                         onUpscaling = {},
+                        onCast = {},
                         onSubtitles = {},
                         onShortcuts = {},
                     )

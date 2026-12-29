@@ -17,10 +17,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import java.net.Inet4Address
-import java.net.Inet6Address
-import java.net.InetAddress
-import java.net.NetworkInterface
-import java.net.UnknownHostException
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "TvFinder"
@@ -30,14 +26,6 @@ private val LOOKUP_PAUSE = 1.seconds
 
 /** Each can hold a thread before Android 14, and anybody can announce TVs that don't answer. */
 private const val MAX_LOOKUPS = 16
-
-/** A TV on the local network whose app is open. Anybody can claim to be one: only the login proves it. */
-data class OpenTv(val deviceId: String, val name: String, val address: String, val port: Int)
-
-interface TvFinder {
-    /** Searches while it is collected. Completes if searching isn't possible now. */
-    val open: Flow<List<OpenTv>>
-}
 
 /** Finds what the TV app announces. */
 class NsdTvFinder(private val context: Context) : TvFinder {
@@ -221,42 +209,4 @@ internal fun NsdServiceInfo.toOpenTv(): OpenTv? {
         ?: addresses.firstOrNull()?.hostAddress
         ?: return null
     return OpenTv(id, serviceName, address, port)
-}
-
-private const val BYTE = """(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"""
-private val ipv4 = Regex("""$BYTE(\.$BYTE){3}""")
-private val ipv4AtTheEnd = Regex("""(?<=:)$BYTE(\.$BYTE){3}$""")
-private val ipv6Group = Regex("[0-9A-Fa-f]{1,4}")
-
-/** Strict, because Android asks the DNS server about everything that it can't read as an address. */
-internal fun isIpAddress(text: String): Boolean {
-    if (ipv4.matches(text)) return true
-    if ('%' in text) {
-        val network = text.substringAfter('%')
-        if (NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty().none { it.name == network || "${it.index}" == network }) return false
-    }
-    val halves = text.substringBefore('%').replace(ipv4AtTheEnd, "0:0").split("::")
-    val groups = halves.filter(String::isNotEmpty).flatMap { it.split(':') }
-    val isLongEnough = if (halves.size == 1) groups.size == 8 else halves.size == 2 && groups.size < 8
-    return isLongEnough && groups.all(ipv6Group::matches)
-}
-
-/**
- * [text] if it is an IP address that only exists in a local network: a private or a link-local one. Null for anything else,
- * names included, so that nothing is ever looked up.
- */
-internal fun localAddress(text: String): String? {
-    if (!isIpAddress(text)) return null
-    val address = try {
-        InetAddress.getByName(text)
-    } catch (_: UnknownHostException) {
-        return null
-    }
-    val isLocal = when (address) {
-        is Inet4Address -> address.isSiteLocalAddress || address.isLinkLocalAddress
-        // fc00::/7 are the private ones
-        is Inet6Address -> address.isLinkLocalAddress || address.address[0].toInt() and 0xFE == 0xFC
-        else -> false
-    }
-    return if (isLocal) address.hostAddress else null
 }

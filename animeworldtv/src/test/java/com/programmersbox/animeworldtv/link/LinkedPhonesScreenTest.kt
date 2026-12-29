@@ -61,7 +61,7 @@ class LinkedPhonesScreenTest {
         compose.press(Key.DirectionCenter)
         control("Cancel").assertIsFocused()
         compose.press(Key.DirectionDown)
-        control("Remove this phone").assertIsFocused()
+        control("Remove this device").assertIsFocused()
         compose.press(Key.DirectionCenter)
     }
 

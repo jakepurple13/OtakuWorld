@@ -51,6 +51,8 @@ class LinkMessagesTest {
         PairRequest("hidden-code", "Pixel", takesBackups = true),
         Login("hidden-token"),
         Login("hidden-token", takesBackups = true),
+        MatchRequest("MacBook"),
+        MatchConfirmed,
         Play(request),
         Control(LinkAction.TogglePlay),
         Control(LinkAction.SeekTo, positionMs = 90_000),
@@ -66,6 +68,7 @@ class LinkMessagesTest {
         SetupPassword("hidden-password", id = 7),
         Welcome("Living room"),
         Welcome("Living room", token = "hidden-token"),
+        Welcome("Living room", token = "hidden-token", tvId = "living-room"),
         PlayerState(null),
         PlayerState(
             LinkPlayerState(
@@ -97,6 +100,12 @@ class LinkMessagesTest {
     @Test
     fun every_message_survives_the_trip() {
         everyKind.forEach { assertEquals(it, decodeLinkMessage(it.encode())) }
+    }
+
+    // It goes over the network as its ordinal
+    @Test
+    fun the_order_of_the_refusals_stays() {
+        assertEquals(listOf("PhoneTooOld", "TvTooOld", "NotPaired", "CodeExpired", "Busy", "InUse"), LinkRefusal.entries.map { it.name })
     }
 
     @Test
@@ -134,6 +143,10 @@ class LinkMessagesTest {
             decodeLinkMessage("""{"type":"PairRequest","code":"1","phoneName":"Pixel"}""".encodeToByteArray()),
         )
         assertEquals("""{"type":"Login","token":"t"}""", Login("t").encode().decodeToString())
+        assertEquals(
+            Welcome("Living room", "t", tvId = null),
+            decodeLinkMessage("""{"type":"Welcome","tvName":"Living room","token":"t"}""".encodeToByteArray()),
+        )
     }
 
     @Test

@@ -136,7 +136,7 @@ class SetupReceiverTest {
         val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
         val finder = MutableStateFlow(emptyList<OpenTv>())
         val link = TvLink(
-            tvs, object : TvFinder { override val open = finder }, scope, "Pixel 9",
+            tvs, object : TvFinder { override val open = finder }, scope, { "Pixel 9" },
             retryAfter = listOf(1.milliseconds), localAddress = { it },
         )
         val answers = Channel<LinkMessage>(Channel.UNLIMITED)

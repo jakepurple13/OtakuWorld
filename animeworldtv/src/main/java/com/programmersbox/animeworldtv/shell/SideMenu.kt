@@ -100,6 +100,7 @@ internal class SideMenuState(private val tracker: TvFocusTracker) {
     val current = FocusRequester()
     val isOpen get() = tracker.menuOpen
     val isBehindPanel get() = tracker.panelOpen
+    val isBehindQuestion get() = tracker.isCovered
     val isCovered get() = tracker.pageCoversMenu
     var hasFocus = false
     private var opener: TvFocusTracker.Opener? = null
@@ -199,7 +200,8 @@ internal fun SideMenu(
                             // The menu stays closed, and the page takes focus once it can.
                         }
                     }
-                    onExit = { if (state.isOpen) cancelFocusChange() }
+                    // A question can open by itself, and needs focus then
+                    onExit = { if (state.isOpen && !state.isBehindQuestion) cancelFocusChange() }
                 }
                 .focusGroup()
                 .padding(horizontal = 10.dp, vertical = TvSizes.SafeY),

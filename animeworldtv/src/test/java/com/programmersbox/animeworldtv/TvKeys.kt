@@ -1,6 +1,8 @@
 package com.programmersbox.animeworldtv
 
+import android.os.Looper
 import android.view.KeyEvent
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
@@ -20,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import org.robolectric.Shadows.shadowOf
 
 /** Presses a remote key [times] times, wherever focus is. */
 fun ComposeTestRule.press(key: Key, times: Int = 1) {
@@ -64,9 +67,18 @@ fun ComposeTestRule.passTime(millis: Long) {
  * back from another thread after the last `waitForIdle` would never go on.
  */
 fun ComposeTestRule.runUntil(condition: () -> Boolean) = waitUntil(5_000) {
-    waitForIdle()
+    if (hasContent()) {
+        waitForIdle()
+    } else {
+        // `waitForIdle` would block the main thread for two seconds here, in case content still comes
+        Snapshot.sendApplyNotifications()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
     condition()
 }
+
+private fun ComposeTestRule.hasContent(): Boolean =
+    this !is AndroidComposeTestRule<*, *> || activity.findViewById<ViewGroup>(android.R.id.content).childCount > 0
 
 /** All that the row called [title] says. */
 fun ComposeTestRule.textsOf(title: String): List<String> =

@@ -1,11 +1,7 @@
 package com.programmersbox.anime.shared.cast
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.LinkProperties
-import android.net.NetworkCapabilities
-import android.util.Log
 import com.programmersbox.anime.shared.downloads.subtitleFormat
+import com.programmersbox.anime.shared.logWarning
 import com.programmersbox.kmpmodels.KmpSubtitle
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CancellationException
@@ -16,36 +12,15 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.net.Inet4Address
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-data class RegisteredSubtitle(val id: Int, val url: String, val cues: List<VttCue>)
-
-/**
- * IPv4 of a Wi-Fi or Ethernet network that is not a VPN; null otherwise (the Chromecast cannot reach us).
- * Looks past the active network, which is the VPN when one is up.
- */
-@Suppress("DEPRECATION") // allNetworks: the callback-based replacement can't answer synchronously.
-fun wifiIpv4(context: Context): String? {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return null
-    return cm.allNetworks.firstNotNullOfOrNull { network ->
-        val caps = cm.getNetworkCapabilities(network) ?: return@firstNotNullOfOrNull null
-        val local = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        if (!local || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@firstNotNullOfOrNull null
-        cm.getLinkProperties(network)?.ipv4()
-    }
+data class RegisteredSubtitle(val id: Int, val url: String, val cues: List<VttCue>) {
+    override fun toString() = "RegisteredSubtitle(id=$id, cues=${cues.size})"
 }
-
-/** The address of this device in the network. */
-fun LinkProperties.ipv4(): String? = linkAddresses
-    .map { it.address }
-    .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-    ?.hostAddress
 
 /**
  * Phone-side HTTP server the Chromecast pulls from: converted subtitles (`/sub`), header-requiring
@@ -57,12 +32,17 @@ class CastMediaServer(
     private val port: Int = 0,
     /** Sent upstream by the proxy unless the stream's own headers set a User-Agent. */
     private val userAgent: String? = null,
+    /**
+     * Whether nobody can reach the server at another address of this device. Not for a phone: Android closes the sockets of an
+     * address for good when Wi-Fi drops, also for a moment that the session survives.
+     */
+    private val onlyOnHost: Boolean = false,
 ) {
     private class UpstreamException(cause: Throwable) : Exception(cause)
 
     private class ProxyTarget(val url: String, val headers: Map<String, String>)
 
-    private val subtitles = ConcurrentHashMap<Int, String>()
+    private val subtitles = ConcurrentHashMap<String, String>()
     private val proxies = ConcurrentHashMap<String, ProxyTarget>()
     private val proxyTokens = ConcurrentHashMap<Pair<String, Map<String, String>>, String>()
     private val files = ConcurrentHashMap<String, File>()
@@ -70,6 +50,7 @@ class CastMediaServer(
 
     @Volatile
     private var server: Server? = null
+    private var host: String? = null
 
     @Volatile
     var baseUrl: String? = null
@@ -78,17 +59,27 @@ class CastMediaServer(
     private val subtitleClient by lazy { okHttp.newBuilder().callTimeout(SUBTITLE_TIMEOUT_S, TimeUnit.SECONDS).build() }
 
     /** [CastResult.Started] once serving; [CastResult.NoWifi] without a Wi-Fi host; [CastResult.Failed] when the port won't bind. */
-    fun start(): CastResult {
-        if (server != null) return CastResult.Started
-        val host = hostProvider() ?: return CastResult.NoWifi
-        val s = Server()
+    fun start(): CastResult = if (server != null) CastResult.Started else start(findHost())
+
+    /** Where the server is reached. It can take a moment. */
+    internal fun findHost(): String? = hostProvider()
+
+    /** As above, for a [host] from [findHost]. Starts anew if it isn't the one before: nothing can be reached there anymore. */
+    internal fun start(host: String?): CastResult {
+        if (server != null) {
+            if (host == null || host == this.host) return CastResult.Started
+            stop()
+        }
+        if (host == null) return CastResult.NoWifi
+        val s = Server(host.takeIf { onlyOnHost })
         try {
             s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         } catch (e: IOException) {
-            Log.w(TAG, "Could not start cast server on port $port", e)
+            logWarning(TAG, "Could not start cast server on port $port", e)
             return CastResult.Failed("Couldn't start local server")
         }
         server = s
+        this.host = host
         baseUrl = "http://$host:${s.listeningPort}"
         return CastResult.Started
     }
@@ -117,9 +108,9 @@ class CastMediaServer(
                 }
             } ?: return null
             val vtt = toWebVtt(text, subtitleFormat(sub.url, text))
-            val id = nextId.incrementAndGet()
-            subtitles[id] = vtt
-            RegisteredSubtitle(id, "$base/sub/$id.vtt", parseVttCues(vtt))
+            val token = UUID.randomUUID().toString()
+            subtitles[token] = vtt
+            RegisteredSubtitle(nextId.incrementAndGet(), "$base/sub/$token.vtt", parseVttCues(vtt))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -141,7 +132,11 @@ class CastMediaServer(
             UUID.randomUUID().toString().also { proxies[it] = ProxyTarget(url, headers) }
         }
 
-    private inner class Server : NanoHTTPD(port) {
+    private inner class Server(host: String?) : NanoHTTPD(host, port) {
+        init {
+            setAsyncRunner(LimitedRunner())
+        }
+
         override fun serve(session: IHTTPSession): Response {
             if (session.method == Method.OPTIONS) {
                 return newFixedLengthResponse(Response.Status.NO_CONTENT, null, "").also {
@@ -155,17 +150,17 @@ class CastMediaServer(
             val response = try {
                 when {
                     path.startsWith("/sub/") ->
-                        subtitles[path.removePrefix("/sub/").removeSuffix(".vtt").toIntOrNull()]
+                        subtitles[path.removePrefix("/sub/").removeSuffix(".vtt")]
                             ?.let { newFixedLengthResponse(Response.Status.OK, "text/vtt; charset=utf-8", it) }
                     path.startsWith("/p/") -> proxies[path.removePrefix("/p/")]?.let { proxy(it, range) }
                     path.startsWith("/f/") -> files[path.removePrefix("/f/")]?.let { serveFile(it, range) }
                     else -> null
                 }
             } catch (e: UpstreamException) {
-                Log.w(TAG, "Upstream request failed for $path", e)
+                logWarning(TAG, "Upstream request failed for ${path.substringBeforeLast('/')}", e)
                 newFixedLengthResponse(upstreamStatus(502), "text/plain", "bad gateway")
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to serve $path", e)
+                logWarning(TAG, "Failed to serve ${path.substringBeforeLast('/')}", e)
                 newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", "error")
             } ?: newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "not found")
             return response.also { it.addHeader("Access-Control-Allow-Origin", "*") }
@@ -243,8 +238,20 @@ class CastMediaServer(
         }
     }
 
+    /** A thread for each connection, as by default, but not for any number of them: anybody in the network can connect. */
+    private class LimitedRunner : NanoHTTPD.DefaultAsyncRunner() {
+        // Only the thread that accepts them calls it. NanoHTTPD calls closed once one has ended. A client that vanishes in the
+        // middle of an answer keeps its place until TCP gives up.
+        override fun exec(clientHandler: NanoHTTPD.ClientHandler) {
+            if (running.size < MAX_CONNECTIONS) super.exec(clientHandler) else clientHandler.close()
+        }
+    }
+
     private companion object {
         const val TAG = "CastMediaServer"
+
+        /** A player has several, and some that it left while seeking take a moment to end. */
+        const val MAX_CONNECTIONS = 32
         const val SUBTITLE_TIMEOUT_S = 5L
         val hlsTypes = setOf("application/vnd.apple.mpegurl", "application/x-mpegurl")
 

@@ -45,6 +45,16 @@ data class Login(
     override fun toString() = "Login(…)"
 }
 
+/** The first message of a desktop app that wants to be linked by comparing a number. [name] is the computer's. */
+@Serializable
+@SerialName("MatchRequest")
+data class MatchRequest(val name: String) : LinkMessage
+
+/** The user says that the desktop app shows the same number as the TV. */
+@Serializable
+@SerialName("MatchConfirmed")
+data object MatchConfirmed : LinkMessage
+
 @Serializable
 @SerialName("Play")
 data class Play(val request: LinkPlayRequest) : LinkMessage
@@ -147,10 +157,15 @@ enum class BackupStatus {
 
 // region TV to phone
 
-/** The phone is let in. [token] only comes after a [PairRequest]. */
+/** The phone is let in. [token] and [tvId] only come after a [PairRequest] or a [MatchRequest]. */
 @Serializable
 @SerialName("Welcome")
-data class Welcome(val tvName: String, val token: String? = null) : LinkMessage {
+data class Welcome(
+    val tvName: String,
+    val token: String? = null,
+    /** What the TV announces too, where anybody can say it. Null from an older TV. */
+    val tvId: String? = null,
+) : LinkMessage {
     override fun toString() = "Welcome(tvName=$tvName)"
 }
 
@@ -269,7 +284,16 @@ enum class SetupStatus { Waiting, Running, Done, NeedsYou, Failed }
 // endregion
 
 /** Why the TV doesn't let a phone in. The order is what is sent: only add at the end. */
-enum class LinkRefusal { PhoneTooOld, TvTooOld, NotPaired, CodeExpired, Busy }
+enum class LinkRefusal {
+    PhoneTooOld,
+    TvTooOld,
+    NotPaired,
+    CodeExpired,
+    Busy,
+
+    /** The TV plays something, or somebody types there, so it can't ask whether to link. */
+    InUse,
+}
 
 /**
  * What `CastRequest` holds, except its file and what is only for Chromecast, and what the TV needs for history and Up next, as

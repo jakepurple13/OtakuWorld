@@ -9,11 +9,17 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.programmersbox.anime.shared.link.BackupData
+import com.programmersbox.anime.shared.link.BackupEnd
 import com.programmersbox.anime.shared.link.BackupFromTv
 import com.programmersbox.anime.shared.link.BackupFromTvDialog
+import com.programmersbox.anime.shared.link.BackupReply
+import com.programmersbox.anime.shared.link.BackupStart
+import com.programmersbox.anime.shared.link.BackupStatus
+import com.programmersbox.anime.shared.link.LinkMessage
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.OpenTv
+import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.animeworldtv.link.LinkServer
@@ -22,16 +28,20 @@ import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -46,6 +56,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -64,9 +75,10 @@ class PhoneBackupsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val phones = LinkedPhones(TestPreferences().let { store -> { store } })
     private val server = LinkServer(phones, "Living room")
-    private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
+    private val store = TestPreferences()
+    private val tvs = LinkedTvs({ store })
     private val open = MutableStateFlow(emptyList<OpenTv>())
-    private val link = TvLink(tvs, object : TvFinder { override val open = this@PhoneBackupsTest.open }, scope, "Pixel 9", localAddress = { it })
+    private val link = TvLink(tvs, object : TvFinder { override val open = this@PhoneBackupsTest.open }, scope, { "Pixel 9" }, localAddress = { it })
     private val notifier = DefaultInAppNotifier()
 
     // Many more pieces than the TV keeps for a phone
@@ -136,6 +148,42 @@ class PhoneBackupsTest {
         link.setForeground(false)
         sender.phones.first { it.isEmpty() }
         assertEquals("The phone isn't connected", sender.sendAsync(phone).await().exceptionOrNull()?.message)
+    }
+
+    // The phone's ID is no secret, so a computer can come under it
+    @Test
+    fun a_backup_ends_when_a_computer_takes_the_phones_place() = run {
+        val sender = sender()
+        val start = scope.async(start = CoroutineStart.UNDISPATCHED) { link.messages.first { it is BackupStart } as BackupStart }
+        val sending = sender.sendAsync(sender.phone())
+        // It takes the first pieces, and the rest waits for its next reply
+        link.send(BackupReply(start.await().id, BackupStatus.Receiving))
+
+        val sameId = TestPreferences().also { copy -> copy.updateData { store.data.first() } }
+        val computerTvs = LinkedTvs({ sameId })
+        assertEquals(tvs.phoneId(), computerTvs.phoneId())
+        val computer = TvLink(computerTvs, object : TvFinder { override val open = this@PhoneBackupsTest.open }, scope, { "Mac" }, localAddress = { it })
+        val received = CopyOnWriteArrayList<LinkMessage>()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { computer.messages.collect { received += it } }
+        server.mayAsk = { true }
+        computer.match(open.value.single()) {
+            server.question.filterNotNull().first().answer(link = true)
+            true
+        }.getOrThrow()
+
+        val problem = sending.await().exceptionOrNull()
+        assertEquals("The phone isn't connected", problem?.message)
+        assertEquals(emptyList<BackupPlace.Phone>(), sender.phones.first())
+        // The connection of the match may still be there
+        server.connected.first { it.isEmpty() }
+        // The computer knows of its new one a moment before the TV would send something to it
+        val joined = scope.async(start = CoroutineStart.UNDISPATCHED) { server.joined.first() }
+        computer.setForeground(true)
+        joined.await()
+        server.send(BackupEnd(1), tvs.phoneId())
+        server.send(PlayFailed("the last one"), tvs.phoneId())
+        while (received.lastOrNull() != PlayFailed("the last one")) yield()
+        assertEquals(1, received.size)
     }
 
     @Test

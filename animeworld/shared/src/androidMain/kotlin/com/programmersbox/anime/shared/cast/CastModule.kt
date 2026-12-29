@@ -24,7 +24,12 @@ fun castModule(localAddress: (Context) -> String? = ::wifiIpv4) = module {
     single {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         // Not the server of Chromecast, whose session can end while this one goes on
-        val tvs = TvLinkPlayer(get<Context>(), get(), mediaServer(localAddress), get<FavoritesRepository>()::isIncognito, scope)
+        val context = get<Context>()
+        // What the service knows this player by
+        val user = Any()
+        val tvs = TvLinkPlayer(get(), mediaServer(localAddress), get<FavoritesRepository>()::isIncognito, scope, onSession = { device ->
+            if (device == null) CastSessionService.stop(context, user) else CastSessionService.start(context, device, user)
+        })
         PlaybackTargets(get<CastController>(), tvs, scope)
     } bind RemotePlayer::class
 }

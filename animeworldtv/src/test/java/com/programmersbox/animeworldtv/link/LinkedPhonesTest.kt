@@ -59,6 +59,16 @@ class LinkedPhonesTest {
     }
 
     @Test
+    fun one_saved_before_computers_were_told_apart_is_a_phone() = runBlocking {
+        phones.add(pixel.copy(isComputer = true))
+        assertTrue(LinkedPhones { store }.find("pixel")!!.isComputer)
+        val saved = """[{"id":"pixel","name":"Pixel 9","token":"the-token","secret":"the-secret","linkedAt":1}]"""
+        store.updateData { prefs -> prefs.toMutablePreferences().also { it[stringPreferencesKey("phones")] = saved } }
+        assertEquals(listOf(pixel), phones.phones.first())
+        assertFalse(phones.find("pixel")!!.isComputer)
+    }
+
+    @Test
     fun printing_a_phone_shows_no_secret() {
         assertFalse("the-token" in pixel.toString())
         assertFalse("the-secret" in pixel.toString())

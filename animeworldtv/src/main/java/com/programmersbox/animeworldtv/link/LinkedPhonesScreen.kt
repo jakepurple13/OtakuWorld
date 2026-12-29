@@ -14,7 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,7 +56,7 @@ private const val LINK = "link"
 
 private fun rowKey(phone: LinkedPhone) = "phone:${phone.id}"
 
-/** The page with the phones that may control this TV. */
+/** The page with the phones and computers that may control this TV. */
 @Serializable
 data object LinkedPhonesKey : NavKey
 
@@ -104,10 +104,10 @@ fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkSe
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(start = TvSizes.ContentStart, end = TvSizes.SafeX, bottom = 8.dp),
             ) {
-                Text("Linked phones", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Linked devices", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    if (loaded?.isEmpty() == true) "No phone is linked yet. A linked phone can set up this TV, play on it and type for it."
-                    else "These phones can set up this TV, play on it and type for it.",
+                    if (loaded?.isEmpty() == true) "No device is linked yet. A linked phone or computer can play on this TV and type for it. A phone can also set it up."
+                    else "These devices can play on this TV and type for it. A phone can also set it up.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -130,7 +130,7 @@ fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkSe
                         TvRow(
                             title = phone.name,
                             detail = if (phone.id in connected) "Connected" else "Not connected",
-                            leading = Icons.Default.Smartphone,
+                            leading = Icons.Default.Devices,
                             onClick = { opened = phone },
                             modifier = Modifier.animateItem().focusMemory(memory, rowKey(phone)),
                         )
@@ -151,12 +151,12 @@ fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkSe
         TvPanel(
             visible = opened != null,
             title = opened?.name.orEmpty(),
-            subtitle = "Without the link, this phone can't use the TV until it scans a new code.",
+            subtitle = "Without the link, this device can't use the TV until you link it again.",
             items = opened?.let { phone ->
                 listOf(
                     // First, so that pressing OK too often does nothing
                     TvPanelItem("keep", "Cancel", icon = Icons.Default.Close) {},
-                    TvPanelItem("remove", "Remove this phone", icon = Icons.Default.Delete) { remove(phone) },
+                    TvPanelItem("remove", "Remove this device", icon = Icons.Default.Delete) { remove(phone) },
                 )
             }.orEmpty(),
             onDismiss = { opened = null },

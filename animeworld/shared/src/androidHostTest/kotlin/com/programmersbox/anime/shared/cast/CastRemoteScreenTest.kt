@@ -115,6 +115,21 @@ class CastRemoteScreenTest {
         assertEquals(1, shown("Style"))
     }
 
+    // As while an episode opens, which can be one that goes on in the middle
+    @Test
+    fun without_a_length_the_timeline_is_at_the_start() {
+        fun timeline() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .fetchSemanticsNodes().first().config[SemanticsProperties.ProgressBarRangeInfo]
+        show()
+        assertEquals(60_000f, timeline().current)
+        rule.tv.state.value = playing.copy(durationMs = 0)
+        compose.waitUntil { usableSliders() == 1 }
+        assertEquals(0f, timeline().current)
+        rule.tv.state.value = playing
+        compose.waitUntil { usableSliders() == 2 }
+        assertEquals(60_000f, timeline().current)
+    }
+
     @Test
     fun a_rotation_keeps_it() {
         show()

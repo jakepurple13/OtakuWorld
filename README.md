@@ -36,7 +36,7 @@ English | [中文](README-zh.md)
 |---|---|---|---|
 | <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld** | Read manga with a list or page-by-page reader. Download chapters to read offline. Uses [Mihon](https://mihon.app/)/Tachiyomi extensions. | Android, Windows, macOS, Linux, iOS ¹ |
 | <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld** | Stream and download anime with a built-in player, subtitles, and Chromecast. Uses [Aniyomi](https://aniyomi.org/) extensions and [CloudStream](https://github.com/recloudstream/cloudstream) plugins. | Android, Windows, macOS, Linux, iOS ¹ |
-| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld TV** | AnimeWorld for your TV, made for the remote. Link your phone to set it up, play on it, and type. | Android TV, Google TV |
+| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld TV** | AnimeWorld for your TV, made for the remote. Link your phone to set it up, or your phone or computer to play on it and type. | Android TV, Google TV |
 | <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. Uses [LNReader](https://github.com/lnreader/lnreader) plugins. | Android, Windows, macOS, Linux, iOS ¹ |
 
 ¹ The iOS apps are sideloaded, use only JavaScript and TypeScript extensions, and are missing
@@ -199,6 +199,7 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
   history, and notes
 - Built-in player with the same three styles, subtitles, upscaling, and autoplay of the next episode
 - Link a phone with a QR code to set up the TV, play episodes on it, and type for it
+- Link a computer by comparing a number to play episodes on the TV, control it, and type for it
 - Downloads and backups on the TV or a USB drive, sync, in-app updates, and a screensaver
 - [How to install and use it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
 

@@ -55,6 +55,7 @@ import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.RefreshFailureCause
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -78,6 +79,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -142,6 +144,9 @@ class SyncSignInTest {
         var missing = emptySet<String>()
         var isOutdated = false
 
+        /** How often the library asks again when there is no answer. In the app it does so 3 times, after 1, 2 and 4 seconds. */
+        var retries = 0
+
         /** Why it signs in nobody. */
         var refusal: String? = null
 
@@ -187,6 +192,7 @@ class SyncSignInTest {
             respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
 
         private suspend fun MockRequestHandleScope.token(request: HttpRequestData): HttpResponseData {
+            providers.forEach { it.clientState.value?.postgrest?.config?.maxRetries = retries }
             val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
             if (request.headers["apikey"] != "key") return json("""{"message":"Invalid API key"}""", HttpStatusCode.Unauthorized)
             if (body["password"]?.jsonPrimitive?.content != PASSWORD) {
@@ -387,9 +393,16 @@ class SyncSignInTest {
     fun tearDown() {
         System.setOut(out)
         System.setErr(err)
-        managers.forEach { it.stop() }
+        managers.forEach { it.stopAndWait() }
         runBlocking { providers.forEach { it.close() } }
         listOf(itemDatabase, notesDatabase, listDatabase).forEach { it.close() }
+    }
+
+    // stop() only cancels. What runs at that moment would go on to read a closed database, which fails a later test
+    private fun SyncManager.stopAndWait() {
+        val scope = SyncManager::class.java.getDeclaredField("scope").apply { isAccessible = true }.get(this) as CoroutineScope
+        stop()
+        runBlocking { withTimeout(10.seconds) { scope.coroutineContext.job.join() } }
     }
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
@@ -559,6 +572,8 @@ class SyncSignInTest {
         val all = setOf("favorite_items", "notes", "custom_list_info", "custom_list_items")
         val app = App()
         assertEquals(emptySet<String>(), app.read())
+        // They take longer than the user waits
+        project.retries = 3
         project.unreadable = setOf("notes")
         app.signIn.signIn(sync())
         assertEquals(all - "notes", app.read())
