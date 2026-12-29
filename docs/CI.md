@@ -75,12 +75,12 @@ caches and don't save them.
 `<app>-ios-<version>.ipa` as the artifact `ios-ipa-<app>`. `scripts/ios/package_ipa.sh` does the
 build.
 
-| Trigger                | Version                                   | Where the IPA goes                  |
-|------------------------|-------------------------------------------|-------------------------------------|
-| Push to `develop`      | Next nightly version                      | Workflow artifact                   |
-| Nightly                | Nightly version                           | The dated `nightly_YYYY_MM_DD` release |
-| `vX.Y.Z` tag           | `X.Y.Z`                                   | The release, with `altstore.json`   |
-| Manual run             | What you enter, or the next nightly one   | Workflow artifact                   |
+| Trigger           | Version                                 | Where the IPA goes                     |
+|-------------------|-----------------------------------------|----------------------------------------|
+| Push to `develop` | Next nightly version                    | Workflow artifact                      |
+| Nightly           | Nightly version                         | The dated `nightly_YYYY_MM_DD` release |
+| `vX.Y.Z` tag      | `X.Y.Z`                                 | The release, with `altstore.json`      |
+| Manual run        | What you enter, or the next nightly one | Workflow artifact                      |
 
 iOS takes only numbers in an app's version number, so it leaves out a nightly's `-alpha...` part.
 

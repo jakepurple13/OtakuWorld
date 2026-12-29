@@ -28,9 +28,10 @@ The details are in AltStore's pages on
 
 !!! note
 
-    iOS files are published from the first stable release that includes iOS builds. Before that
-    release, the store link below doesn't load and the latest release has no `.ipa` files to
-    download.
+    The store link below and the stable `.ipa` files start with the first stable release that
+    includes iOS builds. Before that release, the link doesn't load and the latest release has no
+    `.ipa` files to download. Nightly releases can have `.ipa` files earlier, once nightly builds
+    include iOS.
 
 ## Install with AltStore or SideStore
 
@@ -65,7 +66,7 @@ The source lists stable versions only. New versions show up in the store app.
    [AltStore](https://faq.altstore.io/altstore-classic/your-altstore) or
    [SideStore](https://docs.sidestore.io/docs/faq) guides.
 
-Nightly builds have IPA files too. Nightly releases are on the
+Once nightly builds include iOS, they have IPA files too. Nightly releases are on the
 [releases page](https://github.com/jakepurple13/OtakuWorld/releases), dated and marked
 **Pre-release**. The files aren't signed, so your sideloading tool signs them with your Apple ID
 when it installs them.
