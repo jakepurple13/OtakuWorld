@@ -117,7 +117,7 @@ private const val MAX_LIST_INDENT = 5
  *
  * With a [translation], the blocks show what it has for them as [show] says, while [isLive]. A page that isn't live any more, as
  * another chapter took its place, stays as it is. [anchor] keeps the place in the scrolling column around this one. [onHold] is for
- * holding a translated block.
+ * holding or right-clicking a translated block, and [held] is the block to mark as the one that was held.
  */
 @Composable
 fun ChapterBlocks(
@@ -133,9 +133,10 @@ fun ChapterBlocks(
     show: NovelShow = NovelShow.Translation,
     anchor: ScrollAnchor? = null,
     onHold: ((index: Int) -> Unit)? = null,
+    held: () -> Int? = { null },
     isLive: () -> Boolean = { true },
 ) {
-    val translated = if (translation == null) null else rememberTranslatedBlocks(translation, show, anchor, isLive)
+    val translated = if (translation == null) null else rememberTranslatedBlocks(translation, show, anchor, isLive, onHold, held)
     val clickAction = Modifier.tapAction(onTap)
     val shownBlocks = remember(blocks, limit) { blocks.take(limit) }
     val lastAutoImage = remember(blocks) {

@@ -105,6 +105,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.novel.shared.reader.translate.HeldParagraph
+import com.programmersbox.novel.shared.reader.translate.HeldParagraphSheet
 import com.programmersbox.novel.shared.reader.translate.TranslateToggle
 import com.programmersbox.novel.shared.reader.translate.onChipAction
 import com.programmersbox.novel.shared.reader.translate.NovelSetupSheet
@@ -465,6 +467,7 @@ internal fun ReaderChapters(
     translation: NovelTranslation? = viewModel.translation,
     translationShow: NovelShow = NovelShow.Translation,
 ) {
+    val held = remember(translation) { mutableStateOf<HeldParagraph?>(null) }
     AnimatedContent(
         targetState = viewModel.currentChapter,
         transitionSpec = {
@@ -583,6 +586,10 @@ internal fun ReaderChapters(
                         translation = translation,
                         show = translationShow,
                         anchor = anchor,
+                        onHold = { index ->
+                            if (chapter == viewModel.currentChapter) held.value = HeldParagraph(chapter, index)
+                        },
+                        held = { held.value?.takeIf { it.chapter == chapter }?.index },
                         isLive = { chapter == viewModel.currentChapter },
                     )
                 }
@@ -642,6 +649,9 @@ internal fun ReaderChapters(
                 )
             }
         }
+    }
+    if (translation != null) {
+        HeldParagraphSheet(held, translation, livePage, currentChapter = { viewModel.currentChapter })
     }
 }
 

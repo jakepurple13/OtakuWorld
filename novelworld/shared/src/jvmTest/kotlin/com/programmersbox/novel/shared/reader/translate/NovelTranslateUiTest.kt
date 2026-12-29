@@ -115,8 +115,14 @@ internal class FakeNovelTranslation : NovelTranslation {
         languages.value = languages.value?.copy(remember = remember)
     }
 
-    override fun edit(index: Int, text: String) = Unit
-    override fun retranslate(index: Int) = Unit
+    override fun edit(index: Int, text: String) {
+        calls += "edit $index $text"
+    }
+
+    override fun retranslate(index: Int) {
+        calls += "retranslate $index"
+    }
+
     override fun retranslateChapter() {
         calls += "retranslateChapter"
     }

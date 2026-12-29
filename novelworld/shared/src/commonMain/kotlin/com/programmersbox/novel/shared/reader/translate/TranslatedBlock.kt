@@ -42,11 +42,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.presentation.components.translate.onHold
 import com.programmersbox.kmpuiviews.presentation.components.translateArcColor
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion
 import com.programmersbox.novel.shared.reader.html.Block
@@ -83,6 +93,10 @@ internal class TranslatedBlocks(
     /** Changes when the page is live again, as it missed what happened meanwhile. */
     val visit: Int,
     val cascade: Cascade,
+    /** Holding a translated block; null when nothing listens. */
+    val onHold: ((index: Int) -> Unit)?,
+    /** The block whose sheet is open. Read only while drawing. */
+    val held: () -> Int?,
 )
 
 /** Starts blocks that change together one after the other. */
@@ -106,7 +120,12 @@ internal fun rememberTranslatedBlocks(
     show: NovelShow,
     anchor: ScrollAnchor?,
     isLive: () -> Boolean,
+    onHold: ((index: Int) -> Unit)? = null,
+    held: () -> Int? = { null },
 ): TranslatedBlocks {
+    val currentOnHold by rememberUpdatedState(onHold)
+    val currentHeld by rememberUpdatedState(held)
+    val canHold = onHold != null
     val currentIsLive by rememberUpdatedState(isLive)
     val live = remember { { currentIsLive() } }
     val now = isLive()
@@ -124,8 +143,12 @@ internal fun rememberTranslatedBlocks(
     }
     val reducedMotion = onboardingReducedMotion()
     val cascade = remember { Cascade() }
-    return remember(translation, isOn, shown, anchor, reducedMotion, visit) {
-        TranslatedBlocks(translation, isOn, shown, anchor, reducedMotion, live, visit, cascade)
+    return remember(translation, isOn, shown, anchor, reducedMotion, visit, canHold) {
+        TranslatedBlocks(
+            translation, isOn, shown, anchor, reducedMotion, live, visit, cascade,
+            onHold = if (canHold) { index -> currentOnHold?.invoke(index) } else null,
+            held = { currentHeld() },
+        )
     }
 }
 
@@ -166,6 +189,13 @@ internal fun ColumnScope.TranslatedBlock(
     val sideBySide = shared.show == NovelShow.SideBySide && hasText
     val translated = remember(block, text) { if (text == null) block else block.withTranslation(text) }
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    val haptics = LocalHapticFeedback.current
+    val onHold = shared.onHold.takeIf { state is BlockState.Done }
+    // On each text, as a screen reader stops there and not on the block around it
+    val textAction = remember(clickAction, onHold, index) {
+        if (onHold == null) clickAction else clickAction.then(holdAction { onHold(index) })
+    }
+    val heldColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(
         Modifier
@@ -175,17 +205,32 @@ internal fun ColumnScope.TranslatedBlock(
             .anchoredItem(shared.anchor, index, isTranslated = hasText)
             .then(arrival(shared, index, if (text == null) null else text to shared.show))
             .then(if (state == BlockState.Working) sweep(shared.reducedMotion) else Modifier)
+            .then(
+                if (onHold == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .drawBehind {
+                            if (shared.held() == index) drawRoundRect(heldColor, cornerRadius = CornerRadius(8.dp.toPx()))
+                        }
+                        .onHold {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onHold(index)
+                        }
+                        .onRightClick { onHold(index) }
+                }
+            )
     ) {
         if (sideBySide) {
             SideBySide(
                 original = {
                     Block(
-                        block, textSize, headers, clickAction, animateImages, loadImage,
+                        block, textSize, headers, textAction, animateImages, loadImage,
                         color = if (text == null) Color.Unspecified else dim,
                     )
                     if (state == BlockState.Failed) NotTranslated(shared.translation::retry)
                 },
-                translation = { if (text != null) Block(translated, textSize, headers, clickAction, animateImages, loadImage) },
+                translation = { if (text != null) Block(translated, textSize, headers, textAction, animateImages, loadImage) },
             )
         } else {
             val both = text != null && shared.show == NovelShow.Both
@@ -194,7 +239,7 @@ internal fun ColumnScope.TranslatedBlock(
                 state == BlockState.Failed -> 0.dp
                 else -> null
             }
-            Block(translated, textSize, headers, clickAction, animateImages, loadImage, endGap = endGap)
+            Block(translated, textSize, headers, textAction, animateImages, loadImage, endGap = endGap)
             if (both) {
                 Block(
                     // One heading is enough, and a second marker would look like another item
@@ -203,12 +248,38 @@ internal fun ColumnScope.TranslatedBlock(
                         is ChapterBlock.ListItem -> block.copy(marker = "")
                         else -> block
                     },
-                    textSize, headers, clickAction, animateImages, loadImage,
+                    textSize, headers, textAction, animateImages, loadImage,
                     textScale = ORIGINAL_SCALE,
                     color = dim,
                 )
             }
             if (state == BlockState.Failed) NotTranslated(shared.translation::retry)
+        }
+    }
+}
+
+private fun holdAction(open: () -> Unit) = Modifier.semantics {
+    customActions = listOf(
+        CustomAccessibilityAction("Translation options") {
+            open()
+            true
+        }
+    )
+}
+
+/** A mouse's secondary button, taken before the text, a link or the tap on the page sees it. */
+@Composable
+private fun Modifier.onRightClick(onClick: () -> Unit): Modifier {
+    val currentOnClick by rememberUpdatedState(onClick)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    event.changes.forEach { it.consume() }
+                    currentOnClick()
+                }
+            }
         }
     }
 }
