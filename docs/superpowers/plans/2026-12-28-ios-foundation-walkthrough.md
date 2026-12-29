@@ -24,7 +24,9 @@ The titles, covers and chapters came from small test scripts, and one real run u
 ## Repeated on Compose 1.13
 
 After develop was merged, these were opened again in the light theme, with the bundled example
-extension. All three apps ran on the iPhone, and MangaWorld also ran on the iPad. All passed.
+extension. All three apps ran on the iPhone, and MangaWorld also ran on the iPad. All passed, with
+one thing to watch: after one swipe back, AnimeWorld's Browse showed its loading indicator for a
+moment. It didn't come back in two more tries, so the cause isn't known.
 
 - Launch and Browse
 - The source chooser, a bottom sheet, opened and closed by a tap outside it

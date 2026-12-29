@@ -45,7 +45,9 @@ This works the same on Android, desktop, iPhone, and iPad. AnimeWorld TV can't i
       version written at the top.
 
 The app checks the script before saving it. If it can't be used, you see the reason and nothing
-is saved. If you already have that extension, the app asks before you **Replace** it.
+is saved. If you already imported that extension, or another one with the same name, the app asks
+before you **Replace** it. A script can't have the name of any other source you have. A script from a
+link can be up to 4 MB.
 
 An imported extension stays after you restart the app. To remove it, find it in the list, open
 the **⋮** menu on its row, and tap **Uninstall**. A script that no longer loads is listed with

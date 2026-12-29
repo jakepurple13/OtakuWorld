@@ -237,7 +237,8 @@ An extension can be loaded from three places:
    link.
 
 A script must pass the checks above before it is saved. An imported extension with the same id as
-a bundled one takes its place.
+a bundled one takes its place. The app tells sources apart by name, so give your extension its own: it
+replaces an imported one with the same name, and can't be imported if any other source has that name.
 
 ## Auto-updates
 
@@ -257,4 +258,4 @@ outside the plain JavaScript values passed into it. The `xRequest`/`xParse`
 split is not a suggestion — it's the only path in or out of the sandbox, by
 construction. If you need data from the network, describe the request in
 `xRequest` and read the result in `xParse`; there's no other way to reach
-it.
+it. A request can only load `http://` and `https://` links, and at most 16 MB.
