@@ -1,5 +1,6 @@
 [versions]
 apksig = "9.5.3"
+extensionsXr = "1.5.0"
 onnxruntime = "1.32.0"
 accompanist = "0.37.3"
 activity = "1.13.0"
@@ -277,6 +278,7 @@ workRuntimeKtx = { module = "androidx.work:work-runtime-ktx", version.ref = "wor
 # XR
 androidx-compose-xr = { module = "androidx.xr.compose:compose", version.ref = "composeXr" }
 androidx-scenecore = { module = "androidx.xr.scenecore:scenecore", version.ref = "scenecore" }
+android-extensions-xr = { module = "com.android.extensions.xr:extensions-xr", version.ref = "extensionsXr" }
 
 # Zipline
 ziplineLoader = { module = "app.cash.zipline:zipline-loader", version.ref = "ziplineVersion" }
