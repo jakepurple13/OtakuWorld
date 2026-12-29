@@ -70,7 +70,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class FakeNovelTranslation : NovelTranslation {
+internal class FakeNovelTranslation : NovelTranslation {
     override val enabled = MutableStateFlow(false)
     override val setup = MutableStateFlow<NovelSetup?>(null)
     override val languages = MutableStateFlow<NovelLanguages?>(
@@ -81,7 +81,10 @@ private class FakeNovelTranslation : NovelTranslation {
     override val chapterTitle = MutableStateFlow<String?>(null)
     val calls = mutableListOf<String>()
 
-    override fun block(index: Int) = MutableStateFlow<BlockState?>(null)
+    private val blocks = mutableMapOf<Int, MutableStateFlow<BlockState?>>()
+    val positions = mutableListOf<ReadPosition>()
+
+    override fun block(index: Int) = blocks.getOrPut(index) { MutableStateFlow(null) }
     override fun toggle() {
         calls += "toggle"
     }
@@ -118,7 +121,10 @@ private class FakeNovelTranslation : NovelTranslation {
         calls += "retranslateChapter"
     }
 
-    override fun onPosition(position: ReadPosition) = Unit
+    override fun onPosition(position: ReadPosition) {
+        positions += position
+    }
+
     override suspend fun recentTargets(): List<String> = emptyList()
     override suspend fun packsNeeded(codes: List<String>): Set<String> = emptySet()
 }

@@ -21,20 +21,22 @@ private const val HASH_LENGTH = 16
 fun List<ChapterBlock>.translatable(): List<TranslatableBlock> {
     val seen = mutableMapOf<String, Int>()
     return mapIndexedNotNull { index, block ->
-        val text = when (block) {
-            is ChapterBlock.Paragraph -> block.text.text
-            is ChapterBlock.Heading -> block.text.text
-            is ChapterBlock.Quote -> block.text.text
-            is ChapterBlock.ListItem -> block.text.text
-            is ChapterBlock.Preformatted, is ChapterBlock.Image, ChapterBlock.Divider -> return@mapIndexedNotNull null
-        }
-        if (text.none(Char::isLetter)) return@mapIndexedNotNull null
+        val text = block.translatableText() ?: return@mapIndexedNotNull null
         val hash = sha1Hex(text.trim()).take(HASH_LENGTH)
         val occurrence = seen.getOrElse(hash) { 0 }
         seen[hash] = occurrence + 1
         TranslatableBlock(index, "$hash#$occurrence", text, block is ChapterBlock.Heading)
     }
 }
+
+/** Null for a block that is left as it is. */
+internal fun ChapterBlock.translatableText(): String? = when (this) {
+    is ChapterBlock.Paragraph -> text.text
+    is ChapterBlock.Heading -> text.text
+    is ChapterBlock.Quote -> text.text
+    is ChapterBlock.ListItem -> text.text
+    is ChapterBlock.Preformatted, is ChapterBlock.Image, ChapterBlock.Divider -> null
+}?.takeIf { it.any(Char::isLetter) }
 
 /** A plain-text chapter as one paragraph per line. */
 fun splitPlainText(text: String): List<ChapterBlock.Paragraph> = text.lines()

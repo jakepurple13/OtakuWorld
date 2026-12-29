@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.AlertDialog
@@ -115,6 +114,15 @@ import com.programmersbox.novel.shared.reader.translate.NovelTranslateChip
 import com.programmersbox.novel.shared.reader.translate.NovelTranslateOptionsPopup
 import com.programmersbox.novel.shared.reader.translate.novelChip
 import com.programmersbox.novel.shared.reader.translate.novelTranslateKeys
+import com.programmersbox.novel.shared.reader.translate.ABOVE_BLOCKS
+import com.programmersbox.novel.shared.reader.translate.ScrollAnchor
+import com.programmersbox.novel.shared.reader.translate.anchoredItem
+import com.programmersbox.novel.shared.reader.translate.anchoredScroll
+import com.programmersbox.novel.shared.reader.translate.anchoredText
+import com.programmersbox.novel.shared.reader.html.ChapterBlock
+import com.programmersbox.novel.shared.novelTranslationShow
+import com.programmersbox.novel.shared.translate.NovelShow
+import androidx.compose.runtime.SideEffect
 import com.programmersbox.novel.shared.translate.NovelTextDestination
 import com.programmersbox.novel.shared.translate.NovelTranslation
 import kotlinx.coroutines.flow.flowOf
@@ -159,6 +167,7 @@ private fun NovelReadViewContent(
     val settings = LocalSettingsHandling.current
 
     val bodyTextSize by novelTextSize.asState()
+    val translationShow by novelTranslationShow.asState()
     val showBlur by settings.rememberShowBlur()
     val isAmoledMode by settings.rememberIsAmoledMode()
 
@@ -384,6 +393,7 @@ private fun NovelReadViewContent(
                         viewportHeight = with(LocalDensity.current) { viewportHeight.toDp() },
                         topSpace = barSpace.top,
                         bottomSpace = barSpace.bottom,
+                        translationShow = NovelShow.entries.find { it.name == translationShow } ?: NovelShow.Translation,
                     )
                 }
             }
@@ -452,6 +462,8 @@ internal fun ReaderChapters(
     topSpace: Dp,
     bottomSpace: Dp,
     modifier: Modifier = Modifier,
+    translation: NovelTranslation? = viewModel.translation,
+    translationShow: NovelShow = NovelShow.Translation,
 ) {
     AnimatedContent(
         targetState = viewModel.currentChapter,
@@ -471,6 +483,22 @@ internal fun ReaderChapters(
         // the outgoing page is not current in the same pass, so it stays frozen
         if (chapter == viewModel.currentChapter) page = livePage
         val chapterScroll = rememberScrollState()
+        val anchor = remember(translation, chapterScroll) {
+            translation?.let {
+                ScrollAnchor(chapterScroll) { position -> if (chapter == viewModel.currentChapter) it.onPosition(position) }
+            }
+        }
+        // The outgoing page keeps this too
+        val translationEnabled = translation?.enabled?.collectAsState()?.value == true
+        var translationOn by remember { mutableStateOf(translationEnabled) }
+        if (chapter == viewModel.currentChapter) translationOn = translationEnabled
+        val covered = with(LocalDensity.current) { topSpace.roundToPx() }
+        val em = with(LocalDensity.current) { textSize.sp.toPx() }
+        SideEffect {
+            anchor?.coveredTop = { if (viewModel.showInfo) covered else 0 }
+            anchor?.em = em
+            anchor?.plain = page as? ReaderPage.Plain
+        }
         // Until the content has a size, and while the page before still fades out below it, the scroll range is not its own
         var laidOutPage by remember { mutableStateOf<ReaderPage?>(null) }
         var laidOutHeight by remember { mutableIntStateOf(0) }
@@ -486,9 +514,12 @@ internal fun ReaderChapters(
                 snapshotFlow {
                     val shown = page
                     val hasContent = (shown is ReaderPage.Blocks && shown.blocks.size <= laidOutLimit) ||
-                            (shown is ReaderPage.Plain && shown.text.isNotEmpty())
+                            (shown is ReaderPage.Plain && shown.text.isNotEmpty() &&
+                                    (!translationOn || shown.paragraphs.size <= laidOutLimit))
                     val isSettled = laidOutPage === shown && laidOutHeight == shownHeight && !contentTransition.isRunning
-                    hasContent && isSettled && chapterScroll.maxValue > 0 && !chapterScroll.canScrollForward
+                    // Translated text can bring the end into view without anyone having read up to it
+                    val isScrolledTo = anchor?.changedSinceScroll != true
+                    hasContent && isSettled && isScrolledTo && chapterScroll.maxValue > 0 && !chapterScroll.canScrollForward
                 }
                     .first { it }
                 viewModel.chapterEndReached()
@@ -512,11 +543,11 @@ internal fun ReaderChapters(
                 // Outside the padding, so the space for the bars and the space below a short chapter react too
                 .chapterTap(toggleBars)
                 .padding(horizontal = 4.dp)
-                .verticalScroll(chapterScroll)
+                .anchoredScroll(chapterScroll, anchor)
                 // Inside the scroll, so the text starts clear of the bars and still scrolls under them
                 .padding(top = topSpace, bottom = bottomSpace)
         ) {
-            ChapterRecapBar(viewModel, chapter)
+            ChapterRecapBar(viewModel, chapter, Modifier.anchoredItem(anchor, ABOVE_BLOCKS, isTranslated = false))
 
             contentTransition.AnimatedContent(
                 contentKey = { it::class },
@@ -532,40 +563,54 @@ internal fun ReaderChapters(
                     .fillMaxWidth()
                     .onSizeChanged { shownHeight = it.height },
             ) { shown ->
-                when (shown) {
-                    is ReaderPage.Plain -> Text(
-                        shown.text,
-                        fontSize = textSize.sp,
-                        // 1.5x keeps the default 24sp line height at the default 16sp size
-                        lineHeight = (textSize * 1.5f).sp,
-                        modifier = Modifier
-                            .onSizeChanged { onLaidOut(shown, it) }
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .clickable(
-                                indication = null,
-                                interactionSource = null,
-                                onClick = toggleBars
-                            ),
+                val chapterBlocks: @Composable (List<ChapterBlock>, Map<String, String>) -> Unit = { blocks, headers ->
+                    // What this composition lays out, even if the limit is raised before that is done
+                    val limit = blockLimit
+                    ChapterBlocks(
+                        blocks = blocks,
+                        textSize = textSize.toFloat(),
+                        headers = headers,
+                        onTap = toggleBars,
+                        modifier = Modifier.onSizeChanged {
+                            onLaidOut(shown, it)
+                            laidOutLimit = limit
+                        },
+                        animateImages = animateImages,
+                        limit = limit,
+                        onShowMore = { blockLimit += BLOCK_STEP },
+                        translation = translation,
+                        show = translationShow,
+                        anchor = anchor,
+                        isLive = { chapter == viewModel.currentChapter },
                     )
-
-                    is ReaderPage.Blocks -> {
-                        // What this composition lays out, even if the limit is raised before that is done
-                        val limit = blockLimit
-                        ChapterBlocks(
-                            blocks = shown.blocks,
-                            textSize = textSize.toFloat(),
-                            headers = shown.headers,
-                            onTap = toggleBars,
-                            modifier = Modifier.onSizeChanged {
-                                onLaidOut(shown, it)
-                                laidOutLimit = limit
-                            },
-                            animateImages = animateImages,
-                            limit = limit,
-                            onShowMore = { blockLimit += BLOCK_STEP },
+                }
+                when (shown) {
+                    is ReaderPage.Plain -> if (translationOn && shown.paragraphs.isNotEmpty()) {
+                        // The text showed all of the chapter, so the blocks reach at least as far as the reader is
+                        val reading = anchor?.paragraphFromText() ?: 0
+                        if (reading >= blockLimit) blockLimit = (reading / BLOCK_STEP + 1) * BLOCK_STEP
+                        chapterBlocks(shown.paragraphs, emptyMap())
+                    } else {
+                        Text(
+                            shown.text,
+                            fontSize = textSize.sp,
+                            // 1.5x keeps the default 24sp line height at the default 16sp size
+                            lineHeight = (textSize * 1.5f).sp,
+                            onTextLayout = anchor?.let { { layout -> it.textLayout = layout } },
+                            modifier = Modifier
+                                .onSizeChanged { onLaidOut(shown, it) }
+                                .fillMaxWidth()
+                                .anchoredText(anchor, with(LocalDensity.current) { 4.dp.roundToPx() })
+                                .padding(4.dp)
+                                .clickable(
+                                    indication = null,
+                                    interactionSource = null,
+                                    onClick = toggleBars
+                                ),
                         )
                     }
+
+                    is ReaderPage.Blocks -> chapterBlocks(shown.blocks, shown.headers)
 
                     else -> ReaderPageState(
                         page = shown,
@@ -577,7 +622,12 @@ internal fun ReaderChapters(
             }
 
             val shownPage = page
-            if (chapter <= 0 && (shownPage is ReaderPage.Plain || (shownPage is ReaderPage.Blocks && shownPage.blocks.size <= blockLimit))) {
+            val isWhole = when (shownPage) {
+                is ReaderPage.Plain -> !translationOn || shownPage.paragraphs.size <= blockLimit
+                is ReaderPage.Blocks -> shownPage.blocks.size <= blockLimit
+                else -> false
+            }
+            if (chapter <= 0 && isWhole) {
                 Text(
                     "Last Chapter Reached",
                     style = MaterialTheme.typography.headlineSmall,
