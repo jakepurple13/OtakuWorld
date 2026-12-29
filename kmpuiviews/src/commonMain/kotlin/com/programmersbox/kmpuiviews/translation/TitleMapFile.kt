@@ -17,7 +17,7 @@ import kotlinx.serialization.json.Json
 class TitleMapFile<T>(
     private val file: String,
     serializer: KSerializer<T>,
-    private val recentFile: String = file.removeSuffix(".json") + "-recent-targets.json",
+    private val recentFile: String = defaultRecentFile(file),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), serializer)
@@ -49,5 +49,8 @@ class TitleMapFile<T>(
 
     companion object {
         const val MAX_RECENT = 5
+
+        /** Where the recent languages live when no other file is given: beside [file]. */
+        fun defaultRecentFile(file: String): String = file.removeSuffix(".json") + "-recent-targets.json"
     }
 }

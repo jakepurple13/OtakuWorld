@@ -34,7 +34,7 @@ data class TitleTranslation(
  */
 class TitlePrefs(
     file: String,
-    recentFile: String = file.removeSuffix(".json") + "-recent-targets.json",
+    recentFile: String = TitleMapFile.defaultRecentFile(file),
 ) {
     private val titles = TitleMapFile(file, TitleTranslation.serializer(), recentFile)
 
