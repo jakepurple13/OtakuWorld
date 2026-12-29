@@ -21,8 +21,8 @@ import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.shared.reader.translate.FromList
-import com.programmersbox.manga.shared.reader.translate.OptionRow
-import com.programmersbox.manga.shared.reader.translate.TO_OPTION_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.OptionRow
+import com.programmersbox.kmpuiviews.presentation.components.translate.TO_OPTION_TAG
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

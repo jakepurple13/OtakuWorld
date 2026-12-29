@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -50,6 +48,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import com.programmersbox.kmpuiviews.presentation.components.translate.LemonButton
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_FROM_TAG
 
 /** What has to happen before translation can turn on: languages, models, or a translator. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,14 +134,6 @@ private fun LabelledField(label: String, value: String) {
         }
     }
 }
-
-@Composable
-private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = true) = Button(
-    onClick = onClick,
-    enabled = enabled,
-    colors = ButtonDefaults.buttonColors(containerColor = Lemon, contentColor = OnLemon),
-    modifier = Modifier.fillMaxWidth(),
-) { Text(text) }
 
 /**
  * Step 1: From (tap to pick: auto-detect or a built-in reader language) and To (the global

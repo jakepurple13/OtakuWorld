@@ -75,9 +75,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.manga.shared.reader.translate.TranslateAnchor
+import com.programmersbox.kmpuiviews.presentation.components.translate.TranslateAnchor
 import com.programmersbox.manga.shared.reader.translate.TranslateIconButton
-import com.programmersbox.manga.shared.reader.translate.onHold
 import androidx.compose.ui.semantics.contentDescription
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 

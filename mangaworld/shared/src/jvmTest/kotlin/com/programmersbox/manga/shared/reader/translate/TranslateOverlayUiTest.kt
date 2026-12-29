@@ -18,6 +18,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
+import com.programmersbox.kmpuiviews.presentation.components.translate.AUTO_DETECT_KEY
+import com.programmersbox.kmpuiviews.presentation.components.translate.FROM_OPTION_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_BUTTON_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_FROM_TAG
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.Box as PageBox

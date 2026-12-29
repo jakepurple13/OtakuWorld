@@ -76,11 +76,11 @@ import com.programmersbox.manga.shared.reader.FloatingNavigationBar
 import com.programmersbox.manga.shared.reader.PageIndicator
 import com.programmersbox.manga.shared.reader.translate.Lemon
 import com.programmersbox.manga.shared.reader.translate.OnLemon
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_BUTTON_TAG
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_LABEL
-import com.programmersbox.manga.shared.reader.translate.TranslateAnchor
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_BUTTON_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_LABEL
+import com.programmersbox.kmpuiviews.presentation.components.translate.TranslateAnchor
 import com.programmersbox.manga.shared.reader.translate.TranslateIconButton
-import com.programmersbox.manga.shared.reader.translate.onHold
+import com.programmersbox.kmpuiviews.presentation.components.translate.onHold
 import com.programmersbox.mangasettings.isSeparator
 
 data class ReaderBarState(
