@@ -99,6 +99,25 @@ import kotlinx.coroutines.launch
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.novel.shared.reader.translate.ChipAction
+import com.programmersbox.novel.shared.reader.translate.NovelSetupSheet
+import com.programmersbox.novel.shared.reader.translate.NovelTranslateBarItem
+import com.programmersbox.novel.shared.reader.translate.NovelTranslateChip
+import com.programmersbox.novel.shared.reader.translate.NovelTranslateOptionsPopup
+import com.programmersbox.novel.shared.reader.translate.novelChip
+import com.programmersbox.novel.shared.reader.translate.novelTranslateKeys
+import com.programmersbox.novel.shared.translate.NovelTextDestination
+import com.programmersbox.novel.shared.translate.NovelTranslation
+import kotlinx.coroutines.flow.flowOf
+import org.koin.compose.getKoin
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.banner_marked_read
 import org.koin.compose.viewmodel.koinViewModel
@@ -186,6 +205,41 @@ private fun NovelReadViewContent(
         }
     }
 
+    // Null when this build can't translate: then there is no 文A, chip, sheet or shortcut
+    val translation = viewModel.translation
+    var translateOptionsOpen by remember { mutableStateOf(false) }
+    // The options grow from 文A, which is only there while the bars are
+    val openTranslateOptions = {
+        viewModel.showInfo = true
+        translateOptionsOpen = true
+    }
+    val translateOn = translation?.enabled?.collectAsState()?.value == true
+    val translatedTitle = translation?.chapterTitle?.collectAsState()?.value
+    val translateKeys = if (translation != null) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            // The focus target may not be attached during the navigation transition, so retry for a few frames
+            repeat(30) {
+                withFrameNanos {}
+                if (focus.requestFocus()) return@LaunchedEffect
+            }
+        }
+        Modifier
+            // Any press puts the keyboard back on the reader, e.g. after a bar button took focus
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) focus.requestFocus()
+                    }
+                }
+            }
+            .novelTranslateKeys(onToggle = translation::toggle, onOptions = openTranslateOptions)
+            .focusRequester(focus)
+            .focusable()
+    } else {
+        Modifier
+    }
+
     val page = rememberReaderPage(viewModel)
     val barSpace = rememberSaveable(saver = BarSpace.Saver) { BarSpace() }
     val windowSize = LocalWindowInfo.current.containerSize
@@ -198,6 +252,7 @@ private fun NovelReadViewContent(
             showFloatBar = true
         } else {
             showFloatBar = false
+            translateOptionsOpen = false
         }
     }
 
@@ -231,7 +286,7 @@ private fun NovelReadViewContent(
         gesturesEnabled = (viewModel.list.size > 1) || drawerState.isOpen
     ) {
         Scaffold(
-            modifier = Modifier.testTag(ProfileTags.Reader),
+            modifier = translateKeys.testTag(ProfileTags.Reader),
             topBar = {
                 AnimatedVisibility(
                     visible = showItems,
@@ -243,9 +298,8 @@ private fun NovelReadViewContent(
                     )
                 ) {
                     ReaderTopBar(
-                        currentChapter = viewModel
-                            .currentChapterModel
-                            ?.name
+                        currentChapter = translatedTitle
+                            ?: viewModel.currentChapterModel?.name
                             ?: "Ch ${viewModel.list.size - viewModel.currentChapter}",
                         // The sheet only holds the recap toggle, so with no engine there is nothing to open
                         onSettingsClick = { showReaderSettings = true }.takeIf { recapAvailable },
@@ -285,6 +339,20 @@ private fun NovelReadViewContent(
                         pages = 1,
                         previousButtonEnabled = viewModel.currentChapter < viewModel.list.lastIndex && viewModel.list.size > 1,
                         nextButtonEnabled = viewModel.currentChapter > 0 && viewModel.list.size > 1,
+                        translate = translation?.let {
+                            {
+                                NovelTranslateBarItem(
+                                    on = translateOn,
+                                    onClick = it::toggle,
+                                    onHold = openTranslateOptions,
+                                    popover = {
+                                        if (translateOptionsOpen) {
+                                            NovelTranslateOptionsPopup(it) { translateOptionsOpen = false }
+                                        }
+                                    },
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                             .padding(16.dp)
@@ -317,7 +385,57 @@ private fun NovelReadViewContent(
                     )
                 }
             }
+            if (translation != null) {
+                TranslateOverlay(
+                    translation = translation,
+                    barShown = showItems,
+                    barHeight = barSpace.bottom,
+                    onPick = openTranslateOptions,
+                )
+            }
         }
+    }
+}
+
+/** The status chip over the page, and the sheet that asks before translation turns on. */
+@Composable
+private fun TranslateOverlay(
+    translation: NovelTranslation,
+    barShown: Boolean,
+    barHeight: Dp,
+    onPick: () -> Unit,
+) {
+    val status by translation.status.collectAsState()
+    val nextReady by translation.nextReady.collectAsState()
+    val languages by translation.languages.collectAsState()
+    NovelTranslateChip(
+        chip = novelChip(status, languages?.target, nextReady),
+        barShown = barShown,
+        barHeight = barHeight,
+        onAction = {
+            when (it) {
+                ChipAction.Retry -> translation.retry()
+                ChipAction.Cancel -> translation.toggle()
+                ChipAction.Pick -> onPick()
+            }
+        },
+    )
+
+    val setup by translation.setup.collectAsState()
+    val koin = getKoin()
+    val destination = remember(koin) { koin.getOrNull<NovelTextDestination>() }
+    val sendsText = remember(destination) { destination?.isServer ?: flowOf(false) }.collectAsState(false).value
+    val navActions = LocalNavActions.current
+    setup?.let {
+        NovelSetupSheet(
+            setup = it,
+            translation = translation,
+            sendsText = sendsText,
+            onOpenModels = {
+                translation.dismissSetup()
+                navActions.translationModels()
+            },
+        )
     }
 }
 

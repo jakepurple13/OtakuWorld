@@ -1,6 +1,7 @@
 package com.programmersbox.novel.shared.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
@@ -81,11 +82,14 @@ fun ReaderTopBar(
         modifier = modifier,
         navigationIcon = { BackButton() },
         title = {
-            Text(
-                currentChapter,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.basicMarquee()
-            )
+            // Crossfades to the translated name and back
+            Crossfade(currentChapter) { title ->
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.basicMarquee()
+                )
+            }
         },
         actions = {
             AnimatedVisibility(
@@ -351,6 +355,8 @@ fun FloatingBottomBar(
     previousButtonEnabled: Boolean,
     nextButtonEnabled: Boolean,
     modifier: Modifier = Modifier,
+    /** The 文A item; null when this build can't translate. */
+    translate: (@Composable RowScope.() -> Unit)? = null,
     shape: Shape = MaterialTheme.shapes.extraLarge,
     containerColor: Color = when {
         showBlur -> Color.Transparent
@@ -389,6 +395,8 @@ fun FloatingBottomBar(
             icon = { Text("#$chapterNumber/$chapterCount") },
             label = { Text("Chapters") }
         )
+
+        translate?.invoke(this)
 
         //TODO: Maybe? Gotta think about this more.
         // Might switch to the actual FloatingHorizontalToolBar

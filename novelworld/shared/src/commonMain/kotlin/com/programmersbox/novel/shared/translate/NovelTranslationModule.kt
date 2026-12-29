@@ -5,6 +5,7 @@ import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
 import com.programmersbox.novel.shared.novelTranslateNext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.module.Module
@@ -13,6 +14,9 @@ import org.koin.dsl.module
 import kotlin.time.Duration.Companion.seconds
 
 private val CLOSING_LIMIT = 5.seconds
+
+/** Registered where chapter text can leave the device: [isServer] while the translator is a server. */
+class NovelTextDestination(val isServer: Flow<Boolean>)
 
 /**
  * Chapter translation for the novel reader. Everything saved goes under `<dir>/noveltranslate`, so [dir] must be
