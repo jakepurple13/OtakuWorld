@@ -1,7 +1,7 @@
 name: iOS Check
 
-# Called by build_check.yaml, only for pull requests that can affect iOS. It compiles and tests for the
-# simulator. ios_build.yaml makes the IPAs.
+# Called by build_check.yaml for pull requests and by push_check.yaml for pushes to develop, only when a
+# change can affect iOS. It compiles and tests for the simulator. ios_build.yaml makes the IPAs.
 on:
   workflow_call:
     inputs:
@@ -30,7 +30,7 @@ jobs:
     runs-on: macos-latest
     # The limits of the steps add up to less, so a step that hangs fails on its own and the test
     # reports are still uploaded.
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       XCODE_VERSION: '26.6' # Keep in step with ios_build.yaml.
     steps:
@@ -79,18 +79,29 @@ jobs:
           # Other branches can't use a cache that a pull request saved.
           cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
 
-      # Pushes to develop save this cache in ios_build.yaml, under the same key.
+      # The runner has 7 GB of memory, less than the heap in gradle.properties. This file wins over that
+      # one, and Xcode's own Gradle calls read it too.
+      - name: Fit Gradle into the runner's memory
+        timeout-minutes: 1
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+
+      # Holds the compiler and every library compiled for the simulator. Compiling those takes longer
+      # than the tests do. After a version change the newest older cache still has most of them.
       - name: Restore Kotlin/Native
         id: konan
         continue-on-error: true # the build downloads it if this fails
-        timeout-minutes: 2
+        timeout-minutes: 5
         uses: actions/cache/restore@v6
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-simulator-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/*.versions.toml') }}
+          restore-keys: konan-simulator-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Link the frameworks and run the tests
-        timeout-minutes: 45
+        id: gradle
+        timeout-minutes: 110 # about a third of it with a Kotlin/Native cache
         env:
           APPS: ${{ inputs.APPS }}
           TEST_TASKS: ${{ inputs.TEST_TASKS }}
@@ -103,7 +114,7 @@ jobs:
 
       # This also compiles the UI tests, but doesn't run them.
       - name: Build the apps
-        timeout-minutes: 25
+        timeout-minutes: 40
         if: contains(inputs.APPS, 'world') # With no apps it holds only spaces.
         env:
           APPS: ${{ inputs.APPS }}
@@ -135,10 +146,14 @@ jobs:
           path: '**/build/reports/tests/'
           if-no-files-found: ignore
 
+      # Other pull requests can only read what develop saved. A pull request saves one for its own next
+      # run when there was nothing to restore. Also after a failure: the libraries are compiled by then.
       - name: Save Kotlin/Native
-        if: github.ref == 'refs/heads/develop' && steps.konan.outputs.cache-hit != 'true'
+        if: >-
+          !cancelled() && steps.gradle.outcome != 'skipped' && steps.konan.outputs.cache-hit != 'true'
+          && (github.ref == 'refs/heads/develop' || steps.konan.outputs.cache-matched-key == '')
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 8
         uses: actions/cache/save@v6
         with:
           path: ~/.konan
