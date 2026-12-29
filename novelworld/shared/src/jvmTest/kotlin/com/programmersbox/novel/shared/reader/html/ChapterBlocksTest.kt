@@ -33,6 +33,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.sun.net.httpserver.HttpServer
@@ -41,6 +47,10 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,14 +65,14 @@ class ChapterBlocksTest {
     private var blocks by mutableStateOf<List<ChapterBlock>>(emptyList())
 
     @Composable
-    private fun Content(modifier: Modifier = Modifier, headers: Map<String, String> = emptyMap()) = MaterialTheme {
+    private fun Content(modifier: Modifier = Modifier, headers: Map<String, String> = emptyMap(), animateImages: () -> Boolean = { true }) = MaterialTheme {
         CompositionLocalProvider(
             LocalUriHandler provides object : UriHandler {
                 override fun openUri(uri: String) = this@ChapterBlocksTest.openUri(uri)
             }
         ) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                ChapterBlocks(blocks, textSize, headers, onTap = { taps++ }, modifier.testTag("blocks"))
+                ChapterBlocks(blocks, textSize, headers, onTap = { taps++ }, modifier.testTag("blocks"), animateImages)
             }
         }
     }
@@ -140,37 +150,149 @@ class ChapterBlocksTest {
         heights().zip(before).forEach { (after, old) -> assertTrue(after > old, "$after > $old") }
     }
 
-    @Test
-    fun `an image gets its headers and its own height, and a broken one an icon`() {
-        val png = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB), "png", it) }.toByteArray()
-        val referers = ConcurrentLinkedQueue<String>()
+    private val referers = ConcurrentLinkedQueue<String>()
+
+    /** Serves `/WIDTHxHEIGHT.png` once [gate] opens; anything else is not found. */
+    private fun withImages(gate: CountDownLatch = CountDownLatch(0), test: (site: String) -> Unit) {
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
-        server.createContext("/ok.png") {
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/") {
             referers += it.requestHeaders.getFirst("Referer").orEmpty()
-            it.sendResponseHeaders(200, png.size.toLong())
-            it.responseBody.use { body -> body.write(png) }
-        }
-        server.createContext("/bad.png") { it.sendResponseHeaders(404, -1); it.close() }
-        server.start()
-        val site = "http://127.0.0.1:${server.address.port}"
-        try {
-            runComposeUiTest {
-                show(
-                    """<img src="$site/ok.png" alt="Good"><img src="$site/bad.png" alt="Bad">""",
-                    Modifier.requiredWidth(400.dp),
-                    headers = mapOf("Referer" to "https://site.example", "Broken" to "a\nb"),
-                )
-                fun height(name: String) = with(onNodeWithContentDescription(name, substring = true).getUnclippedBoundsInRoot()) { bottom - top }
-                waitUntil(timeoutMillis = 10_000) { height("Good") > 190.dp }
-                assertEquals("https://site.example", referers.first())
-                waitUntil(timeoutMillis = 10_000) {
-                    onAllNodesWithContentDescription("Bad, Image could not be loaded").fetchSemanticsNodes().isNotEmpty()
-                }
-                assertEquals(140.dp, height("Bad"))
+            gate.await(10, TimeUnit.SECONDS)
+            val size = Regex("/(\\d+)x(\\d+)\\.png").matchEntire(it.requestURI.path)?.groupValues?.drop(1)?.map(String::toInt)
+            if (size == null) {
+                it.sendResponseHeaders(404, -1)
+            } else {
+                val png = ByteArrayOutputStream().also { out ->
+                    ImageIO.write(BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB), "png", out)
+                }.toByteArray()
+                it.sendResponseHeaders(200, png.size.toLong())
+                it.responseBody.use { body -> body.write(png) }
             }
-        } finally {
-            server.stop(0)
+            it.close()
         }
+        server.start()
+        try {
+            test("http://127.0.0.1:${server.address.port}")
+        } finally {
+            gate.countDown()
+            server.stop(0)
+            (server.executor as ExecutorService).shutdownNow()
+        }
+    }
+
+    private fun ComposeUiTest.height(name: String) =
+        with(onNodeWithContentDescription(name, substring = true).getUnclippedBoundsInRoot()) { bottom - top }
+
+    /** The space that a loaded image takes in a column of 400 dp, with the gap below it. */
+    private fun spaceOf(image: String, density: Float = 1f): Dp {
+        var space = 0.dp
+        withImages { site ->
+            runComposeUiTest {
+                blocks = parseChapterHtml("""<img src="$site/$image.png" alt="Image"><p>End</p>""", "")
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(density)) { Content(Modifier.requiredWidth(400.dp)) }
+                }
+                fun end() = with(onNodeWithText("End").fetchSemanticsNode()) { (positionInRoot.y / density).dp }
+                // The placeholder first, then what the image itself takes
+                waitUntil(timeoutMillis = 10_000) { waitForIdle(); end() != 152.dp }
+                space = end()
+            }
+        }
+        return space
+    }
+
+    @Test
+    fun `an image is shown at its own size and never wider than the column`() {
+        assertEquals(0.dp, spaceOf("1x1"))
+        assertEquals(0.dp, spaceOf("300x2"))
+        assertEquals(62.dp, spaceOf("100x50"))
+        assertEquals(62.dp, spaceOf("100x50", density = 2f))
+        assertEquals(212.dp, spaceOf("2000x1000"))
+        assertEquals(212.dp, spaceOf("2000x1000", density = 2f))
+    }
+
+    @Test
+    fun `a tall narrow image does not crash`() {
+        assertEquals(0.dp, spaceOf("1x400"))
+        assertEquals(0.dp, spaceOf("1x5000"))
+        assertEquals(5_012.dp, spaceOf("4x5000"))
+        assertTrue(spaceOf("4x60000", density = 4f) < 30_000.dp)
+    }
+
+    @Test
+    fun `a small image is centred`() = withImages { site ->
+        runComposeUiTest {
+            show("""<img src="$site/100x50.png" alt="Image">""", Modifier.requiredWidth(400.dp))
+            waitUntil(timeoutMillis = 10_000) { waitForIdle(); height("Image") == 62.dp }
+            val pixels = onNodeWithTag("blocks").captureToImage().toPixelMap()
+            fun black(x: Int) = pixels[x, 25] == Color.Black
+            assertEquals(listOf(false, true, true, false), listOf(145, 155, 245, 255).map(::black))
+        }
+    }
+
+    @Test
+    fun `an image that loads during the chapter change does not animate`() {
+        listOf(true, false).forEach { animate ->
+            val gate = CountDownLatch(1)
+            withImages(gate) { site ->
+                runComposeUiTest {
+                    blocks = parseChapterHtml("""<img src="$site/400x${if (animate) 800 else 801}.png" alt="Image">""", "")
+                    setContent { Content(Modifier.requiredWidth(400.dp), animateImages = { animate }) }
+                    waitForIdle()
+                    mainClock.autoAdvance = false
+                    gate.countDown()
+                    val seen = mutableSetOf<Dp>()
+                    waitUntil(timeoutMillis = 10_000) {
+                        mainClock.advanceTimeByFrame()
+                        Thread.sleep(2)
+                        seen += height("Image")
+                        height("Image") > 811.dp
+                    }
+                    if (animate) assertTrue(seen.size > 3, "$seen") else assertEquals(setOf(152.dp, 813.dp), seen)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an image follows the window size at once`() = withImages { site ->
+        runComposeUiTest {
+            var width by mutableStateOf(400.dp)
+            blocks = parseChapterHtml("""<img src="$site/1000x500.png" alt="Image">""", "")
+            setContent { Content(Modifier.requiredWidth(width)) }
+            waitUntil(timeoutMillis = 10_000) { waitForIdle(); height("Image") == 212.dp }
+            mainClock.autoAdvance = false
+            width = 600.dp
+            mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeByFrame()
+            assertEquals(312.dp, height("Image"))
+        }
+    }
+
+    @Test
+    fun `an image gets its headers, and a broken one an icon`() = withImages { site ->
+        runComposeUiTest {
+            show(
+                """<img src="$site/bad.png" alt="Bad">""",
+                Modifier.requiredWidth(400.dp),
+                headers = mapOf("Referer" to "https://site.example", "Broken" to "a\nb"),
+            )
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithContentDescription("Bad, Image could not be loaded").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("https://site.example", referers.first())
+            assertEquals(152.dp, height("Bad"))
+        }
+    }
+
+    @Test
+    fun `an image is decoded no larger than it is, and not too large to draw`() {
+        assertEquals(1f, imageDecodeScale(100, 50, 1080))
+        assertEquals(0.5f, imageDecodeScale(2160, 1000, 1080))
+        assertEquals(1f, imageDecodeScale(4000, 1, 1080))
+        val scale = imageDecodeScale(1080, 60_000, 1080)
+        assertTrue(1080 * scale * 60_000 * scale * 4 < 100_000_000)
     }
 
     @Test

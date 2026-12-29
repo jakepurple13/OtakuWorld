@@ -6,6 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
@@ -53,7 +59,15 @@ class ReaderChaptersTest {
         vm = fixture.viewModel(chapter)
         setContent {
             MaterialTheme {
-                ReaderChapters(vm, rememberReaderPage(vm), textSize, viewportHeight = 600.dp, Modifier.requiredSize(400.dp, 600.dp))
+                ReaderChapters(
+                    viewModel = vm,
+                    livePage = rememberReaderPage(vm),
+                    textSize = textSize,
+                    viewportHeight = 600.dp,
+                    topSpace = 80.dp,
+                    bottomSpace = 100.dp,
+                    modifier = Modifier.requiredSize(400.dp, 600.dp).testTag("reader"),
+                )
             }
         }
     }
@@ -129,7 +143,7 @@ class ReaderChaptersTest {
         show()
         awaitText("Line 1")
         onNodeWithText("Line 200").performScrollTo()
-        onNodeWithText("Last Chapter Reached").performScrollTo()
+        onNodeWithTag("reader").performTouchInput { repeat(3) { swipeUp() } }
         assertTrue(endReached())
     }
 
@@ -162,6 +176,71 @@ class ReaderChaptersTest {
         gate.complete(Unit)
         awaitText("Line 1")
         assertFalse(endReached())
+    }
+
+    @Test
+    fun `a short chapter arriving on an error page scrolled to its bottom does not reach the end`() = runComposeUiTest {
+        fixture.onLoad = { flow { error("Line of a long message. ".repeat(60)) } }
+        show(chapter = 1) // "Last Chapter Reached" would make the page higher
+        awaitText("Couldn't load this chapter")
+        awaitText("PREVIOUSLY, IN CH. 1")
+        onNodeWithText("PREVIOUSLY, IN CH. 1").performClick()
+        waitForIdle()
+        onNodeWithTag("reader").performTouchInput { swipeUp() }
+        waitForIdle()
+        fixture.onLoad = { flowOf(listOf(KmpStorage(link = "short"))) }
+        runOnIdle { vm.refresh() }
+        awaitText("short")
+        assertFalse(endReached())
+    }
+
+    @Test
+    fun `html chapters leave space for the bars and plain ones do not`() = runComposeUiTest {
+        fixture.onLoad = { flowOf(listOf(html(longText))) }
+        show(chapter = 2) // no recap bar
+        awaitText("Line 1")
+        val top = onNodeWithTag("reader").getUnclippedBoundsInRoot().top
+        assertTrue(onNodeWithText("Line 1").getUnclippedBoundsInRoot().top >= top + 80.dp)
+        onNodeWithTag("reader").performTouchInput { repeat(40) { swipeUp() } }
+        waitForIdle()
+        assertTrue(onNodeWithText("Line 200").getUnclippedBoundsInRoot().bottom <= top + 500.dp)
+
+        fixture.onLoad = { flowOf(listOf(KmpStorage(link = "plain"))) }
+        runOnIdle { vm.refresh() }
+        awaitText("plain")
+        assertTrue(onNodeWithText("plain").getUnclippedBoundsInRoot().top < top + 10.dp)
+    }
+
+    @Test
+    fun `the space for the bars stays while they hide and come back`() {
+        val space = BarSpace()
+        val phone = IntSize(400, 800)
+        fun top(top: Int, shown: Boolean, window: IntSize = phone): Float {
+            space.update(PaddingValues(top = top.dp, bottom = 100.dp), shown, window)
+            return space.top.value
+        }
+        assertEquals(88f, top(88, shown = true))
+        assertEquals(88f, top(88, shown = false))
+        assertEquals(88f, top(0, shown = false))
+        assertEquals(88f, top(0, shown = true))
+        assertEquals(88f, top(64, shown = true)) // the system bar is still coming back
+        assertEquals(88f, top(0, shown = true, IntSize(800, 400)))
+        assertEquals(64f, top(64, shown = true, IntSize(800, 400)))
+        assertEquals(100.dp, space.bottom)
+    }
+
+    @Test
+    fun `a screen reader can bring back the bars on every page`() = runComposeUiTest {
+        fixture.onLoad = { flow { error("no") } }
+        show()
+        listOf("Couldn't load this chapter", "This chapter is empty", "text").forEach { text ->
+            awaitText(text)
+            vm.showInfo = false
+            onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick)
+            assertTrue(vm.showInfo, text)
+            fixture.onLoad = { flowOf(listOf(html(if (text.startsWith("Couldn't")) "" else "<p>text</p>"))) }
+            runOnIdle { vm.refresh() }
+        }
     }
 
     @Test

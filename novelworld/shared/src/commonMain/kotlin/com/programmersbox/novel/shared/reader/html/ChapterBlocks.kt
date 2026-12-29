@@ -1,6 +1,5 @@
 package com.programmersbox.novel.shared.reader.html
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -32,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -59,22 +61,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import io.ktor.http.Url
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.reader_image_failed
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 private val MaxColumnWidth = 720.dp
 private val TextPadding = 8.dp
 private val ImagePlaceholderHeight = 140.dp
 
+private const val MAX_SPACER_PIXELS = 2f
+private const val MAX_IMAGE_HEIGHT = 100_000f
+
+/** 80 MB. Android cannot draw a bitmap of more than 100 MB. */
+private const val MAX_DECODED_PIXELS = 20_000_000f
+
 /** Deeper lists are not indented further, so that their text keeps some width. */
 private const val MAX_LIST_INDENT = 5
 
-/** A chapter in a centred column. A tap on anything but a link calls [onTap]. [headers] go with the image requests. */
+/**
+ * A chapter in a centred column. A tap on anything but a link calls [onTap]. [headers] go with the image requests. An image that
+ * loads while [animateImages] is false takes its place at once.
+ */
 @Composable
 fun ChapterBlocks(
     blocks: List<ChapterBlock>,
@@ -82,31 +97,23 @@ fun ChapterBlocks(
     headers: Map<String, String>,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    animateImages: () -> Boolean = { true },
 ) {
-    val currentOnTap by rememberUpdatedState(onTap)
-    // A clickable parent would make a screen reader read the whole chapter as one item, so each text has the click action
-    val clickAction = remember {
-        Modifier.semantics {
-            onClick {
-                currentOnTap()
-                true
-            }
-        }
-    }
+    val clickAction = Modifier.tapAction(onTap)
     val imageHeaders = remember(headers) { headers.filter { (name, value) -> isHeader(name, value) } }
 
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxWidth()
-            .chapterTap { currentOnTap() },
+            .chapterTap(onTap),
     ) {
         Column(
             Modifier
                 .widthIn(max = MaxColumnWidth)
                 .fillMaxWidth()
         ) {
-            blocks.forEach { Block(it, textSize, imageHeaders, clickAction) }
+            blocks.forEach { Block(it, textSize, imageHeaders, clickAction, animateImages) }
         }
     }
 }
@@ -118,8 +125,33 @@ internal fun Modifier.chapterTap(onTap: () -> Unit): Modifier {
     return pointerInput(Unit) { detectTapGestures { currentOnTap() } }
 }
 
+/**
+ * Lets a screen reader do what [chapterTap] does. It goes on each text, because a clickable parent would make a screen reader
+ * read everything in it as one item.
+ */
 @Composable
-private fun Block(block: ChapterBlock, textSize: Float, headers: Map<String, String>, clickAction: Modifier) {
+internal fun Modifier.tapAction(onTap: () -> Unit): Modifier {
+    val currentOnTap by rememberUpdatedState(onTap)
+    return then(
+        remember {
+            Modifier.semantics {
+                onClick {
+                    currentOnTap()
+                    true
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun Block(
+    block: ChapterBlock,
+    textSize: Float,
+    headers: Map<String, String>,
+    clickAction: Modifier,
+    animateImages: () -> Boolean,
+) {
     val gap = with(LocalDensity.current) { (textSize * 0.75f).sp.toDp() }
     val textModifier = Modifier.padding(start = TextPadding, end = TextPadding, bottom = gap)
     when (block) {
@@ -158,7 +190,7 @@ private fun Block(block: ChapterBlock, textSize: Float, headers: Map<String, Str
                 .then(clickAction),
         )
 
-        is ChapterBlock.Image -> ChapterImage(block, headers, Modifier.padding(bottom = gap))
+        is ChapterBlock.Image -> ChapterImage(block, headers, gap, animateImages)
         ChapterBlock.Divider -> HorizontalDivider(Modifier.padding(horizontal = TextPadding).padding(top = gap / 2, bottom = gap * 1.5f))
     }
 }
@@ -239,14 +271,23 @@ private fun AnnotatedString.withLinks(): AnnotatedString {
 }
 
 @Composable
-private fun ChapterImage(block: ChapterBlock.Image, headers: Map<String, String>, modifier: Modifier) {
-    var loading by remember(block.url) { mutableStateOf(false) }
+private fun ChapterImage(block: ChapterBlock.Image, headers: Map<String, String>, gap: Dp, animateImages: () -> Boolean) {
+    // Null until the placeholder shows, which it never does for a cached image
+    var loading by remember(block.url) { mutableStateOf<Boolean?>(null) }
     // The desktop image loader throws while composing for an address it can't read
     var failed by remember(block.url) { mutableStateOf(runCatching { Url(block.url) }.isFailure) }
-    val imageAlpha by animateFloatAsState(
-        targetValue = if (loading) 0f else 1f,
-        animationSpec = if (loading) snap() else MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "chapterImage",
+    val animate = animateImages()
+    val target = if (loading == true) 0f else 1f
+    val fade by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (animate && loading != true) MaterialTheme.motionScheme.defaultEffectsSpec() else snap(),
+        label = "chapterImageFade",
+    )
+    // From the height of the placeholder to that of the image. The image's size itself is not animated, as it changes with the window
+    val glide by animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (animate && loading != true) MaterialTheme.motionScheme.defaultSpatialSpec() else snap(),
+        label = "chapterImageGlide",
     )
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainer
     val failedText = stringResource(Res.string.reader_image_failed)
@@ -254,13 +295,18 @@ private fun ChapterImage(block: ChapterBlock.Image, headers: Map<String, String>
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clearAndSetSemantics {
                 if (description != null) {
                     contentDescription = description
                     role = Role.Image
                 }
+            }
+            // No gap below an image without a height
+            .layout { measurable, constraints ->
+                val image = measurable.measure(constraints)
+                layout(image.width, image.height + minOf(gap.roundToPx(), image.height)) { image.place(0, 0) }
             },
     ) {
         if (failed) {
@@ -280,38 +326,72 @@ private fun ChapterImage(block: ChapterBlock.Image, headers: Map<String, String>
                 )
             }
         } else {
-            val placeholder = with(LocalDensity.current) { remember(this) { EmptyPainter(ImagePlaceholderHeight.toPx()) } }
-            ImageLoaderChoice(
-                imageUrl = block.url,
-                name = "",
-                headers = headers,
-                contentScale = ContentScale.FillWidth,
-                placeHolder = {
-                    DisposableEffect(Unit) {
-                        loading = true
-                        onDispose { loading = false }
-                    }
-                    placeholder
-                },
-                error = {
-                    LaunchedEffect(Unit) { failed = true }
-                    placeholder
-                },
-                // Android keeps the placeholder while it fades, so it says here that the image is ready
-                onImageSet = { loading = false },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .drawBehind { drawRect(placeholderColor, alpha = 1f - imageAlpha) }
-                    .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
-                    .graphicsLayer { alpha = imageAlpha },
-            )
+            val density = LocalDensity.current
+            val placeholderHeight = with(density) { ImagePlaceholderHeight.toPx() }
+            // Android keeps the placeholder while it fades, so it gives up its height once the image is there
+            val placeholder = remember(block.url, placeholderHeight) { EmptyPainter { if (loading == false) 0f else placeholderHeight } }
+            ChapterImageLoading {
+                ImageLoaderChoice(
+                    imageUrl = block.url,
+                    name = "",
+                    headers = headers,
+                    contentScale = remember(density.density) { OwnSizeScale(density.density) },
+                    placeHolder = {
+                        DisposableEffect(Unit) {
+                            loading = true
+                            onDispose { loading = false }
+                        }
+                        placeholder
+                    },
+                    error = {
+                        LaunchedEffect(Unit) { failed = true }
+                        placeholder
+                    },
+                    // Only Android calls this, before the placeholder is gone
+                    onImageSet = { loading = false },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .drawBehind { drawRect(placeholderColor, alpha = 1f - if (animate) fade else target) }
+                        .layout { measurable, constraints ->
+                            val image = measurable.measure(constraints)
+                            val height = lerp(placeholderHeight, image.height.toFloat(), if (animate) glide else target)
+                            layout(image.width, height.roundToInt().coerceAtLeast(0)) { image.place(0, 0) }
+                        }
+                        .graphicsLayer { alpha = if (animate) fade else target },
+                )
+            }
         }
     }
 }
 
+/** Lets the image loader keep an image's own size, in pixels, instead of fitting it to the column. */
+@Composable
+internal expect fun ChapterImageLoading(content: @Composable () -> Unit)
+
+/**
+ * For loaders that scale while decoding: never larger than the image, small enough that Android can draw it, and at least one
+ * pixel in each direction.
+ */
+internal fun imageDecodeScale(width: Int, height: Int, columnWidth: Int): Float =
+    minOf(1f, columnWidth / width.toFloat(), sqrt(MAX_DECODED_PIXELS / (width.toFloat() * height)))
+        .coerceAtLeast(1f / minOf(width, height))
+
+/**
+ * One image pixel is one dp, as on the web, but no wider than the column. Compose cannot lay out more than about 260,000 pixels
+ * in height, so very tall images get smaller. Tracking pixels and spacers get no size at all.
+ */
+private data class OwnSizeScale(val density: Float) : ContentScale {
+    override fun computeScaleFactor(srcSize: Size, dstSize: Size): ScaleFactor {
+        if (srcSize.width <= MAX_SPACER_PIXELS || srcSize.height <= MAX_SPACER_PIXELS) return ScaleFactor(0f, 0f)
+        val scale = minOf(density, dstSize.width / srcSize.width, MAX_IMAGE_HEIGHT / srcSize.height)
+        return ScaleFactor(scale, scale)
+    }
+}
+
 /** Draws nothing, and gives the image its height until it has loaded. */
-private class EmptyPainter(height: Float) : Painter() {
-    override val intrinsicSize = Size(1f, height)
+private class EmptyPainter(private val height: () -> Float) : Painter() {
+    override val intrinsicSize get() = Size(1f, height())
     override fun DrawScope.onDraw() = Unit
 }
 

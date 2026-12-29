@@ -180,6 +180,29 @@ class LnReaderApiServiceTest {
     // Details
 
     @Test
+    fun `a cover address that cannot be read is left out`() = runBlocking {
+        val bad = "https://a:b:c/%zz"
+        calls.items = listOf(LnNovelItem("Foo", PATH, bad))
+        calls.novel = { LnNovel("Foo", PATH, cover = bad) }
+        val service = service(plugin(hasParsePage = false))
+        assertEquals("", service.recent(1).single().imageUrl)
+        assertEquals("", service.itemInfo(service.item()).imageUrl)
+        assertEquals("", service.itemInfo(service.item().copy(imageUrl = bad)).imageUrl)
+        assertEquals("", service.sourceByUrl(NOVEL_URL).imageUrl)
+    }
+
+    @Test
+    fun `headers that HTTP does not allow are left out`() = runBlocking {
+        val headers = mapOf("Referer" to SITE, "X-Line" to "a\nb", "X Space" to "1", "X:Colon" to "1", "" to "1", "X-Text" to "作者", "user-agent" to "a\u0000")
+        val service = service(plugin(imageHeaders = headers, hasParsePage = false))
+        val expected = mapOf("Referer" to SITE, "User-Agent" to AGENT)
+        assertEquals<Map<String, Any>>(expected, service.recent(1).single().extras)
+        assertEquals<Map<String, Any>>(expected, service.sourceByUrl(NOVEL_URL).extras)
+        assertEquals<Map<String, Any>>(expected, service.itemInfo(service.item()).extras)
+        assertEquals<Map<String, String>>(expected, service.chapterInfo(service.chapter(NOVEL_URL)).single().headers)
+    }
+
+    @Test
     fun `a novel is mapped from its url alone`() = runBlocking {
         calls.novel = {
             LnNovel(

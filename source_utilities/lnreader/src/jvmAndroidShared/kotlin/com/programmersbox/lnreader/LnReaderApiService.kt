@@ -11,10 +11,12 @@ import com.programmersbox.lnreader.runtime.LnChapter
 import com.programmersbox.lnreader.runtime.LnNovel
 import com.programmersbox.lnreader.runtime.LnNovelItem
 import com.programmersbox.lnreader.runtime.LnPluginCalls
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.text.DateFormat
 import java.time.DateTimeException
@@ -33,7 +35,7 @@ open class LnReaderApiService(
 ) : KmpApiService {
     private val chapterLoader = LnChapterLoader(calls, cache)
 
-    private val imageHeaders: Map<String, String> = plugin.info?.imageHeaders.orEmpty().let { headers ->
+    private val imageHeaders: Map<String, String> = plugin.info?.imageHeaders.orEmpty().filter(::isAllowedHeader).let { headers ->
         if (headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) headers else headers + ("User-Agent" to userAgent)
     }
 
@@ -63,7 +65,7 @@ open class LnReaderApiService(
             title = novel.name.ifBlank { model.title }.ifBlank { path },
             description = novel.summary.orEmpty(),
             url = url,
-            imageUrl = coverUrl(novel.cover).ifEmpty { model.imageUrl },
+            imageUrl = coverUrl(novel.cover).ifEmpty { coverUrl(model.imageUrl) },
             // Plugins list the oldest chapter first.
             chapters = chapters.map { toChapter(it, url) }.reversed(),
             genres = novel.genres.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() },
@@ -149,6 +151,15 @@ class ConfigurableLnReaderApiService(
     cache: LnChapterCache,
     userAgent: String,
 ) : LnReaderApiService(plugin, calls, cache, userAgent), KmpConfigurableApiService
+
+/** Whether both clients can send it: the image loader of one platform uses Ktor, the other sends headers as OkHttp allows them. */
+private fun isAllowedHeader(header: Map.Entry<String, String>): Boolean = try {
+    HttpHeaders.checkHeaderName(header.key)
+    Headers.headersOf(header.key, header.value)
+    header.key.isNotEmpty()
+} catch (_: IllegalArgumentException) {
+    false
+}
 
 /** Milliseconds for an ISO date or date-time, in the device's time zone when [text] has none. Null for all else. */
 private fun parseTime(text: String): Long? {

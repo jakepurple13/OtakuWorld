@@ -13,9 +13,11 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -148,11 +150,35 @@ class ReadViewModelTest {
     }
 
     @Test
-    fun `a cancellation is not an error and ends the loading`() = onMain {
+    fun `a source's own cancellation or timeout is an error`() = onMain {
         fixture.onLoad = { flow { throw CancellationException("stop") } }
         val vm = fixture.viewModel()
         vm.awaitLoaded()
-        assertNull(vm.loadError)
+        assertEquals("stop", vm.loadError)
+
+        fixture.onLoad = { flow<List<KmpStorage>> { withTimeout(1) { awaitCancellation() } }.flowOn(Dispatchers.IO) }
+        vm.refresh()
+        vm.awaitLoaded()
+        assertNotNull(vm.loadError)
+    }
+
+    @Test
+    fun `a source's own cancellation fails the recap instead of loading forever`() = onMain {
+        fixture.onLoad = { flow { throw CancellationException("stop") } }
+        val vm = fixture.viewModel()
+        vm.requestRecap(0)
+        awaitCondition { vm.recaps.stateFor(fixture.chapters[0].url).value is AiTextState.Error }
+    }
+
+    @Test
+    fun `leaving the chapter still cancels its recap`() = onMain {
+        fixture.onLoad = { flow { awaitCancellation() } }
+        val vm = fixture.viewModel()
+        vm.requestRecap(0)
+        awaitCondition { vm.recaps.stateFor(fixture.chapters[0].url).value is AiTextState.Loading }
+        vm.addChapterToWatched(1) {}
+        delay(100)
+        assertEquals(AiTextState.Idle, vm.recaps.stateFor(fixture.chapters[0].url).value)
     }
 
     @Test

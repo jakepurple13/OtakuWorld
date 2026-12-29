@@ -40,6 +40,13 @@ kotlin {
             implementation(commonLibs.androidx.navigation3.runtime)
         }
 
+        androidMain.dependencies {
+            // How the reader decodes a chapter's images
+            implementation(androidLibs.landscapist.bom)
+            implementation(androidLibs.landscapistGlide)
+            implementation(androidLibs.glide)
+        }
+
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(desktopLibs.kotlinx.coroutines.swing)

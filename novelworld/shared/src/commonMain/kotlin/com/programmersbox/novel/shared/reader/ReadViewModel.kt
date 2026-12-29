@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -183,9 +184,10 @@ class ReadViewModel(
                         null -> null
                     }
                 }
-            } catch (e: Error) {
-                // ChapterRecaps shows exceptions but not errors, such as a class an extension can't find
-                throw IllegalStateException(e.readableMessage(), e)
+            } catch (e: Throwable) {
+                currentCoroutineContext().ensureActive()
+                // ChapterRecaps shows neither an Error, such as a class an extension can't find, nor a source's own cancellation
+                throw if (e is Exception && e !is CancellationException) e else IllegalStateException(e.readableMessage(), e)
             }
         }
     }
@@ -266,10 +268,8 @@ class ReadViewModel(
                     headers.putAll(it.headers)
                     content = it.content
                 }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Throwable) {
-                // A source can turn the cancellation of a replaced load into its own error
+                // Only a replaced load is cancelled. A source's own cancellation, such as a timeout, is a failure
                 ensureActive()
                 loadError = e.readableMessage()
             } finally {

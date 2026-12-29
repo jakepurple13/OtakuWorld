@@ -2,6 +2,7 @@ package com.programmersbox.novel.shared.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,9 +27,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.programmersbox.novel.shared.reader.html.ChapterBlock
 import com.programmersbox.novel.shared.reader.html.chapterTap
+import com.programmersbox.novel.shared.reader.html.tapAction
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.details_retry
@@ -44,17 +47,45 @@ internal sealed interface ReaderPage {
     class Blocks(val blocks: List<ChapterBlock>, val headers: Map<String, String>) : ReaderPage
     data object Loading : ReaderPage
     data object Empty : ReaderPage
-    class Failed(val message: String) : ReaderPage
+    class Failed(val message: String, val html: Boolean) : ReaderPage
+
+    /** A page of an HTML chapter leaves space for the bars. Plain chapters have never done so. */
+    val leavesBarSpace: Boolean get() = if (this is Failed) html else this !is Plain
+}
+
+/** The space the bars take while they show. It stays when they hide, so that the text does not jump. */
+internal class BarSpace {
+    var top = 0.dp
+        private set
+    var bottom = 0.dp
+        private set
+    private var measuredIn = IntSize.Zero
+
+    fun update(bars: PaddingValues, barsShown: Boolean, window: IntSize) {
+        val newTop = bars.calculateTopPadding()
+        val newBottom = bars.calculateBottomPadding()
+        // Bars on their way back are smaller at first
+        if (!barsShown || newTop == 0.dp) return
+        if (window != measuredIn) {
+            top = newTop
+            bottom = newBottom
+            measuredIn = window
+        } else {
+            top = maxOf(top, newTop)
+            bottom = maxOf(bottom, newBottom)
+        }
+    }
 }
 
 @Composable
 internal fun rememberReaderPage(viewModel: ReadViewModel): ReaderPage {
     val content = viewModel.content
     val error = viewModel.loadError
-    val loading = viewModel.isLoadingPages && viewModel.loadsHtml
-    return remember(content, error, loading) {
+    val html = viewModel.loadsHtml
+    val loading = viewModel.isLoadingPages && html
+    return remember(content, error, loading, html) {
         when {
-            error != null -> ReaderPage.Failed(error)
+            error != null -> ReaderPage.Failed(error, html)
             content is ChapterContent.Html ->
                 if (content.blocks.isEmpty()) ReaderPage.Empty else ReaderPage.Blocks(content.blocks, viewModel.headers.toMap())
 
@@ -68,6 +99,7 @@ internal fun rememberReaderPage(viewModel: ReadViewModel): ReaderPage {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderPageState(page: ReaderPage, height: Dp, onRetry: () -> Unit, onTap: () -> Unit) {
+    val tapAction = Modifier.tapAction(onTap)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -80,13 +112,14 @@ internal fun ReaderPageState(page: ReaderPage, height: Dp, onRetry: () -> Unit, 
         when (page) {
             ReaderPage.Loading -> {
                 val description = stringResource(Res.string.loading)
-                LoadingIndicator(Modifier.semantics { contentDescription = description })
+                LoadingIndicator(Modifier.semantics { contentDescription = description }.then(tapAction))
             }
 
             ReaderPage.Empty -> Message(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 title = stringResource(Res.string.reader_chapter_empty_title),
                 body = stringResource(Res.string.reader_chapter_empty_body),
+                textModifier = tapAction,
             )
 
             is ReaderPage.Failed -> {
@@ -94,6 +127,7 @@ internal fun ReaderPageState(page: ReaderPage, height: Dp, onRetry: () -> Unit, 
                     icon = Icons.Default.WifiOff,
                     title = stringResource(Res.string.reader_chapter_error_title),
                     body = page.message,
+                    textModifier = tapAction,
                 )
                 Button(onClick = onRetry) { Text(stringResource(Res.string.details_retry)) }
             }
@@ -104,9 +138,9 @@ internal fun ReaderPageState(page: ReaderPage, height: Dp, onRetry: () -> Unit, 
 }
 
 @Composable
-private fun Message(icon: ImageVector, title: String, body: String) {
+private fun Message(icon: ImageVector, title: String, body: String, textModifier: Modifier) {
     Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-    Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+    Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = textModifier)
     Text(
         body,
         style = MaterialTheme.typography.bodyLarge,
@@ -115,6 +149,6 @@ private fun Message(icon: ImageVector, title: String, body: String) {
         // A plugin writes the error, so it can be any length
         maxLines = 8,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.widthIn(max = 320.dp),
+        modifier = textModifier.widthIn(max = 320.dp),
     )
 }
