@@ -16,21 +16,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.graphics.Color
@@ -312,6 +317,25 @@ class ChapterBlocksTest {
         }
         // A real spacer stays one
         assertEquals(1f, imageDecodeScale(2000, 2, 1080))
+    }
+
+    private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+
+    @Test
+    fun `images after the first 60 load on a tap that is not a tap on the page`() = withImages { site ->
+        runComposeUiTest {
+            show((1..61).joinToString("") { """<img src="$site/${it}x50.png" alt="Picture $it">""" } + """<img src="$site/99x50.png">""")
+            waitUntil(timeoutMillis = 20_000) { waitForIdle(); referers.size >= 60 }
+            waitForIdle()
+            assertEquals(60, referers.size)
+            onNodeWithText("Picture 60").assertDoesNotExist()
+            onAllNodesWithText("Tap to load image").assertCountEquals(2)
+            onNodeWithText("Picture 61").assert(isButton).assert(hasText("Tap to load image")).performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10_000) { waitForIdle(); referers.size == 61 }
+            onAllNodesWithText("Tap to load image").assertCountEquals(1)
+            onNodeWithContentDescription("Picture 61", substring = true).assertExists()
+            assertEquals(0, taps)
+        }
     }
 
     @Test

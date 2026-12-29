@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.datastore.asState
 import com.programmersbox.novel.shared.novelTextSize
+import com.programmersbox.novel.shared.reader.html.BLOCK_STEP
 import com.programmersbox.novel.shared.reader.html.ChapterBlocks
 import com.programmersbox.novel.shared.reader.html.chapterTap
 import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshBox
@@ -356,6 +357,9 @@ internal fun ReaderChapters(
         // Until the content has a size, and while the page before still fades out below it, the scroll range is not its own
         var laidOutPage by remember { mutableStateOf<ReaderPage?>(null) }
         var laidOutHeight by remember { mutableIntStateOf(0) }
+        // Of an HTML chapter
+        var blockLimit by rememberSaveable { mutableIntStateOf(BLOCK_STEP) }
+        var laidOutLimit by remember { mutableIntStateOf(0) }
         var shownHeight by remember { mutableIntStateOf(0) }
         val contentTransition = updateTransition(page, label = "chapterContent")
         if (chapter == viewModel.currentChapter) {
@@ -364,7 +368,8 @@ internal fun ReaderChapters(
             LaunchedEffect(chapter, chapterScroll) {
                 snapshotFlow {
                     val shown = page
-                    val hasContent = shown is ReaderPage.Blocks || (shown is ReaderPage.Plain && shown.text.isNotEmpty())
+                    val hasContent = (shown is ReaderPage.Blocks && shown.blocks.size <= laidOutLimit) ||
+                            (shown is ReaderPage.Plain && shown.text.isNotEmpty())
                     val isSettled = laidOutPage === shown && laidOutHeight == shownHeight && !contentTransition.isRunning
                     hasContent && isSettled && chapterScroll.maxValue > 0 && !chapterScroll.canScrollForward
                 }
@@ -429,14 +434,23 @@ internal fun ReaderChapters(
                             ),
                     )
 
-                    is ReaderPage.Blocks -> ChapterBlocks(
-                        blocks = shown.blocks,
-                        textSize = textSize.toFloat(),
-                        headers = shown.headers,
-                        onTap = toggleBars,
-                        modifier = Modifier.onSizeChanged { onLaidOut(shown, it) },
-                        animateImages = animateImages,
-                    )
+                    is ReaderPage.Blocks -> {
+                        // What this composition lays out, even if the limit is raised before that is done
+                        val limit = blockLimit
+                        ChapterBlocks(
+                            blocks = shown.blocks,
+                            textSize = textSize.toFloat(),
+                            headers = shown.headers,
+                            onTap = toggleBars,
+                            modifier = Modifier.onSizeChanged {
+                                onLaidOut(shown, it)
+                                laidOutLimit = limit
+                            },
+                            animateImages = animateImages,
+                            limit = limit,
+                            onShowMore = { blockLimit += BLOCK_STEP },
+                        )
+                    }
 
                     else -> ReaderPageState(
                         page = shown,
@@ -447,7 +461,8 @@ internal fun ReaderChapters(
                 }
             }
 
-            if (chapter <= 0 && (page is ReaderPage.Plain || page is ReaderPage.Blocks)) {
+            val shownPage = page
+            if (chapter <= 0 && (shownPage is ReaderPage.Plain || (shownPage is ReaderPage.Blocks && shownPage.blocks.size <= blockLimit))) {
                 Text(
                     "Last Chapter Reached",
                     style = MaterialTheme.typography.headlineSmall,

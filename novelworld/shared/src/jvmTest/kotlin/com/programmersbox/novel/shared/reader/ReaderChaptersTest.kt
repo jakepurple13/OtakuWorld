@@ -8,7 +8,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.runtime.saveable.SaverScope
@@ -29,6 +33,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.telemetry.ReadingSessionTracker
 import com.programmersbox.telemetry.events.ReadingSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
@@ -81,6 +86,12 @@ class ReaderChaptersTest {
         waitForIdle()
         close()
         return fixture.analytics.events.filterIsInstance<ReadingSession>().single().reachedEnd
+    }
+
+    /** Whether the end counts by now, without closing the reader. */
+    private fun ReadViewModel.reachedEnd(): Boolean {
+        val session = ReadViewModel::class.java.getDeclaredField("readingSession").apply { isAccessible = true }.get(this)
+        return (session as ReadingSessionTracker).event().reachedEnd
     }
 
     @Test
@@ -144,6 +155,36 @@ class ReaderChaptersTest {
         show()
         awaitText("Line 1")
         onNodeWithText("Line 200").performScrollTo()
+        onNodeWithTag("reader").performTouchInput { repeat(3) { swipeUp() } }
+        assertTrue(endReached())
+    }
+
+    @Test
+    fun `a very long chapter is shown in steps and ends after the last one`() = runComposeUiTest {
+        // List items count one by one, whatever list they are in
+        val items = (1..2001).joinToString("") { "<li>Item $it</li>" }
+        fixture.onLoad = { flowOf(listOf(html("<ul><li>Outer<ol>$items</ol></li></ul>"))) }
+        show()
+        awaitText("Show more")
+        fun has(item: Int) = onAllNodesWithText("Item $item", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        assertEquals(listOf(true, false), listOf(999, 1000).map(::has))
+        onNodeWithText("Last Chapter Reached").assertDoesNotExist()
+        repeat(2) {
+            onNodeWithText("Show more")
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                .performScrollTo()
+            // At the bottom of what is shown so far
+            onNodeWithTag("reader").performTouchInput { repeat(3) { swipeUp() } }
+            waitForIdle()
+            assertFalse(vm.reachedEnd())
+            onNodeWithText("Show more").performClick()
+            waitForIdle()
+        }
+        assertTrue(has(2001))
+        onNodeWithText("Show more").assertDoesNotExist()
+        assertTrue(vm.showInfo)
+        assertFalse(vm.reachedEnd())
+        onNodeWithText("Last Chapter Reached").performScrollTo()
         onNodeWithTag("reader").performTouchInput { repeat(3) { swipeUp() } }
         assertTrue(endReached())
     }

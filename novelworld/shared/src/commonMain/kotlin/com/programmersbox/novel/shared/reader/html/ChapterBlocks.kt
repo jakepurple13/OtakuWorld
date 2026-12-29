@@ -3,6 +3,7 @@ package com.programmersbox.novel.shared.reader.html
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +31,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +65,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,6 +76,8 @@ import io.ktor.http.Url
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.reader_image_failed
+import otakuworld.kmpuiviews.generated.resources.reader_image_tap_to_load
+import otakuworld.kmpuiviews.generated.resources.reader_show_more
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -83,12 +91,22 @@ private const val MAX_IMAGE_HEIGHT = 100_000f
 /** 80 MB. Android cannot draw a bitmap of more than 100 MB. */
 private const val MAX_DECODED_PIXELS = 20_000_000f
 
+/**
+ * How many blocks a chapter shows at first, and how many more each time. They are all laid out at once, which takes a fast computer
+ * 0.2 s for this many and a phone several times that. A list item or a table row is a block too, so nested content counts in full.
+ */
+internal const val BLOCK_STEP = 1_000
+
+/** The images of a chapter that load by themselves. */
+private const val MAX_AUTO_IMAGES = 60
+
 /** Deeper lists are not indented further, so that their text keeps some width. */
 private const val MAX_LIST_INDENT = 5
 
 /**
  * A chapter in a centred column. A tap on anything but a link calls [onTap]. [headers] go with the image requests. An image that
- * loads while [animateImages] is false takes its place at once.
+ * loads while [animateImages] is false takes its place at once. When there are more than [limit] blocks, the rest is behind a
+ * button that calls [onShowMore].
  */
 @Composable
 fun ChapterBlocks(
@@ -98,8 +116,14 @@ fun ChapterBlocks(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     animateImages: () -> Boolean = { true },
+    limit: Int = Int.MAX_VALUE,
+    onShowMore: () -> Unit = {},
 ) {
     val clickAction = Modifier.tapAction(onTap)
+    val shownBlocks = remember(blocks, limit) { blocks.take(limit) }
+    val lastAutoImage = remember(blocks) {
+        blocks.indices.filter { blocks[it] is ChapterBlock.Image }.getOrElse(MAX_AUTO_IMAGES - 1) { blocks.lastIndex }
+    }
     val imageHeaders = remember(headers) { headers.filter { (name, value) -> isHeader(name, value) } }
 
     Box(
@@ -113,7 +137,14 @@ fun ChapterBlocks(
                 .widthIn(max = MaxColumnWidth)
                 .fillMaxWidth()
         ) {
-            blocks.forEach { Block(it, textSize, imageHeaders, clickAction, animateImages) }
+            shownBlocks.forEachIndexed { index, block ->
+                Block(block, textSize, imageHeaders, clickAction, animateImages, loadImage = index <= lastAutoImage)
+            }
+            if (shownBlocks.size < blocks.size) {
+                FilledTonalButton(onClick = onShowMore, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp)) {
+                    Text(stringResource(Res.string.reader_show_more))
+                }
+            }
         }
     }
 }
@@ -151,6 +182,7 @@ private fun Block(
     headers: Map<String, String>,
     clickAction: Modifier,
     animateImages: () -> Boolean,
+    loadImage: Boolean,
 ) {
     val gap = with(LocalDensity.current) { (textSize * 0.75f).sp.toDp() }
     val textModifier = Modifier.padding(start = TextPadding, end = TextPadding, bottom = gap)
@@ -190,7 +222,13 @@ private fun Block(
                 .then(clickAction),
         )
 
-        is ChapterBlock.Image -> ChapterImage(block, headers, gap, animateImages)
+        is ChapterBlock.Image -> if (loadImage) {
+            ChapterImage(block, headers, gap, animateImages)
+        } else {
+            var tapped by rememberSaveable(block.url) { mutableStateOf(false) }
+            if (tapped) ChapterImage(block, headers, gap, animateImages) else ImageToLoad(block.description, gap, onClick = { tapped = true })
+        }
+
         ChapterBlock.Divider -> HorizontalDivider(Modifier.padding(horizontal = TextPadding).padding(top = gap / 2, bottom = gap * 1.5f))
     }
 }
@@ -266,6 +304,36 @@ private fun AnnotatedString.withLinks(): AnnotatedString {
 
                 else -> range
             }
+        }
+    }
+}
+
+/** As high as the placeholder of an image that loads, so that a tap does not move the text. */
+@Composable
+private fun ImageToLoad(description: String?, gap: Dp, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        modifier = Modifier
+            .padding(start = TextPadding, end = TextPadding, bottom = gap)
+            .fillMaxWidth()
+            .height(ImagePlaceholderHeight)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Icon(Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.reader_image_tap_to_load), style = MaterialTheme.typography.labelLarge)
+        if (description != null) {
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
