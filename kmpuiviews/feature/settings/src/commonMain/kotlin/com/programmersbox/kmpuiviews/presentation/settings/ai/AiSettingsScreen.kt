@@ -211,6 +211,7 @@ fun AiSettingsScreen(
                 CategoryGroupListItem {
                     item {
                         ListItem(
+                            headlineContent = { Text(stringResource(Res.string.ai_picker_unused)) },
                             supportingContent = { Text(formatModelSize(state.unusedBytes)) },
                             trailingContent = {
                                 TextButton(onClick = viewModel::removeUnused, enabled = state.enabled) {
@@ -219,7 +220,7 @@ fun AiSettingsScreen(
                             },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             modifier = Modifier.clip(MaterialTheme.shapes.extraLarge),
-                        ) { Text(stringResource(Res.string.ai_picker_unused)) }
+                        )
                     }
                 }
             }
