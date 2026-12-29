@@ -405,8 +405,16 @@ class LinkServerTest {
         val result = openAsPhone(StuckPhone(socket), "stranger", LinkMode.Match, null)
         if (result is OpenResult.Open) socket.shutdownOutput()
         socket.awaitEnd()
+        untilNoComputer()
         return result
     }
+
+    /** The place for a computer is free. Ktor ends a connection that the other side has left before the TV gives the place back. */
+    private suspend fun untilNoComputer(server: LinkServer = this.server) {
+        while (server.field("run")!!.field("matching") != null) yield()
+    }
+
+    private fun Any.field(name: String): Any? = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)
 
     private fun assertRefused(why: LinkRefusal, result: OpenResult?) = assertEquals(why, (result as? OpenResult.Refused)?.why)
 
@@ -672,6 +680,7 @@ class LinkServerTest {
             assertNull(withTimeoutOrNull(2.seconds) { quick.question.first { it == null } ?: "gone" })
             asking.channel.close()
             quick.question.first { it == null }
+            untilNoComputer(quick)
 
             // It never answers a ping
             val gone = openAsPhone(StuckPhone(rawSocket(quick).apply { upgrade() }), "gone", LinkMode.Match, null) as OpenResult.Open
@@ -787,6 +796,7 @@ class LinkServerTest {
             }
             assertNull(openAsPhone(leaving, "stranger", LinkMode.Match, null))
             socket.awaitEnd()
+            untilNoComputer()
         }
         assertRefused(LinkRefusal.Busy, exchangeAndLeave())
     }
@@ -1050,8 +1060,7 @@ class LinkServerTest {
         val phone = pair("pixel")!!
         untilConnected("pixel")
         // What the system does when it takes the socket away
-        fun Any.field(name: String): Any = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)!!
-        (server.field("run").field("socket") as ServerSocket).close()
+        (server.field("run")!!.field("socket") as ServerSocket).close()
         server.openPort.first { it == null }
         assertNull(server.port)
         assertEquals(emptyList<LinkMessage>(), phone.channel.incoming.toList())
@@ -1167,6 +1176,29 @@ class LinkServerTest {
         assertEquals(setOf("pixel"), server.connected.value)
         server.send(SetupEnd)
         assertEquals(SetupEnd, new.channel.incoming.first())
+    }
+
+    // A phone logs in right after it was linked. The TV can be done with that login before it is done with the link
+    @Test
+    fun an_older_connection_that_is_let_in_late_does_not_end_the_newer_one() = test {
+        // It waits for the older one as long as the test does
+        val patient = LinkServer(phones, "Living room", clock, patience = 1.minutes)
+        patient.start("127.0.0.1")
+        try {
+            val token = pair("pixel", patient.invite()!!, patient)!!.also { it.channel.close() }.welcome.token!!
+            untilConnected(server = patient)
+            val key = loginKey(phones.find("pixel")!!.secret, token)
+            val older = (open("pixel", key, pairing = false, patient).first as OpenResult.Open).channel
+            val newer = enter("pixel", key, Login(token), patient)!!
+            untilConnected("pixel", server = patient)
+            older.send(Login(token))
+            assertEquals(listOf(Welcome("Living room")), older.incoming.toList())
+            assertEquals(setOf("pixel"), patient.connected.value)
+            patient.send(SetupEnd)
+            assertEquals(SetupEnd, newer.channel.incoming.first())
+        } finally {
+            patient.stop()
+        }
     }
 
     @Test

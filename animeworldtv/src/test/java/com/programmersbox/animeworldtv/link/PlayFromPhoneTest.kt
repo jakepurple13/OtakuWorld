@@ -39,11 +39,13 @@ import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkMessage
 import com.programmersbox.anime.shared.link.LinkPlayRequest
+import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
+import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
@@ -104,6 +106,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -210,16 +213,20 @@ class PlayFromPhoneTest {
     private inner class Phone(name: String) {
         val received = CopyOnWriteArrayList<LinkMessage>()
         private val none = object : TvFinder { override val open = MutableStateFlow(emptyList<OpenTv>()) }
-        private val link = TvLink(LinkedTvs(TestPreferences().let { store -> { store } }), none, scope, { name }, localAddress = { it })
+        private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
+        private val link = TvLink(tvs, none, scope, { name }, localAddress = { it })
 
         fun connect() {
             scope.launch(start = CoroutineStart.UNDISPATCHED) { link.messages.collect { received += it } }
             runBlocking(Dispatchers.Default) {
                 withTimeout(30.seconds) {
                     link.setForeground(true)
-                    val before = server.connected.value.size
                     link.pair(server.invite()!!).getOrThrow()
-                    server.connected.first { it.size > before }
+                    // The connection that linked it ends, and its login follows. The TV has that one once it hears something from it
+                    link.status.first { it is LinkStatus.Connected }
+                    val heard = async(start = CoroutineStart.UNDISPATCHED) { server.messages.first { it.phoneId == tvs.phoneId() } }
+                    send(SetupEnd)
+                    heard.await()
                 }
             }
         }

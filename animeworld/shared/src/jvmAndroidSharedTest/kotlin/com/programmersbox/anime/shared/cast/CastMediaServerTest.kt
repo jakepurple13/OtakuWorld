@@ -37,7 +37,8 @@ class CastMediaServerTest {
     @BeforeTest
     fun setUp() {
         upstream = MockWebServer().also { it.start() }
-        server = CastMediaServer(client, { "127.0.0.1" }, port = 0, userAgent = "AnimeWorld/test")
+        // On all addresses macOS may give it a port that another program has on this one, and that would answer
+        server = CastMediaServer(client, { "127.0.0.1" }, port = 0, userAgent = "AnimeWorld/test", onlyOnHost = true)
         assertEquals(CastResult.Started, server.start())
         folder = createTempDirectory("cast-server").toFile()
     }
@@ -206,7 +207,7 @@ class CastMediaServerTest {
     @Test
     fun startFailsWhenPortBusy() {
         val busyPort = server.baseUrl!!.substringAfterLast(':').toInt()
-        val second = CastMediaServer(client, { "127.0.0.1" }, port = busyPort)
+        val second = CastMediaServer(client, { "127.0.0.1" }, port = busyPort, onlyOnHost = true)
 
         assertEquals(CastResult.Failed("Couldn't start local server"), second.start())
         assertNull(second.baseUrl)

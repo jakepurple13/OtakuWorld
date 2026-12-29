@@ -1258,7 +1258,10 @@ class TvLinkTest {
         val new = TestTv("new", "New").start().open
         finder.tvs.value = listOf(new)
         val seen = CopyOnWriteArrayList<List<OpenTv>>()
-        val watching = launch(Dispatchers.Unconfined) { link.newTvs.collect { seen += it } }
+        // Whoever collects starts the search, which only this thread can do. So the empty list comes first
+        val watching = withContext(newestFirst) {
+            this@test.launch(Dispatchers.Unconfined) { link.newTvs.collect { seen += it } }
+        }
         link.newTvs.first { it.isNotEmpty() }
         // It isn't found again. At once, so that the search before doesn't notice
         withContext(newestFirst) {

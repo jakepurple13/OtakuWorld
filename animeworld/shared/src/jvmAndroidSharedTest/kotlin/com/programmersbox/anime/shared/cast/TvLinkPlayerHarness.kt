@@ -55,7 +55,7 @@ internal abstract class TvLinkPlayerHarness {
     }
     val http = OkHttpClient()
     var wifi: String? = "127.0.0.1"
-    val server = CastMediaServer(http, { wifi })
+    val server = CastMediaServer(http, { wifi }, onlyOnHost = true)
     var isIncognito: suspend (String) -> Boolean = { it == "Secret source" || it == "https://hoshi.example/secret" }
     val errors = CopyOnWriteArrayList<String>()
     val tv = TestTv(scope)
