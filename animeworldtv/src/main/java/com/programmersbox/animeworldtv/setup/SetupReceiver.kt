@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -263,8 +264,9 @@ class SetupReceiver(
         }
         val started = Transfer(phoneId, offer, sent.sync, file.outputStream())
         transfer = started
+        // At once, or it could miss that the phone comes back
+        started.watch = scope.launch(start = CoroutineStart.UNDISPATCHED) { watch(started) }
         _fromPhone.value = true
-        started.watch = scope.launch { watch(started) }
     }
 
     private fun freeSpace(): Long {
@@ -296,11 +298,19 @@ class SetupReceiver(
         transfer.pieces.value++
     }
 
-    private suspend fun watch(transfer: Transfer) {
+    private suspend fun watch(transfer: Transfer): Unit = coroutineScope {
+        // The phone doesn't go on after a lost connection, also if it is back before the TV has noticed
+        val isBack = MutableStateFlow(false)
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            server.joined.first { it == transfer.phoneId }
+            isBack.value = true
+        }
         transfer.pieces.collectLatest {
-            withTimeoutOrNull(patience) { server.connected.first { transfer.phoneId !in it } }
+            withTimeoutOrNull(patience) {
+                combine(server.connected, isBack) { connected, isBack -> isBack || transfer.phoneId !in connected }.first { it }
+            }
             delay(settle)
-            if (this.transfer === transfer) fail(PHONE_LEFT)
+            if (this@SetupReceiver.transfer === transfer) fail(PHONE_LEFT)
         }
     }
 

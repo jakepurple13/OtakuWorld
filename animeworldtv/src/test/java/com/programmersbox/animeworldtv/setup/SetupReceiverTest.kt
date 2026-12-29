@@ -96,6 +96,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val LEFT = "The phone left. Try again from the phone."
@@ -132,8 +133,7 @@ class SetupReceiverTest {
     }
 
     /** The other end of the server. */
-    private inner class Phone {
-        val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
+    private inner class Phone(val tvs: LinkedTvs = LinkedTvs(TestPreferences().let { store -> { store } })) {
         val finder = MutableStateFlow(emptyList<OpenTv>())
         val link = TvLink(
             tvs, object : TvFinder { override val open = finder }, scope, { "Pixel 9" },
@@ -826,6 +826,22 @@ class SetupReceiverTest {
         assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
         assertEquals(emptyList<DbModel>(), tv.items.getAllFavoritesSync())
         assertEquals(emptyList<ContinueWatching>(), tv.history.getNewestContinueWatching(10))
+    }
+
+    // Its new connection takes the place of the old one, so it never counts as gone
+    @Test
+    fun a_phone_that_is_back_at_once() = test {
+        // Longer than the test may take
+        val receiver = receiver(patience = 5.minutes)
+        val connected = Phone().connect()
+        connected.link.send(SetupStart(offer(ByteArray(10))))
+        assertTrue(receiver.fromPhone.first { it })
+
+        val back = Phone(connected.tvs)
+        back.finder.value = listOf(OpenTv(server.tvId!!, "Living room", "127.0.0.1", server.port!!))
+        back.link.setForeground(true)
+        assertEquals(LEFT, receiver.state.first { it?.isOver == true }!!.problem)
+        assertFalse(receiver.fromPhone.value)
     }
 
     // Its connection is still there, but nothing comes
