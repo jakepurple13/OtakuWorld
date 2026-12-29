@@ -1,9 +1,6 @@
 package com.programmersbox.jsextensionloader
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.isSuccess
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
@@ -40,9 +37,7 @@ actual class ExtensionDiscovery(
     }
 
     actual suspend fun fetchRemote(url: String): DiscoveredExtensionSource {
-        val response = client.get(url)
-        if (!response.status.isSuccess()) throw ExtensionDownloadException(response.status.value)
-        val scriptText = response.bodyAsText()
+        val scriptText = client.scriptText(url)
         val fileName = url.substringAfterLast("/")
         return DiscoveredExtensionSource(
             sourceId = fileName.substringBeforeLast("."),
