@@ -698,8 +698,8 @@ class PlayFromPhoneTest {
         assertEquals(200_000L, saved())
         compose.onNodeWithText("Options").assertIsFocused()
 
-        // Nothing plays anymore
-        galaxy.control(LinkAction.Stop)
+        // Nothing plays anymore. From the same phone, or it could arrive after the episode and cancel that
+        pixel.control(LinkAction.Stop)
         play(2)
         assertEquals(2, actions.backStack.size)
     }

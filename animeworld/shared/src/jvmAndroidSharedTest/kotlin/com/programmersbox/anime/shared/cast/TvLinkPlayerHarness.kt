@@ -4,6 +4,7 @@ import com.programmersbox.anime.shared.link.FakeFinder
 import com.programmersbox.anime.shared.link.LinkChannel
 import com.programmersbox.anime.shared.link.LinkMessage
 import com.programmersbox.anime.shared.link.LinkPlayRequest
+import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.TestPreferences
@@ -52,6 +53,9 @@ internal abstract class TvLinkPlayerHarness {
     var afterPlay: suspend () -> Unit = {}
     val link: TvLink = object : TvLink(tvs, finder, scope, { "Pixel 9" }, retryAfter = listOf(50.milliseconds), localAddress = { it }) {
         override suspend fun send(message: LinkMessage) = super.send(message).also { if (message is Play) afterPlay() }
+
+        // With real time, also for a test in virtual time. That could otherwise run out while the TV still takes the message
+        override suspend fun send(message: LinkMessage, to: LinkStatus.Connected) = withContext(Dispatchers.Default) { super.send(message, to) }
     }
     val http = OkHttpClient()
     var wifi: String? = "127.0.0.1"

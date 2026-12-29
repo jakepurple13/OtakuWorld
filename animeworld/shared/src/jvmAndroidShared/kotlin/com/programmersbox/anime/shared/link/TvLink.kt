@@ -264,7 +264,7 @@ open class TvLink(
     open suspend fun send(message: LinkMessage): Boolean = connection?.channel?.send(message) ?: false
 
     /** As above, but only while [to] is still the [status]. So it can't get to another TV, or to the same one after a break. */
-    suspend fun send(message: LinkMessage, to: LinkStatus.Connected): Boolean =
+    open suspend fun send(message: LinkMessage, to: LinkStatus.Connected): Boolean =
         connection?.takeIf { it.status === to }?.channel?.send(message) ?: false
 
     // region Linking
