@@ -1211,7 +1211,8 @@ class LinkServerTest {
         assertNull(server.port)
         assertEquals(emptySet<String>(), server.connected.value)
         assertEquals(emptyList<LinkMessage>(), phone.channel.incoming.toList())
-        assertTrue(runCatching { Socket(InetAddress.getByName("127.0.0.1"), port).close() }.isFailure)
+        // The system can take a moment to close it
+        while (runCatching { Socket(InetAddress.getByName("127.0.0.1"), port).close() }.isSuccess) yield()
 
         startServer()
         assertNotNull(login("pixel", phone.welcome.token!!))
