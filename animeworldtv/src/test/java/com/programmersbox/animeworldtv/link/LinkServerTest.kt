@@ -73,6 +73,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -716,9 +717,16 @@ class LinkServerTest {
         assertNull(server.question.value)
     }
 
+    /** Some containers don't have it. */
+    private fun needsIpv6() = assumeTrue(
+        "no IPv6 on loopback",
+        runCatching { java.net.ServerSocket(0, 1, InetAddress.getByName("::1")).close() }.isSuccess,
+    )
+
     // On all addresses, so that this computer has two: IPv4 and IPv6
     @Test
     fun the_same_address_waits_a_minute() = test {
+        needsIpv6()
         startForComputers(address = "::")
         val asking = ask()
         asking.question.answer(link = false)
@@ -732,6 +740,7 @@ class LinkServerTest {
 
     @Test
     fun after_three_nobody_may_ask() = test {
+        needsIpv6()
         startForComputers(address = "::")
         repeat(3) {
             val asking = ask()
@@ -750,6 +759,7 @@ class LinkServerTest {
     // Somebody in the middle could otherwise repeat them until the TV has the number that the computer shows
     @Test
     fun exchanges_that_end_before_the_question_count() = test {
+        needsIpv6()
         startForComputers(address = "::")
         val questions = CopyOnWriteArrayList<LinkQuestion>()
         scope.launch(start = CoroutineStart.UNDISPATCHED) { server.question.filterNotNull().collect { questions += it } }

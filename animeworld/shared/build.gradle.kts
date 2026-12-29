@@ -130,4 +130,6 @@ tasks.named<Test>("jvmTest") {
     systemProperty("upscaling.generate", providers.systemProperty("upscaling.generate").getOrElse("false"))
     // JmdnsTvFinderTest: on macOS, Java's IPv6 sockets can't send IPv4 multicast on loopback. Other networks don't need it.
     if (System.getProperty("os.name").startsWith("Mac")) systemProperty("java.net.preferIPv4Stack", "true")
+    // Gradle keeps what tests print to itself, but GitHub should see their warnings
+    addTestOutputListener { _, event -> if (event.message.startsWith("::warning::")) print(event.message) }
 }
