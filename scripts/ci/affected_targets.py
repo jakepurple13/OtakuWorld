@@ -33,8 +33,8 @@ FULL_TEST_TASKS = "jvmTest testAndroidHostTest"
 # Kept apart from the other test tasks: it needs macOS, so ios_check.yaml runs it.
 IOS_TEST_TASK = "iosSimulatorArm64Test"
 
-# Never affect a build (same list as paths-ignore in build_check.yaml).
-IGNORED = ["*.md", "docs/*", "misc/*"]
+# Never affect a build. The first three are paths-ignore in build_check.yaml too.
+IGNORED = ["*.md", "docs/*", "misc/*", "*.gitignore"]
 
 # Change how everything is built, so the graph can't scope them.
 FULL_BUILD = [
@@ -64,8 +64,9 @@ WORKFLOW_ALL_TESTS = ".github/workflows/unit_tests.yaml"
 # Affect every iOS app, and nothing else.
 IOS_ALL_APPS = ["iosApp/*", "scripts/ios/*", ".github/workflows/ios_*.yaml"]
 WORKFLOW_ALL_IOS_TESTS = ".github/workflows/ios_check.yaml"
-# What scripts/ios/test_ios_scripts.py covers. Its packaging tests need macOS too.
-IOS_SCRIPT_TESTS = ["scripts/ios/*", ".github/workflows/ios_*.yaml"]
+# What scripts/ios/test_ios_scripts.py covers. Its packaging tests need macOS, so the iOS job runs it.
+# The upload script affects no app, and its tests run on Linux.
+IOS_SCRIPT_TESTS = ["scripts/ios/*", ".github/workflows/ios_*.yaml", ".github/scripts/upload-ios-assets.sh"]
 
 # Android resources that iosApp/Scripts/build-kotlin.sh copies into an iOS app's debug build.
 EXAMPLE_SCRIPTS = "sharedutils/jsextensionloader/src/androidMain/res/raw/example_"
@@ -76,10 +77,12 @@ EXTRA_TARGETS = {
 }
 
 # Tests that read repo sources rather than a classpath. :navgraph's RepoGraphTest reads every
-# .kt file plus navgraph/overrides (see navgraph/build.gradle.kts). Two iOS test suites read the
-# example scripts.
+# .kt file plus navgraph/overrides (see navgraph/build.gradle.kts). :kmpuiviews:shell's
+# NoTodoInIosMainTest reads every .kt file under src/iosMain. Two iOS test suites read the example
+# scripts.
 REPO_SCANNING_TESTS = {
     ":navgraph:jvmTest": lambda path: path.endswith(".kt") or path.startswith("navgraph/overrides/"),
+    ":kmpuiviews:shell:jvmTest": lambda path: "/src/iosMain/" in path and path.endswith(".kt"),
     f":sharedutils:jsextensionloader:{IOS_TEST_TASK}": lambda path: path.startswith(EXAMPLE_SCRIPTS),
     f":kmpuiviews:shell:{IOS_TEST_TASK}": lambda path: path.startswith(EXAMPLE_SCRIPTS),
 }
@@ -113,6 +116,7 @@ class Graph:
     def __init__(self, data: dict):
         self.targets: dict = data["targets"]
         self.projects: dict = data["projects"]
+        self.ios_app_modules = {m for t in self.targets.values() if t["platform"] == "ios" for m in t["modules"]}
         # Longest directory first so mangaworld/shared wins over mangaworld.
         self.dirs = sorted(((p["dir"], path) for path, p in self.projects.items()), key=lambda d: -len(d[0]))
 
@@ -145,25 +149,33 @@ class Graph:
             return Change(project, ALL, role)
         # Non-source file in the module (proguard rules, schemas, resources outside src)
         if kind == "kmp":
+            if rel.endswith(".pro") and "androidMain" in info["sourceSets"]:
+                return Change(project, ("android",), "main")  # shrinker rules for the Android apps
             platforms = sorted({p for ss in info["sourceSets"].values() if ss["role"] == "main" for p in ss["platforms"]})
             return Change(project, tuple(platforms) or ALL, "main")
         if kind == "android":
             return Change(project, ("android",), "main")
         return Change(project, ALL, "main")
 
-    def has_ios_tests(self, project: str) -> bool:
-        """Whether the module has any test file for iOS, so a macOS runner never starts for nothing."""
+    def runs_ios_tests(self, project: str) -> bool:
+        """Whether an iOS app contains the module and it has test files for iOS. A macOS runner
+        never starts for less."""
         info = self.projects[project]
+        if project not in self.ios_app_modules or IOS_TEST_TASK not in info["tests"]:
+            return False
         folders = [REPO_ROOT / info["dir"] / "src" / name for name, ss in info["sourceSets"].items()
                    if ss["role"] == "test" and "ios" in ss["platforms"]]
         return any(path.is_file() for folder in folders for path in folder.rglob("*"))
+
+    def all_ios_tests(self) -> set[str]:
+        return {f"{project}:{IOS_TEST_TASK}" for project in self.projects if self.runs_ios_tests(project)}
 
     def add_tests(self, project: str, platforms: tuple[str, ...], result: Result, module: str | None = None) -> None:
         """Adds the project's test tasks on these platforms: all, or those with module on the classpath."""
         for task, t in self.projects[project]["tests"].items():
             if t["platform"] not in platforms or (module is not None and module not in t["modules"]):
                 continue
-            if t["platform"] == "ios" and not self.has_ios_tests(project):
+            if t["platform"] == "ios" and not self.runs_ios_tests(project):
                 continue
             result.add_test(f"{project}:{task}")
 
@@ -200,6 +212,7 @@ def affected(files: list[str], graph: Graph) -> Result:
                 result.add_test(task)
         if matches(path, IOS_SCRIPT_TESTS):
             result.ios_script_tests = True
+            result.reasons.append(f"{path}: iOS release script tests")
         if matches(path, FULL_BUILD):
             result.full = True
             result.reasons.append(f"{path}: build logic changed -> full build")
@@ -216,7 +229,7 @@ def affected(files: list[str], graph: Graph) -> Result:
             targets = sorted(key for key, t in graph.targets.items() if t["platform"] == "ios")
             result.targets.update(targets)
             if path == WORKFLOW_ALL_IOS_TESTS:
-                result.ios_tests.add(IOS_TEST_TASK)
+                result.ios_tests.update(graph.all_ios_tests())
             tests = " and all iOS tests" if path == WORKFLOW_ALL_IOS_TESTS else ""
             result.reasons.append(f"{path}: iOS build changed -> {', '.join(targets)}{tests}")
             continue
@@ -233,19 +246,19 @@ def affected(files: list[str], graph: Graph) -> Result:
         result.targets = set(graph.targets)
     if result.full or FULL_TEST_TASKS in result.tests:
         result.tests = {FULL_TEST_TASKS}
-    if result.full or IOS_TEST_TASK in result.ios_tests:
-        result.ios_tests = {IOS_TEST_TASK}
+    if result.full:
+        result.ios_tests = graph.all_ios_tests()
     return result
 
 
 def changed_files(base: str, head: str) -> list[str]:
     # --no-renames lists a moved file at its old path too: moving code out of a source set affects
-    # the platforms that lose it.
+    # the platforms that lose it. -z stops git from quoting paths with non-ASCII characters.
     out = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}"],
         cwd=REPO_ROOT, check=True, capture_output=True, text=True,
     ).stdout
-    return [line for line in out.splitlines() if line]
+    return [line for line in out.split("\0") if line]
 
 
 def outputs(result: Result, graph: Graph) -> dict[str, str]:
@@ -253,7 +266,7 @@ def outputs(result: Result, graph: Graph) -> dict[str, str]:
     out["test_tasks"] = " ".join(sorted(result.tests))
     out["run_tests"] = str(bool(result.tests)).lower()
     ios_app = any(graph.targets[key]["platform"] == "ios" for key in result.targets)
-    out["ios"] = str(ios_app or bool(result.ios_tests) or result.ios_script_tests).lower()
+    out["ios"] = str(ios_app or bool(result.ios_tests)).lower()
     out["ios_test_tasks"] = " ".join(sorted(result.ios_tests))
     out["ios_script_tests"] = str(result.ios_script_tests).lower()
     out["full"] = str(result.full).lower()
@@ -280,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
         result = affected(files, graph)
     except Exception as e:  # fail open: build everything rather than skip something
         result = Result(full=True, targets=set(graph.targets), tests={FULL_TEST_TASKS},
-                        ios_tests={IOS_TEST_TASK}, ios_script_tests=True,
+                        ios_tests=graph.all_ios_tests(), ios_script_tests=True,
                         reasons=[f"could not scope changes ({e}) -> full build"])
 
     out = outputs(result, graph)

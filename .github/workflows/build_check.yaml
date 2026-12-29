@@ -169,6 +169,22 @@ jobs:
       TEST_TASKS: ${{ needs.changes.outputs.ios_test_tasks }}
       SCRIPT_TESTS: ${{ needs.changes.outputs.ios_script_tests == 'true' }}
 
+  # The ios job runs these tests too, with the ones that need macOS. This is for a change to the
+  # upload script alone.
+  ios_scripts:
+    needs: changes
+    if: needs.changes.outputs.ios_script_tests == 'true' && needs.changes.outputs.ios != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Test the iOS release scripts
+        run: python3 scripts/ios/test_ios_scripts.py
+
   unit_tests:
     needs: changes
     uses: ./.github/workflows/unit_tests.yaml
