@@ -28,6 +28,9 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.dispatchIo
 import com.programmersbox.novel.shared.ChapterHolder
+import com.programmersbox.novel.shared.reader.html.ChapterBlock
+import com.programmersbox.novel.shared.reader.html.parseChapterHtml
+import com.programmersbox.novel.shared.reader.html.plainText
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.list
 import io.github.vinceglb.filekit.name
@@ -36,8 +39,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -47,9 +52,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -89,15 +94,10 @@ class ReadViewModel(
     val isDownloaded: Boolean = novelReader.downloaded
     val headers = mutableStateMapOf<String, String>()
 
-    val model: Flow<List<String>>? = chapterHolder.chapterModel
-        ?.getChapterInfo()
-        ?.map {
-            headers.putAll(it.flatMap { h -> h.headers.toList() })
-            it.mapNotNull(KmpStorage::link)
-        }
+    private val model: Flow<LoadedChapter>? = chapterHolder.chapterModel?.load()
 
     val filePath: PlatformFile? = runCatching { novelReader.filePath?.let { PlatformFile(it) } }.getOrNull()
-    val modelPath: Flow<List<String>>? = if (isDownloaded && filePath != null) {
+    private val modelPath: Flow<LoadedChapter>? = if (isDownloaded && filePath != null) {
         flow {
             filePath
                 .list()
@@ -108,6 +108,7 @@ class ReadViewModel(
         }
             .catch { emit(emptyList()) }
             .flowOn(Dispatchers.IO)
+            .map { LoadedChapter(ChapterContent.Plain(it.firstOrNull().orEmpty()), emptyMap()) }
     } else {
         model
     }
@@ -156,13 +157,17 @@ class ReadViewModel(
 
     var currentChapter: Int by mutableIntStateOf(0)
 
-    var pageList by mutableStateOf("")
+    var content: ChapterContent by mutableStateOf(ChapterContent.Plain(""))
+    var loadError: String? by mutableStateOf(null)
     var isLoadingPages by mutableStateOf(false)
 
     // Declared before init, which starts the first load
     private var loadPagesJob: Job? = null
 
     val currentChapterModel by derivedStateOf { list.getOrNull(currentChapter) }
+
+    /** Whether the current chapter is known to be HTML before it has loaded. */
+    val loadsHtml by derivedStateOf { LNREADER_MARKER in currentChapterModel?.url.orEmpty() }
 
     /** The list is newest-first, so the chapter before the current one is the next index. */
     val previousChapterModel by derivedStateOf { list.getOrNull(currentChapter + 1) }
@@ -171,8 +176,18 @@ class ReadViewModel(
         val current = list.getOrNull(chapter) ?: return
         val previous = list.getOrNull(chapter + 1) ?: return
         recaps.request(current.url) {
-            withContext(Dispatchers.IO) {
-                previous.getChapterInfo().first().firstNotNullOfOrNull(KmpStorage::link)
+            try {
+                withContext(Dispatchers.IO) {
+                    when (val content = previous.getChapterInfo().first().toContent(previous.url)) {
+                        is ChapterContent.Plain -> content.text
+                        is ChapterContent.Html -> content.blocks.plainText().ifBlank { null }
+                        null -> null
+                    }
+                }
+            } catch (e: Throwable) {
+                currentCoroutineContext().ensureActive()
+                // ChapterRecaps shows neither an Error, such as a class an extension can't find, nor a source's own cancellation
+                throw if (e is Exception && e !is CancellationException) e else IllegalStateException(e.readableMessage(), e)
             }
         }
     }
@@ -222,10 +237,7 @@ class ReadViewModel(
                     }
                 }
 
-            item
-                .getChapterInfo()
-                .map { it.mapNotNull(KmpStorage::link) }
-                .let { loadPages(it) }
+            loadPages(item.load())
         }
     }
 
@@ -241,35 +253,70 @@ class ReadViewModel(
         }
     }
 
-    private fun loadPages(modelPath: Flow<List<String>>?) {
+    private fun loadPages(chapter: Flow<LoadedChapter>?) {
         loadPagesJob?.cancel()
-        loadPagesJob = modelPath
-            ?.onStart {
-                isLoadingPages = true
-                pageList = ""
+        isLoadingPages = chapter != null
+        if (chapter == null) return
+        content = ChapterContent.Plain("")
+        loadError = null
+        headers.clear()
+        loadPagesJob = viewModelScope.launch {
+            try {
+                chapter.collect {
+                    ensureActive()
+                    headers.clear()
+                    headers.putAll(it.headers)
+                    content = it.content
+                }
+            } catch (e: Throwable) {
+                // Only a replaced load is cancelled. A source's own cancellation, such as a timeout, is a failure
+                ensureActive()
+                loadError = e.readableMessage()
+            } finally {
+                // A replaced load leaves the loading flag to the newer one
+                if (isActive) isLoadingPages = false
             }
-            ?.onEach { pageList = it.firstOrNull().orEmpty() }
-            // A cancelled load is replaced by a newer one that owns the loading flag
-            ?.onCompletion { if (it !is CancellationException) isLoadingPages = false }
-            ?.launchIn(viewModelScope)
+        }
     }
 
-    fun refresh() {
-        headers.clear()
-        loadPages(
-            list.getOrNull(currentChapter)
-                ?.getChapterInfo()
-                ?.map {
-                    headers.putAll(it.flatMap { h -> h.headers.toList() })
-                    it.mapNotNull(KmpStorage::link)
-                }
-        )
-    }
+    fun refresh() = loadPages(list.getOrNull(currentChapter)?.load())
 
     override fun onCleared() {
         super.onCleared()
         analytics.log(readingSession.event())
         chapterHolder.chapterModel = null
         chapterHolder.chapters = null
+    }
+}
+
+/** What the reader shows for a chapter. */
+sealed interface ChapterContent {
+    data class Plain(val text: String) : ChapterContent
+    data class Html(val blocks: List<ChapterBlock>) : ChapterContent
+}
+
+private class LoadedChapter(val content: ChapterContent, val headers: Map<String, String>)
+
+/** LNReader links keep the plugin's own path behind this, after the chapter's web address. */
+private const val LNREADER_MARKER = "#lnr="
+
+private fun Throwable.readableMessage() = message?.ifBlank { null } ?: "Something went wrong"
+
+private fun KmpChapterModel.load(): Flow<LoadedChapter> = flow { emitAll(getChapterInfo()) }
+    .map { storages ->
+        LoadedChapter(
+            content = storages.toContent(url) ?: ChapterContent.Plain(""),
+            headers = storages.flatMap { it.headers.toList() }.toMap(),
+        )
+    }
+
+/** The first storage with a link, or null without one. */
+private suspend fun List<KmpStorage>.toContent(chapterUrl: String): ChapterContent? {
+    val storage = firstOrNull { it.link != null } ?: return null
+    val text = storage.link.orEmpty()
+    return if (storage.mimeType == "text/html") {
+        ChapterContent.Html(withContext(Dispatchers.Default) { parseChapterHtml(text, chapterUrl.substringBefore(LNREADER_MARKER)) })
+    } else {
+        ChapterContent.Plain(text)
     }
 }

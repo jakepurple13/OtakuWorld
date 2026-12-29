@@ -13,6 +13,7 @@ import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.plus
+import com.programmersbox.lnreader.lnReaderModule
 import com.programmersbox.novel.shared.ChapterHolder
 import com.programmersbox.novel.shared.GenericSharedNovel
 import com.programmersbox.novel.shared.novelSharedModule
@@ -30,6 +31,7 @@ val appModule = module {
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
 
     includes(novelSharedModule())
+    includes(lnReaderModule)
 }
 
 class GenericNovel(

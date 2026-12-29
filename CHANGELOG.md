@@ -12,6 +12,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
   [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
   [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831), [#2833](https://github.com/jakepurple13/OtakuWorld/pull/2833))
+- **NovelWorld runs LNReader plugins**, on Android and Desktop. Add a repo link, install a plugin, and
+  read its chapters with their formatting and images.
+  [How to add them](https://jakepurple13.github.io/OtakuWorld/extensions/#lnreader-plugins)
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -255,6 +259,32 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **AI features** on TVs with 4 GB of memory: short summaries, mood suggestions, and searching your
   favorites by describing them. They run on the TV
 - **App updates** download and install from **Settings › About › App update**
+
+---
+
+## NovelWorld
+
+### All Platforms
+
+#### New Features
+
+- **LNReader plugins:** add a plugin repo in **Extensions › ⋮ › Custom repos**, then install, update,
+  and remove its plugins like other extensions. Before the first plugin of a repo runs, NovelWorld asks
+  if you trust that repo. Downloads, and sites that need a Cloudflare check or a login on their web
+  page, don't work.
+  [How to add them](https://jakepurple13.github.io/OtakuWorld/extensions/#lnreader-plugins)
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+- **Formatted chapters:** chapters from LNReader plugins show their headings, bold and italic text,
+  quotes, lists, links, and images. Text size and chapter recaps work with them too
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+- **Plugin settings:** plugins with settings, such as a server address or a login, have a **Settings**
+  button in **Extensions**
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+
+#### Improvements
+
+- When a chapter from an LNReader plugin can't be loaded, the reader says why and has a **Retry** button
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
 
 ---
 
