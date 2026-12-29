@@ -430,6 +430,8 @@ class SetupReceiver(
 
     /** Null if the user doesn't want the extensions. */
     private suspend fun <T : Any> unlessSkipped(action: suspend () -> T): T? = coroutineScope {
+        // Before it begins, because it could be done before the skip cancels it
+        if (extensions.isSkipped.value) return@coroutineScope null
         val running = async { action() }
         val skipping = launch {
             extensions.isSkipped.first { it }
