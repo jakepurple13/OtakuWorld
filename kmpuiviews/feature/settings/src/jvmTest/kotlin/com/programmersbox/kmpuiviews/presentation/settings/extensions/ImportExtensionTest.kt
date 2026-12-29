@@ -3,7 +3,10 @@ package com.programmersbox.kmpuiviews.presentation.settings.extensions
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -44,10 +47,12 @@ import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
+import com.programmersbox.kmpuiviews.testing.FakeApiService
 import com.programmersbox.kmpuiviews.testing.FakeDownloadStateInterface
 import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
+import com.programmersbox.kmpuiviews.testing.register
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -90,6 +95,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private const val PICK_ONE = "Pick one .js or .ts file, and its .manifest.json if it has one"
+
+private val replaceExample = ImportState.ConfirmReplace(listOf(ScriptVersion("Example", "1.0.0")), ScriptVersion("Example", "1.1.0"))
 
 /** The view model over the real importer, with its folders in a temporary directory and no network. */
 private class ImportFixture {
@@ -155,8 +162,8 @@ private class ImportFixture {
         features = features,
     ).also { viewModelStore.put("extensions", it) }
 
-    fun script(version: String = "1.0.0") = buildString {
-        appendLine("// name: Example")
+    fun script(version: String = "1.0.0", name: String = "Example") = buildString {
+        appendLine("// name: $name")
         appendLine("// version: $version")
         listOf("getPopular", "getLatest", "search", "getDetail", "getContent").forEach {
             appendLine("function ${it}Request() { return { url: '', headers: {} }; }")
@@ -299,7 +306,7 @@ class ImportExtensionTest {
     fun `the same id asks before replacing`() {
         importTwoVersions()
 
-        assertEquals(ImportState.ConfirmReplace("Example", "1.0.0", "1.1.0"), onMain { viewModel.importState })
+        assertEquals(replaceExample, onMain { viewModel.importState })
         assertEquals(listOf("example 1.0.0"), fixture.versions())
         assertEquals(null, fixture.banner())
     }
@@ -413,8 +420,102 @@ class ImportExtensionTest {
     }
 
     @Test
+    fun `a script with the name of an imported one asks before replacing it`() {
+        importAndWait(fixture.pick("example.js"))
+        importAndWait(fixture.pick("other.js", fixture.script("1.1.0")))
+
+        assertEquals(replaceExample, onMain { viewModel.importState })
+        assertEquals(listOf("example 1.0.0"), fixture.versions())
+
+        onMain { viewModel.confirmReplace() }
+        awaitCondition { viewModel.importState == ImportState.Idle }
+        assertEquals(listOf("other 1.1.0"), fixture.versions())
+        assertEquals(listOf("other.js"), fixture.saved.list().orEmpty().toList())
+    }
+
+    private val nameTaken = "Another source is already named Example. Give the script another name and try again"
+
+    @Test
+    fun `a script with the name of another source is refused`() {
+        fixture.sources.register(FakeApiService("Example"))
+
+        importAndWait(fixture.pick("example.js"))
+
+        assertFailureBanner("Couldn't import example.js", nameTaken)
+        assertEquals(emptyList(), fixture.versions())
+        assertFalse(fixture.saved.exists())
+        assertEquals(ImportState.Idle, onMain { viewModel.importState })
+    }
+
+    @Test
+    fun `a bundled script keeps its name unless it is replaced`() {
+        fixture.bundle("example.js")
+        runBlocking { fixture.importer.loadBundled() }
+        awaitCondition { viewModel.installedPackages.size == 1 }
+
+        importAndWait(fixture.pick("other.js"))
+        assertFailureBanner("Couldn't import other.js", nameTaken)
+
+        importAndWait(fixture.pick("example.js", fixture.script("1.1.0")))
+        assertEquals(replaceExample, onMain { viewModel.importState })
+    }
+
+    @Test
+    fun `a name that was taken while the question was open is refused`() {
+        importTwoVersions()
+        fixture.sources.register(FakeApiService("Example"))
+
+        onMain { viewModel.confirmReplace() }
+        awaitCondition { fixture.banner() != null }
+
+        assertFailureBanner("Couldn't import example.js", nameTaken)
+        assertEquals(listOf("example 1.0.0"), fixture.versions())
+    }
+
+    @Test
+    fun `an extension that can't be deleted shows why`() {
+        importAndWait(fixture.pick("example.js"))
+        File(fixture.saved, "broken.js").writeText("nope")
+        runBlocking { fixture.importer.loadInstalled() }
+        awaitCondition { viewModel.importFailures.isNotEmpty() && viewModel.installedPackages == setOf("js.example") }
+        // Nothing can be deleted from a folder without write access
+        assertTrue(fixture.saved.setWritable(false))
+        try {
+            onMain { fixture.notifier.dismissAll() }
+            onMain { viewModel.uninstall(fixture.source("example")) }
+            awaitCondition { fixture.banner() != null }
+            assertFailureBanner("Couldn't uninstall Example", "Couldn't delete example.js")
+
+            onMain { fixture.notifier.dismissAll() }
+            onMain { viewModel.removeFailedImport("broken.js") }
+            awaitCondition { fixture.banner() != null }
+            assertFailureBanner("Couldn't remove broken.js", "Couldn't delete broken.js")
+        } finally {
+            fixture.saved.setWritable(true)
+        }
+        assertEquals(listOf("example 1.0.0"), fixture.versions())
+    }
+
+    @Test
+    fun `a catalog that can't uninstall shows why`() {
+        val catalog = object : KmpExternalCustomApiServicesCatalog {
+            override val name = "Failing"
+            override val hasRemoteSources = false
+            override suspend fun initialize() = Unit
+            override fun getSources(): List<KmpSourceInformation> = emptyList()
+            override suspend fun getRemoteSources(customUrls: List<String>): List<KmpRemoteSources> = emptyList()
+            override suspend fun uninstall(source: KmpSourceInformation): Boolean = error("The file is in use")
+        }
+
+        onMain { viewModel.uninstall(KmpSourceInformation(FakeApiService("Moon"), "Moon", null, "com.moon", catalog)) }
+        awaitCondition { fixture.banner() != null }
+
+        assertFailureBanner("Couldn't uninstall Moon", "The file is in use")
+    }
+
+    @Test
     fun `only imported scripts can be uninstalled`() {
-        fixture.bundle("built-in.js")
+        fixture.bundle("built-in.js", fixture.script(name = "Built in"))
         runBlocking { fixture.importer.loadBundled() }
         importAndWait(fixture.pick("example.js"))
         awaitCondition { viewModel.installedPackages.size == 2 }
@@ -567,7 +668,7 @@ class ImportExtensionUiTest {
         setContent {
             MaterialTheme {
                 ImportStateDialogs(
-                    ImportState.ConfirmReplace("Example", "1.0.0", "1.1.0"),
+                    replaceExample,
                     onReplace = { confirmed++ },
                     onCancel = { cancelled++ },
                 )
@@ -579,6 +680,20 @@ class ImportExtensionUiTest {
         onNodeWithText("Replace").performClick()
         onNodeWithText("Cancel").performClick()
         assertEquals(1 to 1, confirmed to cancelled)
+    }
+
+    @Test
+    fun `the replace dialog names both scripts when they differ`() = runComposeUiTest {
+        var state by mutableStateOf(ImportState.ConfirmReplace(listOf(ScriptVersion("Old", "1.0.0")), ScriptVersion("New", "2.0.0")))
+        setContent { MaterialTheme { ImportStateDialogs(state, onReplace = {}, onCancel = {}) } }
+
+        onNodeWithText("Replace Old with New?").assertExists()
+        onNodeWithText("This removes Old 1.0.0 and installs New 2.0.0.").assertExists()
+
+        // Scripts that were saved before names had to be unique
+        state = ImportState.ConfirmReplace(listOf(ScriptVersion("Same", "1.0.0"), ScriptVersion("Same", "1.5.0")), ScriptVersion("Same", "2.0.0"))
+        onNodeWithText("Replace Same?").assertExists()
+        onNodeWithText("This removes Same 1.0.0, Same 1.5.0 and installs Same 2.0.0.").assertExists()
     }
 
     @Test

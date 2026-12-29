@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.extensioninterfaces.ExtensionManifest
 import com.programmersbox.jsextensionloader.JsExtensionImporter
 import com.programmersbox.jsextensionloader.JsImportResult
 import com.programmersbox.jsextensionloader.JsLoadFailure
@@ -41,13 +42,17 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ext_import_failed
+import otakuworld.kmpuiviews.generated.resources.ext_import_name_taken
 import otakuworld.kmpuiviews.generated.resources.ext_import_not_saved
 import otakuworld.kmpuiviews.generated.resources.ext_import_pick_one
+import otakuworld.kmpuiviews.generated.resources.ext_import_remove_failed
 import otakuworld.kmpuiviews.generated.resources.ext_import_success
 import otakuworld.kmpuiviews.generated.resources.ext_import_unreadable
+import otakuworld.kmpuiviews.generated.resources.ext_uninstall_failed
 import kotlin.coroutines.cancellation.CancellationException
 
 class ExtensionListViewModel(
@@ -215,7 +220,9 @@ class ExtensionListViewModel(
         val confirmed = replacement ?: return
         replacement = null
         importState = ImportState.Idle
-        runImport { install(confirmed.fileName, confirmed.pending) }
+        runImport {
+            if (!refusedForItsName(confirmed.fileName, confirmed.pending)) install(confirmed.fileName, confirmed.pending)
+        }
     }
 
     fun cancelImport() {
@@ -243,15 +250,27 @@ class ExtensionListViewModel(
             is JsImportResult.Invalid -> importFailed(fileName, result.message)
             is JsImportResult.Ready -> {
                 val pending = result.pending
-                val replaced = pending.replaces
-                if (replaced == null) {
+                if (refusedForItsName(fileName, pending)) return
+                if (pending.replaces.isEmpty()) {
                     install(fileName, pending)
                 } else {
                     replacement = Replacement(fileName, pending)
-                    importState = ImportState.ConfirmReplace(replaced.name, replaced.version, pending.manifest.version)
+                    importState = ImportState.ConfirmReplace(pending.replaces.map { it.scriptVersion() }, pending.manifest.scriptVersion())
                 }
             }
         }
+    }
+
+    private fun ExtensionManifest.scriptVersion() = ScriptVersion(name, version)
+
+    /** The app tells sources apart by name, so a script can't take the name of a source that stays. */
+    private suspend fun refusedForItsName(fileName: String, pending: PendingJsImport): Boolean {
+        val name = pending.manifest.name
+        val isTaken = sourceRepository.list.any { source ->
+            source.apiService.serviceName == name && pending.replaces.none { it.id == source.jsExtensionId }
+        }
+        if (isTaken) importFailed(fileName, getString(Res.string.ext_import_name_taken, name))
+        return isTaken
     }
 
     private suspend fun install(fileName: String, pending: PendingJsImport) {
@@ -272,32 +291,36 @@ class ExtensionListViewModel(
     }
 
     fun removeFailedImport(fileName: String) {
-        viewModelScope.launch { logFailures { jsExtensionImporter.removeFailed(fileName) } }
+        viewModelScope.launch {
+            showingFailure(Res.string.ext_import_remove_failed, fileName) { jsExtensionImporter.removeFailed(fileName) }
+        }
+    }
+
+    /** Runs [block]. If it fails, a banner with [title] and [name] says why. */
+    private suspend fun showingFailure(title: StringResource, name: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+            notifier.error(getString(title, name), subtitle = e.message, fullText = true)
+        }
     }
 
     /** False for the scripts that come with the app. */
     fun canUninstall(source: KmpSourceInformation): Boolean = source.jsExtensionId?.let { it in importedIds } ?: true
 
     fun uninstall(source: KmpSourceInformation) {
-        val jsExtensionId = source.jsExtensionId
-        if (jsExtensionId != null) {
-            viewModelScope.launch { logFailures { jsExtensionImporter.remove(jsExtensionId) } }
-            return
-        }
         viewModelScope.launch {
-            val catalogUninstalled = try {
-                (source.catalog as? KmpExternalCustomApiServicesCatalog)?.uninstall(source) == true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The catalog owns this source; a failed uninstall must not fall through to the APK path.
-                e.printStackTrace()
-                return@launch
-            }
-            logFailures {
-                if (catalogUninstalled) {
-                    sourceLoader.blockingLoad()
+            showingFailure(Res.string.ext_uninstall_failed, source.name) {
+                val jsExtensionId = source.jsExtensionId
+                if (jsExtensionId != null) {
+                    jsExtensionImporter.remove(jsExtensionId)
+                } else if ((source.catalog as? KmpExternalCustomApiServicesCatalog)?.uninstall(source) == true) {
+                    logFailures { sourceLoader.blockingLoad() }
                 } else {
+                    // A catalog that fails throws past this: it owns the source, so there is no APK to uninstall.
                     sourceInfoRepository.uninstall(source)
                 }
             }

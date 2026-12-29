@@ -237,7 +237,7 @@ class JsExtensionImporterTest {
         app.importer.install(app.importer.ready("a.js", manifestJson = manifest("other")))
 
         val pending = app.importer.ready("a.js")
-        assertEquals("other", pending.replaces?.id)
+        assertEquals(listOf("other"), pending.replaces.map { it.id })
         app.importer.install(pending)
 
         assertEquals(listOf("a.js"), files())
@@ -248,13 +248,70 @@ class JsExtensionImporterTest {
     @Test
     fun replacesReportsTheInstalledVersion() = runTest {
         val app = app()
-        assertNull(app.importer.ready("a.js").replaces)
+        assertEquals(emptyList(), app.importer.ready("a.js").replaces)
         app.importer.install(app.importer.ready("a.js"))
 
         val pending = app.importer.ready("a.js", script(version = "2.0.0"))
 
-        assertEquals("1.0.0", pending.replaces?.version)
+        assertEquals(listOf("1.0.0"), pending.replaces.map { it.version })
         assertEquals("2.0.0", pending.manifest.version)
+    }
+
+    // The app tells sources apart by name, so two with one name would share their favorites.
+    @Test
+    fun anImportReplacesTheImportedOneWithItsName() = runTest {
+        val app = app()
+        app.importer.install(app.importer.ready("old.js", script("Moon", "1.0.0")))
+
+        val pending = app.importer.ready("new.js", script("Moon", "2.0.0"))
+        assertEquals(listOf("old"), pending.replaces.map { it.id })
+        assertEquals(listOf("old.js"), files())
+        app.importer.install(pending)
+
+        assertEquals(listOf("new.js"), files())
+        assertEquals(listOf("new"), app.registered())
+        assertEquals(setOf("new"), app.importer.importedIds.value)
+    }
+
+    @Test
+    fun aBundledExtensionWithTheSameNameIsNotReplaced() = runTest {
+        bundle("example.js", script("Moon"))
+        val app = app()
+        app.importer.loadBundled()
+
+        assertEquals(emptyList(), app.importer.ready("new.js", script("Moon")).replaces)
+    }
+
+    @Test
+    fun savedScriptsThatShareANameKeepLoading() = runTest {
+        File(dir, "a.js").writeText(script("Moon", "1.0.0"))
+        File(dir, "b.js").writeText(script("Moon", "2.0.0"))
+        val app = app()
+
+        app.importer.loadInstalled()
+
+        assertEquals(listOf("a", "b"), app.registered())
+        assertEquals(emptyList(), app.importer.failures.value)
+        assertEquals(listOf("a.js", "b.js"), files())
+        // An update of one takes the place of both, and says so.
+        val pending = app.importer.ready("b.js", script("Moon", "3.0.0"))
+        assertEquals(listOf("b", "a"), pending.replaces.map { it.id })
+        app.importer.install(pending)
+        assertEquals(listOf("b.js"), files())
+        assertEquals(listOf("b"), app.registered())
+    }
+
+    // The check ran before the saved scripts were loaded, so nobody agreed to losing this one.
+    @Test
+    fun onlyWhatTheCheckNamedIsReplacedForItsName() = runTest {
+        File(dir, "a.js").writeText(script("Moon"))
+        val app = app()
+        val pending = app.importer.ready("b.js", script("Moon"))
+        app.importer.loadInstalled()
+
+        app.importer.install(pending)
+
+        assertEquals(listOf("a.js", "b.js"), files())
     }
 
     @Test
@@ -407,7 +464,7 @@ class JsExtensionImporterTest {
         val first = app()
         first.importer.loadBundled()
         val pending = first.importer.ready("example.js", script(version = "2.0.0"))
-        assertEquals("1.0.0", pending.replaces?.version)
+        assertEquals(listOf("1.0.0"), pending.replaces.map { it.version })
         first.importer.install(pending)
 
         val second = app()

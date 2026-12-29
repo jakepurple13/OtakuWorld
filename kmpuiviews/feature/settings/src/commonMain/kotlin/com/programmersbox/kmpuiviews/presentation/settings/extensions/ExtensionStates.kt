@@ -53,7 +53,11 @@ sealed interface CatalogUi {
 sealed interface ImportState {
     data object Idle : ImportState
     data object Checking : ImportState
-    data class ConfirmReplace(val name: String, val from: String, val to: String) : ImportState
+    data class ConfirmReplace(val installed: List<ScriptVersion>, val new: ScriptVersion) : ImportState
+}
+
+data class ScriptVersion(val name: String, val version: String) {
+    override fun toString() = "$name $version"
 }
 
 internal data class PickedExtension(val script: PlatformFile, val manifest: PlatformFile?)

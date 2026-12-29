@@ -42,6 +42,8 @@ import otakuworld.kmpuiviews.generated.resources.ext_import_from_url
 import otakuworld.kmpuiviews.generated.resources.ext_import_none_installed
 import otakuworld.kmpuiviews.generated.resources.ext_import_replace
 import otakuworld.kmpuiviews.generated.resources.ext_import_replace_body
+import otakuworld.kmpuiviews.generated.resources.ext_import_replace_other_body
+import otakuworld.kmpuiviews.generated.resources.ext_import_replace_other_title
 import otakuworld.kmpuiviews.generated.resources.ext_import_replace_title
 import otakuworld.kmpuiviews.generated.resources.ext_import_url_label
 import otakuworld.kmpuiviews.generated.resources.ext_import_url_title
@@ -122,8 +124,20 @@ internal fun ImportStateDialogs(state: ImportState, onReplace: () -> Unit, onCan
 
         is ImportState.ConfirmReplace -> AlertDialog(
             onDismissRequest = onCancel,
-            title = { Text(stringResource(Res.string.ext_import_replace_title, state.name)) },
-            text = { Text(stringResource(Res.string.ext_import_replace_body, state.from, state.to)) },
+            title = {
+                val names = state.installed.map { it.name }.distinct()
+                Text(
+                    if (names == listOf(state.new.name)) stringResource(Res.string.ext_import_replace_title, state.new.name)
+                    else stringResource(Res.string.ext_import_replace_other_title, names.joinToString(), state.new.name)
+                )
+            },
+            text = {
+                val installed = state.installed.singleOrNull()
+                Text(
+                    if (installed?.name == state.new.name) stringResource(Res.string.ext_import_replace_body, installed.version, state.new.version)
+                    else stringResource(Res.string.ext_import_replace_other_body, state.installed.joinToString(), state.new.toString())
+                )
+            },
             confirmButton = { TextButton(onClick = onReplace) { Text(stringResource(Res.string.ext_import_replace)) } },
             dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(Res.string.cancel)) } },
         )

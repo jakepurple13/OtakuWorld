@@ -1457,6 +1457,11 @@
     <string name="ext_import_not_saved">The extension couldn't be saved</string>
     <string name="ext_import_replace_title">Replace %1$s?</string>
     <string name="ext_import_replace_body">Version %1$s is installed. Replace it with %2$s?</string>
+    <string name="ext_import_replace_other_title">Replace %1$s with %2$s?</string>
+    <string name="ext_import_replace_other_body">This removes %1$s and installs %2$s.</string>
+    <string name="ext_import_name_taken">Another source is already named %1$s. Give the script another name and try again</string>
     <string name="ext_import_replace">Replace</string>
+    <string name="ext_uninstall_failed">Couldn't uninstall %1$s</string>
+    <string name="ext_import_remove_failed">Couldn't remove %1$s</string>
     <string name="ext_import_none_installed">No extensions installed</string>
 </resources>

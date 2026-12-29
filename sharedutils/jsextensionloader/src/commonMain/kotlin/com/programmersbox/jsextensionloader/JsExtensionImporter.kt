@@ -19,8 +19,8 @@ data class JsLoadFailure(val fileName: String, val message: String)
 /** A script that passed validation and isn't saved yet. */
 class PendingJsImport internal constructor(
     val manifest: ExtensionManifest,
-    /** The installed extension that installing this one takes the place of. */
-    val replaces: ExtensionManifest?,
+    /** The installed extensions that this one takes the place of, the one with its id first. */
+    val replaces: List<ExtensionManifest>,
     internal val source: DiscoveredExtensionSource,
 )
 
@@ -106,7 +106,7 @@ class JsExtensionImporter(
             val loaded = load(source)
             loaded.close()
             loaded.awaitClosed()
-            locked { JsImportResult.Ready(PendingJsImport(loaded.manifest, replacedBy(loaded.manifest.id, source), source)) }
+            locked { JsImportResult.Ready(PendingJsImport(loaded.manifest, replacedBy(loaded.manifest, source), source)) }
         }
     }
 
@@ -119,9 +119,11 @@ class JsExtensionImporter(
         val source = pending.source
         val extension = load(source)
         val id = extension.manifest.id
-        // Other files under this id, and other ids whose file the new one writes over.
-        val overwrittenIds = savedFiles.keys.filter { it != id && savedFiles.getValue(it).any(source::sharesBaseName) }
-        val oldFiles = (overwrittenIds + id).flatMap { savedFiles[it].orEmpty() } - source.fileName
+        // Other files under this id, other ids whose file the new one writes over, and the ones it was said to replace.
+        val replacedIds = savedFiles.keys.filter { other ->
+            other != id && (savedFiles.getValue(other).any(source::sharesBaseName) || pending.replaces.any { it.id == other })
+        }
+        val oldFiles = (replacedIds + id).flatMap { savedFiles[it].orEmpty() } - source.fileName
         // Names differing only in case are one file on some disks, so those go before the save.
         val (sameFile, otherFiles) = oldFiles.partition { it.equals(source.fileName, ignoreCase = true) }
         try {
@@ -132,7 +134,7 @@ class JsExtensionImporter(
             extension.close()
             throw t
         }
-        overwrittenIds.forEach {
+        replacedIds.forEach {
             savedFiles.remove(it)
             repository.unload(it)
         }
@@ -175,11 +177,15 @@ class JsExtensionImporter(
         return loader.load(source.scriptText, source.fileName, source.companionManifestJson)
     }
 
-    /** The extension with [id], or else the one whose saved file [source] would write over. */
-    private fun replacedBy(id: String, source: DiscoveredExtensionSource): ExtensionManifest? {
-        val installed = repository.extensions.value.map { it.manifest }
-        return installed.find { it.id == id }
-            ?: installed.find { savedFiles[it.id].orEmpty().any(source::sharesBaseName) }
+    /**
+     * The extension with the id of [manifest], those whose saved file [source] would write over, and the imported
+     * ones with its name, because the app tells sources apart by name.
+     */
+    private fun replacedBy(manifest: ExtensionManifest, source: DiscoveredExtensionSource): List<ExtensionManifest> {
+        val (sameId, others) = repository.extensions.value.map { it.manifest }.partition { it.id == manifest.id }
+        return sameId + others.filter { other ->
+            savedFiles[other.id]?.let { other.name == manifest.name || it.any(source::sharesBaseName) } == true
+        }
     }
 
     /** One script that fails is listed in [failures] and doesn't stop the others. */
