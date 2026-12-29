@@ -49,6 +49,8 @@ kotlin {
             implementation(commonLibs.kotlin.test)
             implementation(commonLibs.cmp.ui.test)
             implementation(commonLibs.material3.window.size)
+            // The version that runs, for ViewModelStore.put
+            implementation(commonLibs.lifecycle.viewmodel.compose)
             // Dispatchers.Main on the Swing thread, like Compose UI tests (see SwingMainDispatcherFactory)
             implementation(projects.kmpuiviews.testing)
         }

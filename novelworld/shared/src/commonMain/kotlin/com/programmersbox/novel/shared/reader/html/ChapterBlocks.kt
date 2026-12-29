@@ -1,0 +1,320 @@
+package com.programmersbox.novel.shared.reader.html
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
+import io.ktor.http.Url
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.reader_image_failed
+
+private val MaxColumnWidth = 720.dp
+private val TextPadding = 8.dp
+private val ImagePlaceholderHeight = 140.dp
+
+/** Deeper lists are not indented further, so that their text keeps some width. */
+private const val MAX_LIST_INDENT = 5
+
+/** A chapter in a centred column. A tap on anything but a link calls [onTap]. [headers] go with the image requests. */
+@Composable
+fun ChapterBlocks(
+    blocks: List<ChapterBlock>,
+    textSize: Float,
+    headers: Map<String, String>,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    // A clickable parent would make a screen reader read the whole chapter as one item, so each text has the click action
+    val clickAction = remember {
+        Modifier.semantics {
+            onClick {
+                currentOnTap()
+                true
+            }
+        }
+    }
+    val imageHeaders = remember(headers) { headers.filter { (name, value) -> isHeader(name, value) } }
+
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier
+            .fillMaxWidth()
+            .chapterTap { currentOnTap() },
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = MaxColumnWidth)
+                .fillMaxWidth()
+        ) {
+            blocks.forEach { Block(it, textSize, imageHeaders, clickAction) }
+        }
+    }
+}
+
+/** Calls [onTap] for taps that nothing inside used, without joining the content into one item for screen readers. */
+@Composable
+internal fun Modifier.chapterTap(onTap: () -> Unit): Modifier {
+    val currentOnTap by rememberUpdatedState(onTap)
+    return pointerInput(Unit) { detectTapGestures { currentOnTap() } }
+}
+
+@Composable
+private fun Block(block: ChapterBlock, textSize: Float, headers: Map<String, String>, clickAction: Modifier) {
+    val gap = with(LocalDensity.current) { (textSize * 0.75f).sp.toDp() }
+    val textModifier = Modifier.padding(start = TextPadding, end = TextPadding, bottom = gap)
+    when (block) {
+        is ChapterBlock.Paragraph -> BodyText(block.text, textSize, textModifier.fillMaxWidth().then(clickAction))
+        is ChapterBlock.Heading -> Heading(block, textSize, textModifier.fillMaxWidth().then(clickAction))
+        is ChapterBlock.Quote -> {
+            val barColor = MaterialTheme.colorScheme.outlineVariant
+            BodyText(
+                text = block.text,
+                textSize = textSize,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = textModifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val width = 3.dp.toPx()
+                        val x = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - width
+                        drawRect(barColor, topLeft = Offset(x, 0f), size = Size(width, size.height))
+                    }
+                    .padding(start = 17.dp, top = 2.dp, bottom = 2.dp)
+                    .then(clickAction),
+            )
+        }
+
+        is ChapterBlock.ListItem -> ListItem(block, textSize, clickAction)
+        is ChapterBlock.Preformatted -> Text(
+            text = block.text,
+            fontFamily = FontFamily.Monospace,
+            fontSize = (textSize * 0.9f).sp,
+            lineHeight = (textSize * 1.35f).sp,
+            softWrap = false,
+            modifier = textModifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+                .horizontalScroll(rememberScrollState())
+                .padding(12.dp)
+                .then(clickAction),
+        )
+
+        is ChapterBlock.Image -> ChapterImage(block, headers, Modifier.padding(bottom = gap))
+        ChapterBlock.Divider -> HorizontalDivider(Modifier.padding(horizontal = TextPadding).padding(top = gap / 2, bottom = gap * 1.5f))
+    }
+}
+
+@Composable
+private fun BodyText(text: AnnotatedString, textSize: Float, modifier: Modifier = Modifier, color: Color = Color.Unspecified) = Text(
+    text = text.withLinks(),
+    color = color,
+    fontSize = textSize.sp,
+    lineHeight = (textSize * 1.5f).sp,
+    modifier = modifier,
+)
+
+@Composable
+private fun Heading(block: ChapterBlock.Heading, textSize: Float, modifier: Modifier) {
+    val size = textSize * when (block.level) {
+        1 -> 1.8f
+        2 -> 1.65f
+        3 -> 1.5f
+        4 -> 1.2f
+        5 -> 1.1f
+        else -> 1f
+    }
+    Text(
+        text = block.text.withLinks(),
+        fontSize = size.sp,
+        lineHeight = (size * 1.3f).sp,
+        fontWeight = FontWeight.Medium,
+        modifier = modifier
+            .semantics { heading() }
+            .padding(top = with(LocalDensity.current) { (textSize * 0.6f).sp.toDp() }),
+    )
+}
+
+@Composable
+private fun ListItem(block: ChapterBlock.ListItem, textSize: Float, clickAction: Modifier) {
+    val em = with(LocalDensity.current) { textSize.sp.toDp() }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(em * 0.6f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = TextPadding + em * 1.8f * block.depth.coerceAtMost(MAX_LIST_INDENT), end = TextPadding, bottom = em * 0.35f)
+            // Read together with its marker
+            .semantics(mergeDescendants = true) {}
+            .then(clickAction),
+    ) {
+        Text(
+            text = block.marker,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = textSize.sp,
+            lineHeight = (textSize * 1.5f).sp,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = em * 1.2f),
+        )
+        BodyText(block.text, textSize, Modifier.weight(1f))
+    }
+}
+
+/** The links of a chapter with their look, opened without a crash when there is nothing to open them. */
+@Composable
+private fun AnnotatedString.withLinks(): AnnotatedString {
+    val uriHandler = LocalUriHandler.current
+    val color = MaterialTheme.colorScheme.primary
+    return remember(this, uriHandler, color) {
+        val styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+        mapAnnotations { range ->
+            when (val link = range.item) {
+                is LinkAnnotation.Url -> AnnotatedString.Range(
+                    LinkAnnotation.Url(link.url, styles) { runCatching { uriHandler.openUri(link.url) } },
+                    range.start,
+                    range.end,
+                )
+
+                else -> range
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterImage(block: ChapterBlock.Image, headers: Map<String, String>, modifier: Modifier) {
+    var loading by remember(block.url) { mutableStateOf(false) }
+    // The desktop image loader throws while composing for an address it can't read
+    var failed by remember(block.url) { mutableStateOf(runCatching { Url(block.url) }.isFailure) }
+    val imageAlpha by animateFloatAsState(
+        targetValue = if (loading) 0f else 1f,
+        animationSpec = if (loading) snap() else MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "chapterImage",
+    )
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainer
+    val failedText = stringResource(Res.string.reader_image_failed)
+    val description = if (failed) listOfNotNull(block.description, failedText).joinToString() else block.description
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                if (description != null) {
+                    contentDescription = description
+                    role = Role.Image
+                }
+            },
+    ) {
+        if (failed) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TextPadding)
+                    .height(ImagePlaceholderHeight)
+                    .background(placeholderColor, MaterialTheme.shapes.medium),
+            ) {
+                Icon(
+                    Icons.Default.BrokenImage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+        } else {
+            val placeholder = with(LocalDensity.current) { remember(this) { EmptyPainter(ImagePlaceholderHeight.toPx()) } }
+            ImageLoaderChoice(
+                imageUrl = block.url,
+                name = "",
+                headers = headers,
+                contentScale = ContentScale.FillWidth,
+                placeHolder = {
+                    DisposableEffect(Unit) {
+                        loading = true
+                        onDispose { loading = false }
+                    }
+                    placeholder
+                },
+                error = {
+                    LaunchedEffect(Unit) { failed = true }
+                    placeholder
+                },
+                // Android keeps the placeholder while it fades, so it says here that the image is ready
+                onImageSet = { loading = false },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind { drawRect(placeholderColor, alpha = 1f - imageAlpha) }
+                    .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+                    .graphicsLayer { alpha = imageAlpha },
+            )
+        }
+    }
+}
+
+/** Draws nothing, and gives the image its height until it has loaded. */
+private class EmptyPainter(height: Float) : Painter() {
+    override val intrinsicSize = Size(1f, height)
+    override fun DrawScope.onDraw() = Unit
+}
+
+/** Plugins choose the headers, and the image loader throws while composing for one that HTTP doesn't allow. */
+private fun isHeader(name: String, value: String) =
+    name.isNotEmpty() && name.all { it in '!'..'~' && it !in "\"(),/:;<=>?@[\\]{}" } && value.all { it in ' '..'~' || it == '\t' }

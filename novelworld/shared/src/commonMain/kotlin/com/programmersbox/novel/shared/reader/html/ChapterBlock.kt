@@ -2,7 +2,7 @@ package com.programmersbox.novel.shared.reader.html
 
 import androidx.compose.ui.text.AnnotatedString
 
-/** One piece of a chapter. The reader draws each as its own lazy list item. */
+/** One piece of a chapter. */
 sealed interface ChapterBlock {
     data class Paragraph(val text: AnnotatedString) : ChapterBlock
     data class Heading(val level: Int, val text: AnnotatedString) : ChapterBlock
