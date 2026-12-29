@@ -2,6 +2,11 @@ package com.programmersbox.kmpuiviews.translation
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * One download the translator needs before it can translate: an ML Kit language pack, or the
@@ -47,6 +52,35 @@ object NoLanguagePacks : LanguagePacks {
     override suspend fun missing(source: String, target: String): List<TranslatorPack> = emptyList()
     override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
     override suspend fun missingOf(codes: List<String>): Set<String> = emptySet()
+}
+
+/**
+ * A pack download with no progress for this long fails; each byte report restarts it. ML Kit
+ * reports none, so it covers the whole download there (ML Kit waits for Wi-Fi without saying so).
+ */
+val PACK_STALL_TIMEOUT = 3.minutes
+
+/**
+ * Downloads [pack], calling [onBytes] in the caller's coroutine with each byte report. False when it
+ * stalls: [PACK_STALL_TIMEOUT] passes with no report (a download that never reports gets it in all).
+ * Throws if the download fails.
+ */
+suspend fun LanguagePacks.downloadOrStall(pack: TranslatorPack, onBytes: suspend (done: Long) -> Unit): Boolean = coroutineScope {
+    val reports = Channel<Long>(Channel.CONFLATED)
+    val download = async {
+        download(pack) { reports.trySend(it) }
+        reports.close()
+    }
+    while (true) {
+        val report = withTimeoutOrNull(PACK_STALL_TIMEOUT) { reports.receiveCatching() }
+        if (report == null) {
+            download.cancel()
+            return@coroutineScope false
+        }
+        onBytes(report.getOrNull() ?: break)
+    }
+    download.await()
+    true
 }
 
 /** English name for a pack's [code] (e.g. "ja" -> "Japanese"), or the code when it isn't known. */

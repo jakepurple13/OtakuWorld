@@ -4,6 +4,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.downloadOrStall
 import com.programmersbox.kmpuiviews.translation.normalizeLang
 import com.programmersbox.kmpuiviews.translation.packTimeoutMessage
 import com.programmersbox.kmpuiviews.translation.primaryLang
@@ -11,7 +12,6 @@ import com.programmersbox.kmpuiviews.translation.statedLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,8 +26,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface BlockState {
@@ -267,7 +265,8 @@ class ChapterTranslationRun(
                     _status.value = RunStatus.WaitingForWifi(pack.label)
                     delay(WIFI_CHECK)
                 }
-                download(pack)
+                showDownload(pack, done = 0)
+                packs.downloadOrStall(pack) { showDownload(pack, it) }
             }.getOrElse { return it.stopped() }
             if (!arrived) return RunStatus.Stopped(packTimeoutMessage(pack), retryable = true)
         }
@@ -285,28 +284,9 @@ class ChapterTranslationRun(
         }
     }
 
-    /** False when it stalls: [PACK_TIMEOUT] passes with no report (a download that never reports gets it in all). */
-    private suspend fun download(pack: TranslatorPack): Boolean = coroutineScope {
-        fun show(done: Long) {
-            val fraction = pack.bytes?.takeIf { it > 0 }?.let { (done.toFloat() / it).coerceIn(0f, 1f) }
-            _status.value = RunStatus.DownloadingPack(pack.label, fraction)
-        }
-        show(0)
-        val reports = Channel<Long>(Channel.CONFLATED)
-        val download = async {
-            packs.download(pack) { reports.trySend(it) }
-            reports.close()
-        }
-        while (true) {
-            val report = withTimeoutOrNull(PACK_TIMEOUT) { reports.receiveCatching() }
-            if (report == null) {
-                download.cancel()
-                return@coroutineScope false
-            }
-            show(report.getOrNull() ?: break)
-        }
-        download.await()
-        true
+    private fun showDownload(pack: TranslatorPack, done: Long) {
+        val fraction = pack.bytes?.takeIf { it > 0 }?.let { (done.toFloat() / it).coerceIn(0f, 1f) }
+        _status.value = RunStatus.DownloadingPack(pack.label, fraction)
     }
 
     // Everything below needs [writing], which [change] takes.
@@ -391,9 +371,8 @@ class ChapterTranslationRun(
         val SAVE_INTERVAL = 1.seconds
         val WIFI_CHECK = 3.seconds
 
-        /** As for MangaWorld's pages: one translator call, and a pack download without progress. */
+        /** One translator call, as for MangaWorld's pages. */
         val TRANSLATE_TIMEOUT = 90.seconds
-        val PACK_TIMEOUT = 3.minutes
 
         /** Languages without spaces between sentences. */
         val UNSPACED = setOf("ja", "zh")
