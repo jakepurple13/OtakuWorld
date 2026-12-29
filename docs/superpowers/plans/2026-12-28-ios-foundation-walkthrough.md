@@ -14,10 +14,28 @@ writes for each app, minus the screens that are hidden on iOS.
 - **After the full walk:** a last round of fixes changed the novel reader's taps, some labels and one
   back button. The novel reader, one statistic, Exceptions, the reader bar editor and the Release
   import were checked again after it. The other screens were not.
+- **Compose version:** the walk ran on Compose Multiplatform 1.14.0-alpha01. The apps now use 1.13.0,
+  and only the screens under "Repeated on Compose 1.13" were opened again.
 - **Not checked:** listed at the end of each table and under "What is left".
 
 The titles, covers and chapters came from small test scripts, and one real run used
 `example_manga.js` from GitHub.
+
+## Repeated on Compose 1.13
+
+After develop was merged, these were opened again in the light theme, with the bundled example
+extension. All three apps ran on the iPhone, and MangaWorld also ran on the iPad. All passed.
+
+- Launch and Browse
+- The source chooser, a bottom sheet, opened and closed by a tap outside it
+- Details and its menu
+- The manga and novel readers, with and without the bars. AnimeWorld shows its message about playback.
+- Settings, Appearance, Behavior, Library, Sources & Extensions, and Extensions
+- Favorites, empty
+- The swipe from the edge: reader to Details, Details to Browse, and out of each settings page
+- Onboarding: the first page was looked at, on the iPad only
+
+The dark theme and every other screen were not repeated on 1.13.
 
 ## MangaWorld
 
