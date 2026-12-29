@@ -15,6 +15,8 @@ import com.programmersbox.anime.shared.link.BackupFromTvDialog
 import com.programmersbox.anime.shared.link.BackupReply
 import com.programmersbox.anime.shared.link.BackupStart
 import com.programmersbox.anime.shared.link.BackupStatus
+import com.programmersbox.anime.shared.link.Control
+import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkMessage
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTvs
@@ -34,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -91,7 +94,15 @@ class PhoneBackupsTest {
         link.setForeground(true)
         link.pair(server.invite()!!).getOrThrow()
         open.value = listOf(OpenTv(server.tvId!!, "Living room", "127.0.0.1", server.port!!))
+        untilLoggedIn(link)
+    }
+
+    /** Until the TV has heard something over the login of [link]. Before that, the connection that linked it can still come or go. */
+    private suspend fun untilLoggedIn(link: TvLink) = coroutineScope {
         link.status.first { it is LinkStatus.Connected }
+        val heard = async(start = CoroutineStart.UNDISPATCHED) { server.messages.first() }
+        assertTrue(link.send(Control(LinkAction.Stop)))
+        heard.await()
         Unit
     }
 
@@ -174,12 +185,8 @@ class PhoneBackupsTest {
         val problem = sending.await().exceptionOrNull()
         assertEquals("The phone isn't connected", problem?.message)
         assertEquals(emptyList<BackupPlace.Phone>(), sender.phones.first())
-        // The connection of the match may still be there
-        server.connected.first { it.isEmpty() }
-        // The computer knows of its new one a moment before the TV would send something to it
-        val joined = scope.async(start = CoroutineStart.UNDISPATCHED) { server.joined.first() }
         computer.setForeground(true)
-        joined.await()
+        untilLoggedIn(computer)
         server.send(BackupEnd(1), tvs.phoneId())
         server.send(PlayFailed("the last one"), tvs.phoneId())
         while (received.lastOrNull() != PlayFailed("the last one")) yield()
