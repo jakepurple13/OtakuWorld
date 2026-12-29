@@ -5,6 +5,11 @@ import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.SkippedUpdateSource
+import com.programmersbox.jsextensionloader.ExtensionDiscovery
+import com.programmersbox.jsextensionloader.HostBridge
+import com.programmersbox.jsextensionloader.JSExtensionLoader
+import com.programmersbox.jsextensionloader.JsExtensionImporter
+import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
@@ -16,6 +21,7 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckProgress
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckResult
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdatedItem
+import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.testing.FakeApiService
 import com.programmersbox.kmpuiviews.testing.FakeCrashReporter
 import com.programmersbox.kmpuiviews.telemetry.TelemetrySourceNamer
@@ -27,10 +33,15 @@ import com.programmersbox.kmpuiviews.testing.FakeExceptionDao
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import com.programmersbox.kmpuiviews.testing.register
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import java.io.File
@@ -59,6 +70,17 @@ class MediaUpdateCheckerTest {
         source = "ExampleService",
     )
 
+    private val scripts = JsExtensionRepository()
+
+    /** Has loaded the saved scripts, of which there are none. */
+    private val importer = JsExtensionImporter(
+        discovery = ExtensionDiscovery({ File("none") }, "none", HttpClient(MockEngine { error("unused") })),
+        loader = JSExtensionLoader(object : HostBridge {
+            override suspend fun httpGet(url: String, headersJson: String) = error("unused")
+        }),
+        repository = scripts,
+    ).also { runBlocking { it.loadInstalled() } }
+
     private fun checker(
         store: FakeUpdateCheckReportStore = FakeUpdateCheckReportStore(),
         crash: FakeCrashReporter = FakeCrashReporter(),
@@ -80,6 +102,8 @@ class MediaUpdateCheckerTest {
             reportStore = store,
             crashReporter = crash,
             sourceNamer = namer,
+            jsExtensionImporter = importer,
+            jsExtensionSourceBridge = JsExtensionSourceBridge(scripts, sourceRepository, CoroutineScope(Job().apply { cancel() })),
         )
     }
 

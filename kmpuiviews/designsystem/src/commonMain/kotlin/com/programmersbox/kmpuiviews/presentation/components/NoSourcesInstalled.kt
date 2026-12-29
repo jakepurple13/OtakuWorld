@@ -54,12 +54,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import com.programmersbox.kmpuiviews.utils.ComposableUtils
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.utils.adaptiveGridCell
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.browse_add_extensions
 import otakuworld.kmpuiviews.generated.resources.browse_add_repo_link
 import otakuworld.kmpuiviews.generated.resources.browse_empty_body
 import otakuworld.kmpuiviews.generated.resources.browse_get_extensions
@@ -76,6 +80,7 @@ private const val MIN_GHOST_ALPHA = .45f
  * A breathing grid of empty cover slots with a card that says how to fill it.
  * [contentPadding] is the space the top bar and the navigation bar cover.
  * A null [onAddRepo] leaves its button out, for apps that can't read repo links.
+ * Without catalogs in [features] there are no repos, and extensions are added from a file or link.
  */
 @Composable
 fun NoSourcesInstalled(
@@ -84,6 +89,7 @@ fun NoSourcesInstalled(
     onAddRepo: (() -> Unit)?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val compact = LocalWindowSizeClass.current.widthSizeClass == WindowWidthSizeClass.Compact
     Box(modifier) {
@@ -98,7 +104,8 @@ fun NoSourcesInstalled(
             NoSourcesCard(
                 title = title,
                 onGetExtensions = onGetExtensions,
-                onAddRepo = onAddRepo,
+                onAddRepo = onAddRepo.takeIf { features.packageCatalogs },
+                getLabel = if (features.packageCatalogs) Res.string.browse_get_extensions else Res.string.browse_add_extensions,
                 modifier = Modifier
                     .then(if (compact) Modifier else Modifier.widthIn(max = 360.dp))
                     .dropShadow(
@@ -123,6 +130,7 @@ private fun NoSourcesCard(
     title: String,
     onGetExtensions: () -> Unit,
     onAddRepo: (() -> Unit)?,
+    getLabel: StringResource,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -174,7 +182,7 @@ private fun NoSourcesCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-            ) { Text(stringResource(Res.string.browse_get_extensions)) }
+            ) { Text(stringResource(getLabel)) }
             onAddRepo?.let {
                 TextButton(
                     onClick = it,

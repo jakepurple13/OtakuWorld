@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 import androidx.compose.animation.AnimatedVisibility
@@ -93,6 +95,8 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.currentVersion
+import otakuworld.kmpuiviews.generated.resources.goBack
+import otakuworld.kmpuiviews.generated.resources.search
 import otakuworld.kmpuiviews.generated.resources.settings
 import otakuworld.kmpuiviews.generated.resources.settings_update_card_detail
 import otakuworld.kmpuiviews.generated.resources.settings_update_card_title
@@ -105,6 +109,7 @@ fun SettingScreen(
     navigationActions: NavigationActions = LocalNavActions.current,
     accountSettings: @Composable () -> Unit = {},
     quickActionsBolt: @Composable () -> Unit = {},
+    features: PlatformFeatures = platformFeatures,
 ) {
     val viewModelStoreOwner = rememberViewModelStoreOwner()
     val viewModel = koinViewModel<SettingsSearchViewModel>(
@@ -125,7 +130,7 @@ fun SettingScreen(
             placeholder = { Text(stringResource(Res.string.settings)) },
             leadingIcon = {
                 IconButton(onClick = { scope.launch { searchBarState.animateToCollapsed() } }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack))
                 }
             },
         )
@@ -138,12 +143,12 @@ fun SettingScreen(
                     title = { Text(stringResource(Res.string.settings)) },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { searchBarState.animateToExpanded() } }) {
-                            Icon(Icons.Default.Search, null)
+                            Icon(Icons.Default.Search, stringResource(Res.string.search))
                         }
                     },
                     actions = {
                         quickActionsBolt()
-                        SyncIconComposable(modifier = Modifier.padding(horizontal = 16.dp))
+                        if (features.cloudSync) SyncIconComposable(modifier = Modifier.padding(horizontal = 16.dp))
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -202,11 +207,13 @@ fun SettingScreen(
 
                 // Quick Actions
                 CategoryGroupListItem(Modifier.staggerIn(0, played)) {
-                    segmentedListItem(
-                        content = { Text("Scan QR Code") },
-                        leadingContent = { Icon(Icons.Default.QrCodeScanner, null) },
-                        onClick = navigationActions::scanQrCode,
-                    )
+                    if (features.qrScanning) {
+                        segmentedListItem(
+                            content = { Text("Scan QR Code") },
+                            leadingContent = { Icon(Icons.Default.QrCodeScanner, null) },
+                            onClick = navigationActions::scanQrCode,
+                        )
+                    }
                     segmentedListItem(
                         content = { Text("Favorites") },
                         leadingContent = { Icon(Icons.Default.Star, null) },
@@ -268,37 +275,42 @@ fun SettingScreen(
                         leadingContent = { Icon(Icons.Default.Source, null) },
                         onClick = navigationActions::sources,
                     )
-                    segmentedListItem(
-                        content = {
-                            Text(
-                                "Integrations",
-                                modifier = Modifier.customSharedElement(
-                                    settingsTitleKey(Screen.Settings.Integrations, LocalWindowSizeClass.current.widthSizeClass)
-                                ),
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Default.DataObject, null) },
-                        onClick = navigationActions::integrations,
-                    )
-                    segmentedListItem(
-                        content = { Text("Translation") },
-                        leadingContent = { Icon(Icons.Default.Translate, null) },
-                        supportingContent = {
-                            val handling: NewSettingsHandling = koinInject()
-                            val targetCode by handling.translationTargetLanguage.rememberPreference()
-                            val mode by handling.chapterLanguageMode.rememberPreference()
-                            val options = getKoin().getOrNull<TranslationHubOptions>() ?: TranslationHubOptions()
-                            val target = TranslationLanguages.byCode(targetCode)?.englishName ?: "English"
-                            Text(
-                                "Translate to $target" + when {
-                                    !options.chapterLanguageMode -> ""
-                                    mode == ChapterLanguageMode.AskEveryTime -> " · Ask every time"
-                                    else -> " · Hold to pick"
-                                }
-                            )
-                        },
-                        onClick = navigationActions::translationSettings,
-                    )
+                    // The page only holds these two
+                    if (features.cloudSync || features.aiModels) {
+                        segmentedListItem(
+                            content = {
+                                Text(
+                                    "Integrations",
+                                    modifier = Modifier.customSharedElement(
+                                        settingsTitleKey(Screen.Settings.Integrations, LocalWindowSizeClass.current.widthSizeClass)
+                                    ),
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Default.DataObject, null) },
+                            onClick = navigationActions::integrations,
+                        )
+                    }
+                    if (features.translation) {
+                        segmentedListItem(
+                            content = { Text("Translation") },
+                            leadingContent = { Icon(Icons.Default.Translate, null) },
+                            supportingContent = {
+                                val handling: NewSettingsHandling = koinInject()
+                                val targetCode by handling.translationTargetLanguage.rememberPreference()
+                                val mode by handling.chapterLanguageMode.rememberPreference()
+                                val options = getKoin().getOrNull<TranslationHubOptions>() ?: TranslationHubOptions()
+                                val target = TranslationLanguages.byCode(targetCode)?.englishName ?: "English"
+                                Text(
+                                    "Translate to $target" + when {
+                                        !options.chapterLanguageMode -> ""
+                                        mode == ChapterLanguageMode.AskEveryTime -> " · Ask every time"
+                                        else -> " · Hold to pick"
+                                    }
+                                )
+                            },
+                            onClick = navigationActions::translationSettings,
+                        )
+                    }
                     segmentedListItem(
                         content = {
                             Text(

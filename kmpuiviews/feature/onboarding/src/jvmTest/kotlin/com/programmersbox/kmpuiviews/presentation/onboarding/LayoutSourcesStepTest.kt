@@ -31,6 +31,7 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.steps.layoutStep
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.middleOptions
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.onboardingCatalogs
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.sourcesStep
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
@@ -143,6 +144,9 @@ class LayoutSourcesStepTest {
         val novel = onboardingCatalogs(emptyList(), hasCustomBridge = false)
         assertEquals(listOf("OtakuWorld catalog"), novel.map { it.title })
         assertEquals(true, novel.single().builtIn)
+        val plugins = onboardingCatalogs(listOf("LNReader"), hasCustomBridge = true)
+        assertEquals(listOf("OtakuWorld catalog", "LNReader", "Custom repos"), plugins.map { it.title })
+        assertEquals("Novel plugins", plugins[1].subtitle)
         val unknown = onboardingCatalogs(listOf("Fancy"), hasCustomBridge = false)
         assertEquals(listOf("OtakuWorld catalog", "Fancy"), unknown.map { it.title })
     }
@@ -160,5 +164,16 @@ class LayoutSourcesStepTest {
         show(buildOnboardingScope { sourcesStep("MangaWorld", onboardingCatalogs(listOf("Mihon"), hasCustomBridge = true)) })
         onNodeWithText("Custom repos").assertExists()
         onNodeWithText("Paste a repo link").assertExists()
+    }
+
+    @Test
+    fun without_catalogs_sources_explains_importing() = runComposeUiTest {
+        show(buildOnboardingScope { sourcesStep("MangaWorld", listOf(catalog("A")), NoPlatformFeature) })
+        onNodeWithText("Import").assertExists()
+        onNodeWithText("Settings › Sources & Extensions › View Extensions › + takes a .js or .ts file or its link.").assertExists()
+        onNodeWithText("Browse").assertExists()
+        onNodeWithText("Install").assertDoesNotExist()
+        onNodeWithText("Where extensions come from").assertDoesNotExist()
+        onNodeWithText("A").assertDoesNotExist()
     }
 }

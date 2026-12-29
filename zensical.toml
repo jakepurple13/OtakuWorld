@@ -29,6 +29,7 @@ nav = [
   { "Get started" = [
     { "Home" = "index.md" },
     { "Download & install" = "install.md" },
+    { "iPhone & iPad" = "setup/ios.md" },
     { "Common problems" = "faq.md" },
   ] },
   { "Using the apps" = [

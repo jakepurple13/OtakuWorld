@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -65,6 +66,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private const val SLIDE_MILLIS = 360
 
@@ -234,8 +236,11 @@ fun TvPanelFrame(
 
             LaunchedEffect(visible, hasFocus) {
                 if (!visible || hasFocus) return@LaunchedEffect
+                snapshotFlow { tracker.isCovered }.first { !it }
                 // Lazy content is laid out by the next frame
                 withFrameNanos { }
+                // It came back by itself
+                if (hasFocus) return@LaunchedEffect
                 if (!panel.requestFocus()) {
                     headingTakesFocus = true
                     heading.requestFocus()
@@ -319,8 +324,8 @@ private fun holdFocus(visible: Boolean): Modifier {
         onDispose { if (opener != null) tracker.onClose(opener) }
     }
     return Modifier.focusProperties {
-        // Another page can open by itself, and needs focus then
-        onExit = { if (isOnTop() && isTopPage()) cancelFocusChange() }
+        // Another page or what covers everything can open by itself, and needs focus then
+        onExit = { if (isOnTop() && isTopPage() && !tracker.isCovered) cancelFocusChange() }
         onEnter = { if (!isOnTop()) cancelFocusChange() }
     }
 }

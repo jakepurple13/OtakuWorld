@@ -79,6 +79,7 @@ dependencies {
     implementation(commonLibs.ktorAndroid)
 
     implementation(projects.novelworld.shared)
+    implementation(projects.sourceUtilities.lnreader)
 
     implementation(androidx.profileinstaller.profileinstaller)
 }

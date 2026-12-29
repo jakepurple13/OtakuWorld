@@ -6,7 +6,6 @@ pluginManagement {
         maven("https://jitpack.io")
         //maven { url "https://dl.bintray.com/piasy/maven" }
         maven("https://oss.sonatype.org/content/repositories/snapshots")
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
     }
 }
 dependencyResolutionManagement {
@@ -18,7 +17,6 @@ dependencyResolutionManagement {
         maven { url = uri("https://s01.oss.sonatype.org/content/repositories/snapshots") }
         maven("https://www.jitpack.io")
         maven("https://oss.sonatype.org/content/repositories/snapshots/")
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
         maven("https://jogamp.org/deployment/maven")
     }
 
@@ -117,6 +115,7 @@ include(":kmpmodels:extensioninterfaces")
 include(":mihonsupport")
 include(":source_utilities:aniyomi")
 include(":source_utilities:cloudstream")
+include(":source_utilities:lnreader")
 include(":sharedutils:kmpextensionloader")
 include(":sharedutils:jsextensionloader")
 include(":mangaworld:desktop")
@@ -133,6 +132,12 @@ include(":showcase:processor")
 include(":navgraph")
 include(":telemetry")
 include(":telemetry:android")
+// The iOS apps have no other target, so they are left out with the rest of iOS. See AppInfo.includeIos.
+if (providers.gradleProperty("otaku.includeIos").orNull?.toBoolean() == true) {
+    include(":mangaworld:ios")
+    include(":novelworld:ios")
+    include(":animeworld:ios")
+}
 includeIfLocal {
     include(":showcase")
 }

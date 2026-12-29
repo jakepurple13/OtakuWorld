@@ -70,6 +70,11 @@ This is experimental. It has been tested on the emulator only, not on a real hea
 
 The readers and the video player work in Full Space, but they show in the normal window for now.
 
+## iPhone and iPad
+
+The files ending in `.ipa` are for iPhone and iPad (`<app>-ios-<version>.ipa`). They can't be
+installed by opening them: see [iPhone & iPad](setup/ios.md).
+
 ## Desktop computers
 
 | Your computer                                     | Download                                     |

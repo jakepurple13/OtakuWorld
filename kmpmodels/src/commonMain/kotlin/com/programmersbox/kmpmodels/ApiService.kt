@@ -167,6 +167,8 @@ data class KmpSourceInformation(
     val icon: Int?,
     val packageName: String,
     val catalog: KmpApiServicesCatalog? = null,
+    /** The installed version, from a catalog whose sources are not packages. Null when the app has to look it up. */
+    val version: String? = null,
 )
 
 /** A source that exposes a settings screen (e.g. Mihon ConfigurableSource). */
@@ -176,8 +178,16 @@ interface KmpConfigurableApiService : KmpApiService
 interface KmpUntrustedApiService : KmpApiService {
     val reason: String
     val canTrust: Boolean
+
+    /** Asked before [trust]. Null when one tap is enough. */
+    val trustQuestion: KmpTrustQuestion? get() = null
+
+    /** True when nothing is wrong and [reason] is only shown until the extension is ready. */
+    val isChecking: Boolean get() = false
     suspend fun trust()
 }
+
+data class KmpTrustQuestion(val title: String, val text: String)
 
 /** Catalogs that an app registers natively (in-process) rather than through an extension APK. */
 class NativeCatalogs(val catalogs: List<KmpExternalCustomApiServicesCatalog>)

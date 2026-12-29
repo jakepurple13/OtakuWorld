@@ -143,7 +143,7 @@ fun AccountScreen(
     AccountContent(
         ui = rememberAccountUi(signIn, work, engine, manager).copy(
             pollMillis = config.stored { listenForChanges() }?.pollIntervalMs,
-            phone = linkedPhones.collectPhones()?.find { it.id in connectedPhones }?.name,
+            phone = linkedPhones.collectPhones()?.find { !it.isComputer && it.id in connectedPhones }?.name,
         ),
         actions = AccountActions(
             showCode = showCode,
@@ -243,7 +243,7 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
             OpenRow(
                 key = "type",
                 title = "Type it with the remote",
-                detail = ui.failure?.text ?: "Project address, key, email and password. A linked phone can type them too.",
+                detail = ui.failure?.text ?: "Project address, key, email and password. A linked device can type them too.",
                 icon = Icons.Default.Keyboard,
                 value = ui.signInText,
                 announces = true,

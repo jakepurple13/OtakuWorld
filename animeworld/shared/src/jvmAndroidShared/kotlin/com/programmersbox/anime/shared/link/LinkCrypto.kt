@@ -9,7 +9,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-private const val KEY_BYTES = 32
+internal const val KEY_BYTES = 32
 private const val TAG_BYTES = 16
 
 private val random = SecureRandom()
@@ -39,14 +39,14 @@ internal fun directionKey(
     tvRandom: ByteArray,
     phoneRandom: ByteArray,
     version: Int,
-    pairing: Boolean,
+    mode: LinkMode,
     phoneId: String,
     toTv: Boolean,
 ): ByteArray = hkdf(
     ikm = baseKey,
     salt = tvRandom + phoneRandom,
     // The ID comes last, because it is the only part whose length varies.
-    info = "animeworld link".encodeToByteArray() + version.toByte() + pairing.toByte() + toTv.toByte() + phoneId.encodeToByteArray(),
+    info = "animeworld link".encodeToByteArray() + version.toByte() + mode.ordinal.toByte() + toTv.toByte() + phoneId.encodeToByteArray(),
     size = KEY_BYTES,
 )
 

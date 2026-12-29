@@ -702,11 +702,11 @@ class SettingsScreenTest {
     @Test
     fun account_and_sources_say_how_many() {
         show(SettingsSections)
-        waitForFocus("No linked phones")
+        waitForFocus("No linked devices")
         runBlocking { phones.add(LinkedPhone("a", "Pixel 9", "token", "secret", 0)) }
-        waitForFocus("1 linked phone")
+        waitForFocus("1 linked device")
         runBlocking { phones.add(LinkedPhone("b", "Fold", "token", "secret", 0)) }
-        waitForFocus("2 linked phones")
+        waitForFocus("2 linked devices")
         compose.onNodeWithText("No extensions").assertExists()
         assertEquals(Screen.Settings, actions.backStack.last())
     }

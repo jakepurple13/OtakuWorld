@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.backuprestore
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.lifecycle.ViewModel
 import com.programmersbox.telemetry.events.RestoreFinished
 import com.programmersbox.telemetry.NoOpAnalytics
@@ -62,7 +63,7 @@ class RestoreWizardViewModel<F>(
                         name = it.item.name,
                         coverUrl = it.list.firstOrNull()?.imageUrl,
                         itemCount = it.list.size,
-                        requiresBiometric = it.item.useBiometric,
+                        requiresBiometric = it.item.isLocked(),
                     )
                 }
                 _state.update { s ->

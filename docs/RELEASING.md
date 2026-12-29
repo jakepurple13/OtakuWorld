@@ -1,7 +1,7 @@
 # Releasing OtakuWorld
 
-How to cut a stable release (`vX.Y.Z`) of MangaWorld, AnimeWorld, and NovelWorld for Android and
-Desktop, and of AnimeWorld TV.
+How to cut a stable release (`vX.Y.Z`) of MangaWorld, AnimeWorld, and NovelWorld for Android,
+Desktop, and iOS, and of AnimeWorld TV.
 
 ## Overview
 
@@ -10,7 +10,9 @@ Desktop, and of AnimeWorld TV.
 | `otakuVersionName`                         | `buildSrc/src/main/kotlin/AppInfo.kt`   | App version name. The version code comes from `GITHUB_RUN_NUMBER + 5000` on CI.                  |
 | `CHANGELOG.md`                             | repo root                               | Release notes, one `## [X.Y.Z] - YYYY-MM-DD` section per release.                                |
 | `vX.Y.Z` tag                               | `develop`                               | Pushing it triggers `.github/workflows/main_release.yml`.                                        |
-| `main_release.yml`                         | `.github/workflows/`                    | Builds the Android APKs and the Desktop installers, then creates the GitHub release.            |
+| `main_release.yml`                         | `.github/workflows/`                    | Builds the Android APKs, Desktop installers and iOS IPAs, then creates the GitHub release.      |
+| `ios_build.yaml`                           | `.github/workflows/`                    | Builds one app's unsigned IPA. Called by the release workflows.                                  |
+| `altstore.json`                            | GitHub release asset                    | The source AltStore and SideStore users add. Built by `scripts/ios/altstore_source.py`.          |
 | `update.json`                              | `master` branch                         | Drives the in-app update prompt on Android. Only `update_real_version` is used for the check. AnimeWorld TV also reads `update_url` and its file names (`animetv_file`, `animetv_no_firebase_file`): if one is wrong, the TV never offers the update. |
 
 The Desktop apps update themselves from the per-app update `.yml` files that the release workflow
@@ -22,7 +24,8 @@ uploads to the GitHub release. They need no manual step.
 
 1. Decide which merged PRs are in the release. Anything merged after the tag commit goes into the
    next release.
-2. Set `otakuVersionName` in `buildSrc/src/main/kotlin/AppInfo.kt` to `X.Y.Z`.
+2. Set `otakuVersionName` in `buildSrc/src/main/kotlin/AppInfo.kt` to `X.Y.Z`. Set `OTAKU_VERSION` in
+   `iosApp/Config/Base.xcconfig` to the same.
 3. In `CHANGELOG.md`, rename `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`. Set the compare link to
    `vPREVIOUS...vX.Y.Z`. Check that every PR in the release is listed, and that no excluded PR is.
 4. Open a PR with these changes (for example `chore(release): X.Y.Z`) and merge it into `develop`.
@@ -55,6 +58,11 @@ uploads to the GitHub release. They need no manual step.
    TVs aren't offered the update. If its summary says that only `noFirebase` was built, the secret
    `ANIME_SERVICES_TWO` is empty or has no client for `com.programmersbox.animeworldtv`.
 
+   The release job also waits for the three iOS jobs. They can take up to about an hour, plus the
+   time they spend queued for a macOS runner. A failed iOS build does not block the release. To
+   retry one, re-run that job from the run page. GitHub then re-runs the release job after it,
+   which uploads the IPA and rebuilds `altstore.json`.
+
 4. If a job fails for a flaky reason, rerun only the failed jobs:
 
    ```bash
@@ -70,6 +78,14 @@ Open `https://github.com/jakepurple13/OtakuWorld/releases/tag/vX.Y.Z` and check 
 - Desktop installers for each app: ZIP/DMG (macOS arm64 and x64), NSIS `.exe` (Windows), AppImage
   and `.deb` (Linux).
 - The per-app Desktop update `.yml` files.
+- `<app>-ios-X.Y.Z.ipa` for each app. They are unsigned.
+- `altstore.json`. It is uploaded after the IPAs, so it only names files that exist.
+  `https://github.com/jakepurple13/OtakuWorld/releases/latest/download/altstore.json` serves it
+  from the latest release.
+
+An app whose iOS build or upload failed keeps its entry from the previous `altstore.json`, which
+points at the older IPA. If there is no previous entry, the app is left out of the file. Look for
+warnings in the `Upload iOS assets` step.
 
 Paste the `CHANGELOG.md` section for `X.Y.Z` into the release body if it is empty.
 
@@ -108,6 +124,7 @@ Copy this into the release PR or an issue.
 **Prepare (`develop`)**
 - [ ] Decide which PRs are in the release (and which go to the next one)
 - [ ] `otakuVersionName` in `buildSrc/src/main/kotlin/AppInfo.kt` set to `X.Y.Z`
+- [ ] `OTAKU_VERSION` in `iosApp/Config/Base.xcconfig` set to `X.Y.Z`
 - [ ] `CHANGELOG.md`: `[Unreleased]` renamed to `[X.Y.Z] - YYYY-MM-DD`, compare link updated
 - [ ] Every included PR is in the changelog; no excluded PR is
 - [ ] Release PR merged into `develop`
@@ -119,6 +136,7 @@ Copy this into the release PR or an issue.
 - [ ] Release Workflow: `mangaworld`, `animeworld`, `novelworld` jobs passed
 - [ ] Release Workflow: `animeworldtv` job passed (or failure understood)
 - [ ] Release Workflow: Desktop jobs passed (or failures understood)
+- [ ] Release Workflow: iOS jobs passed (or failures understood)
 - [ ] `Release APK` job passed
 
 **GitHub release**
@@ -127,6 +145,7 @@ Copy this into the release PR or an issue.
 - [ ] `mapping.txt` of AnimeWorld TV saved from the run's `Anime Tv Mapping` artifact, which GitHub deletes after a while
 - [ ] Desktop installers attached for all three apps (macOS, Windows, Linux)
 - [ ] Desktop update `.yml` files attached
+- [ ] IPAs attached for all three apps, and `altstore.json` (or the failures understood)
 - [ ] Release notes filled in from `CHANGELOG.md`
 
 **In-app update (`master`)**

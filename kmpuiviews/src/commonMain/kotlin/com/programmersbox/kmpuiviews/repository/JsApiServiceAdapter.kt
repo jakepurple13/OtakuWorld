@@ -83,3 +83,6 @@ class JsApiServiceAdapter(private val jsExtension: JsExtension) : KmpApiService 
         source = this@JsApiServiceAdapter,
     )
 }
+
+/** Scripts don't say which site they read, so their [KmpApiService.baseUrl] is made up and opens nothing. */
+val KmpApiService.hasWebsite: Boolean get() = this !is JsApiServiceAdapter

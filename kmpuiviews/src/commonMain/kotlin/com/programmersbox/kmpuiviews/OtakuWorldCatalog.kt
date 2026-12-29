@@ -6,6 +6,8 @@ import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.KmpSources
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -17,6 +19,8 @@ import org.koin.core.component.inject
 
 class OtakuWorldCatalog(
     override val name: String,
+    /** Null uses the platform's own engine. Tests pass one that stays off the network. */
+    private val engine: HttpClientEngine? = null,
 ) : KmpExternalApiServicesCatalog, KoinComponent {
 
     val genericInfo: KmpGenericInfo by inject()
@@ -29,9 +33,8 @@ class OtakuWorldCatalog(
     }
 
     private val client by lazy {
-        HttpClient {
-            install(ContentNegotiation) { json(json) }
-        }
+        val configure: HttpClientConfig<*>.() -> Unit = { install(ContentNegotiation) { json(json) } }
+        engine?.let { HttpClient(it, configure) } ?: HttpClient(configure)
     }
 
     private suspend fun remoteSources() = runCatching {

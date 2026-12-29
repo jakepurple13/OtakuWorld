@@ -71,7 +71,7 @@ import org.robolectric.shadows.ShadowLog
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
-private const val HINT = "Or type on your phone"
+private const val HINT = "Or type on a linked device"
 
 /** The TV's fields and real connections of phones. */
 @RunWith(RobolectricTestRunner::class)
@@ -92,7 +92,7 @@ class LinkTypingTest {
         val link = TvLink(
             LinkedTvs(TestPreferences().let { store -> { store } }),
             object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) },
-            scope, name, localAddress = { it },
+            scope, { name }, localAddress = { it },
         )
         val heard = CopyOnWriteArrayList<LinkMessage>()
         val typings get() = heard.filterIsInstance<Typing>()
@@ -386,6 +386,8 @@ class LinkTypingTest {
     @Test
     fun changes_wait_for_each_other() {
         startServer()
+        // `waitForIdle` waits two seconds for content when there is none
+        compose.setContent {}
         val phone = Phone("Pixel 9")
         val input = typing.newInput(onText = {}, onDone = {})
         val before = phone.typings.size

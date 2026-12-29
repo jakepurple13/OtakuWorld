@@ -140,6 +140,11 @@ class TabKeysTest {
     }
 
     @Test
+    fun sourcePreferencesHaveReadableLabel() {
+        assertEquals("Source settings", keys.labelOf(Screen.SourcePreferences("some:source")).text)
+    }
+
+    @Test
     fun newTabRouteHasLabelButNoKey() {
         assertNull(keys.keyOf(NewTabRoute))
         assertEquals("New tab", keys.labelOf(NewTabRoute).text)

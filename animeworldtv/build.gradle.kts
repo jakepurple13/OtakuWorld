@@ -36,7 +36,11 @@ android {
         jniLibs.excludes += "**/libbarhopper_v3.so"
     }
 
-    testOptions.unitTests.isIncludeAndroidResources = true
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        // Several test classes at once. Each process takes a lot of memory, so not one for every processor.
+        all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
+    }
 }
 
 // Sample clip for the built-in Example source, never in release.

@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
@@ -33,7 +34,9 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.runtime.key
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.ai.Spark
 import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import com.programmersbox.kmpuiviews.presentation.components.ai.generatingBorder
@@ -135,6 +138,7 @@ import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.cancel
 import otakuworld.kmpuiviews.generated.resources.confirm
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 @Composable
 private fun sourceColors() = listOf(
@@ -165,6 +169,7 @@ internal fun ListHeroHeader(
     onToggleMood: (String) -> Unit = {},
     onCreateMood: (String) -> Unit = {},
     onSuggestMoods: () -> Unit = {},
+    features: PlatformFeatures = platformFeatures,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         ImageLoaderChoice(
@@ -195,7 +200,7 @@ internal fun ListHeroHeader(
                 .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Edit list") }
             }
@@ -265,7 +270,7 @@ internal fun ListHeroHeader(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (customList.item.useBiometric) {
+                    if (customList.item.isLocked(features)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -364,6 +369,7 @@ internal fun CollapsedListBar(
     onBack: () -> Unit,
     containerColor: Color,
     modifier: Modifier = Modifier,
+    features: PlatformFeatures = platformFeatures,
     chips: @Composable () -> Unit,
 ) {
     Surface(
@@ -380,7 +386,7 @@ internal fun CollapsedListBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
                 ImageLoaderChoice(
                     imageUrl = coverUrl,
                     name = customList.item.name,
@@ -404,7 +410,7 @@ internal fun CollapsedListBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (customList.item.useBiometric) {
+                if (customList.item.isLocked(features)) {
                     Icon(
                         Icons.Default.Lock,
                         null,
@@ -756,6 +762,7 @@ internal fun EditListSheet(
     onDraftDescription: () -> Unit = {},
     onClearDrafts: () -> Unit = {},
     autoDraftDescription: Boolean = false,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val biometric = rememberBiometricPrompting()
     var showSecurityDialog by remember { mutableStateOf(false) }
@@ -986,18 +993,20 @@ internal fun EditListSheet(
                     )
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Require biometrics", modifier = Modifier.weight(1f))
-                Switch(
-                    checked = customList.item.useBiometric,
-                    onCheckedChange = {
-                        if (it) showSecurityDialog = true
-                        else showRemoveSecurityDialog = true
-                    }
-                )
+            if (features.biometrics) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Require biometrics", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = customList.item.useBiometric,
+                        onCheckedChange = {
+                            if (it) showSecurityDialog = true
+                            else showRemoveSecurityDialog = true
+                        }
+                    )
+                }
             }
 
             Button(

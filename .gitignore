@@ -25,3 +25,9 @@ local.properties
 
 # Zensical docs build output
 /site/
+
+# Xcode user data and build output
+xcuserdata/
+*.xcuserstate
+/iosApp/build/
+/iosApp/DerivedData/

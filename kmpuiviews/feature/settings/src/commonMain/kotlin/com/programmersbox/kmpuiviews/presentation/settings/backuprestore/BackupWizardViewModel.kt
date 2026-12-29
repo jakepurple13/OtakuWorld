@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.backuprestore
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.lifecycle.ViewModel
 import com.programmersbox.telemetry.events.BackupCreated
 import com.programmersbox.telemetry.NoOpAnalytics
@@ -133,7 +134,7 @@ class BackupWizardViewModel<F>(
                         name = it.item.name,
                         coverUrl = it.list.firstOrNull()?.imageUrl,
                         itemCount = it.list.size,
-                        requiresBiometric = it.item.useBiometric,
+                        requiresBiometric = it.item.isLocked(),
                     )
                 }
             } else {

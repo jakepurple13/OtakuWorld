@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.reader
 
-actual fun sanitizePath(path: String): String {
-    TODO("Not yet implemented")
-}
+import platform.Foundation.NSURL
+
+actual fun sanitizePath(path: String): String =
+    if (path.startsWith("file://")) path else NSURL.fileURLWithPath(path).absoluteString ?: path

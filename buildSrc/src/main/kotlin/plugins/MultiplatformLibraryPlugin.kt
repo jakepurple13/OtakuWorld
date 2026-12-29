@@ -6,6 +6,7 @@ import org.gradle.api.Project
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinDependencyHandler
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 import javax.inject.Inject
 
 class MultiplatformLibraryPlugin : Plugin<Project> {
@@ -25,6 +26,15 @@ class MultiplatformLibraryPlugin : Plugin<Project> {
         target.extensions
             .findByType(KotlinMultiplatformExtension::class.java)
             ?.apply { setup(dependency, AppInfo.includeIos(target)) }
+
+        if (AppInfo.includeIos(target)) target.setupIosSimulatorDevice()
+    }
+
+    // `-Potaku.iosSimulatorDevice=<name or UDID>` picks the simulator tests run on. Without it,
+    // Gradle picks one of the machine's simulators.
+    private fun Project.setupIosSimulatorDevice() {
+        val name = providers.gradleProperty("otaku.iosSimulatorDevice").orNull ?: return
+        tasks.withType(KotlinNativeSimulatorTest::class.java).configureEach { device.set(name) }
     }
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)

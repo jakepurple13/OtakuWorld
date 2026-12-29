@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.releasenotes.update
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.InstallPermission
 import com.programmersbox.kmpuiviews.utils.rememberInstallPermission
 import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
@@ -69,6 +71,7 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.app_update_check
 import otakuworld.kmpuiviews.generated.resources.app_update_title
 import otakuworld.kmpuiviews.generated.resources.app_update_whats_new
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 data class AppUpdateActions(
     val onBack: () -> Unit,
@@ -144,6 +147,7 @@ internal fun AppUpdateContent(
     freeBytes: Long?,
     actions: AppUpdateActions,
     appName: String = "",
+    features: PlatformFeatures = platformFeatures,
 ) {
     val hasOffer = state.offeredVersion != null
     val reduced = rememberReducedMotion()
@@ -164,7 +168,7 @@ internal fun AppUpdateContent(
                 title = { Text(stringResource(Res.string.app_update_title)) },
                 navigationIcon = {
                     IconButton(onClick = actions.onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.goBack))
                     }
                 },
                 actions = {
@@ -197,19 +201,21 @@ internal fun AppUpdateContent(
                 modifier = Modifier.fillMaxSize()
             ) {
                 item(key = "hero") {
-                    UpdateHero(state, actions.onCheck, motion(reduced))
+                    UpdateHero(state, actions.onCheck, motion(reduced), showSize = features.selfUpdate)
                 }
                 if (hasOffer) {
-                    item(key = "before") {
-                        BeforeInstalling(
-                            state = state,
-                            installPermission = installPermission,
-                            alertsPermission = alertsPermission,
-                            freeBytes = freeBytes,
-                            appName = appName,
-                            reduced = stagger,
-                            modifier = motion(reduced),
-                        )
+                    if (features.selfUpdate) {
+                        item(key = "before") {
+                            BeforeInstalling(
+                                state = state,
+                                installPermission = installPermission,
+                                alertsPermission = alertsPermission,
+                                freeBytes = freeBytes,
+                                appName = appName,
+                                reduced = stagger,
+                                modifier = motion(reduced),
+                            )
+                        }
                     }
                     item(key = "whats-new-title") {
                         SectionTitle(stringResource(Res.string.app_update_whats_new), motion(reduced))
@@ -222,7 +228,7 @@ internal fun AppUpdateContent(
                         item(key = "notes-missing") { NotesMissing(motion(reduced)) }
                     }
                     item(key = "footer") {
-                        UpdateFooter(actions.onOpenGithub, actions.onAllNotes, motion(reduced))
+                        UpdateFooter(actions.onOpenGithub.takeIf { features.selfUpdate }, actions.onAllNotes, motion(reduced))
                     }
                 } else {
                     item(key = "footer") {
@@ -270,7 +276,7 @@ internal fun AppUpdateContent(
                             label = "dock",
                             modifier = Modifier.padding(16.dp),
                         ) { phase ->
-                            UpdateDock(state, phase, installPermission, actions)
+                            UpdateDock(state, phase, installPermission, actions, canInstall = features.selfUpdate)
                         }
                     }
                 }

@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.details
 
 
+import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.RegisterPageRefresh
 import androidx.compose.foundation.layout.WindowInsets
 import com.programmersbox.telemetry.events.ItemShared
@@ -127,6 +128,7 @@ import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -168,6 +170,8 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.details_error_auto_search_menu
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
 import kotlin.time.ExperimentalTime
+import otakuworld.kmpuiviews.generated.resources.view_source_in_browser
+import otakuworld.kmpuiviews.generated.resources.uc_share
 
 @Composable
 fun DetailsScreen(
@@ -344,9 +348,10 @@ private fun DetailsScreenInternal(
                                     isRefreshing = { details.isRefreshing },
                                     onClick = { model ->
                                         scope.launch(Dispatchers.IO) {
-                                            genericInfo.chapterOnClick(model, target.info.chapters, infoModel, navActions, currentPaletteSeed?.toArgb())
-                                            insertRecent()
-                                            heatMapDao.upsertHeatMap()
+                                            genericInfo.openChapter(model, infoModel, navActions, currentPaletteSeed?.toArgb()) {
+                                                insertRecent()
+                                                heatMapDao.upsertHeatMap()
+                                            }
                                         }
                                     },
                                     onDownload = { model ->
@@ -439,6 +444,18 @@ private fun DetailsScreenInternal(
             }
         }
     }
+}
+
+/** Opens [model], then runs [recordVisit] if this app can open chapters at all. */
+internal suspend fun KmpGenericInfo.openChapter(
+    model: KmpChapterModel,
+    infoModel: KmpInfoModel,
+    navActions: NavigationActions,
+    seedColor: Int?,
+    recordVisit: suspend () -> Unit,
+) {
+    chapterOnClick(model, infoModel.chapters, infoModel, navActions, seedColor)
+    if (opensChapters) recordVisit()
 }
 
 data class DetailsActions(
@@ -625,13 +642,13 @@ internal fun DetailLoading(
                                 )
                             }
                         }
-                    ) { Icon(Icons.Default.Share, null) }
+                    ) { Icon(Icons.Default.Share, stringResource(Res.string.uc_share)) }
 
                     IconButton(
                         onClick = {
                             details.itemModel?.url?.let { uriHandler.openUri(it) }
                         }
-                    ) { Icon(Icons.Default.OpenInBrowser, null) }
+                    ) { Icon(Icons.Default.OpenInBrowser, stringResource(Res.string.view_source_in_browser)) }
 
                     IconButton(onClick = {}) { Icon(Icons.Default.MoreVert, null) }
                 },
@@ -777,13 +794,13 @@ private fun DetailError(
                                 )
                             }
                         }
-                    ) { Icon(Icons.Default.Share, null) }
+                    ) { Icon(Icons.Default.Share, stringResource(Res.string.uc_share)) }
 
                     IconButton(
                         onClick = {
                             details.itemModel?.url?.let { uriHandler.openUri(it) }
                         }
-                    ) { Icon(Icons.Default.OpenInBrowser, null) }
+                    ) { Icon(Icons.Default.OpenInBrowser, stringResource(Res.string.view_source_in_browser)) }
 
                     Box {
                         IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, null) }
@@ -995,7 +1012,7 @@ fun ChapterItem(
                                 )
                             }
                             IconButton(onClick = { detailsActions.shareChapter(c) }) {
-                                Icon(Icons.Default.Share, null)
+                                Icon(Icons.Default.Share, stringResource(Res.string.uc_share))
                             }
                         }
                     }

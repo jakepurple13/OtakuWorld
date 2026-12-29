@@ -3,7 +3,9 @@
 package com.programmersbox.kmpuiviews.repository
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.serialization.kotlinx.json.json
@@ -14,8 +16,11 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
-class PrereleaseRepository {
-    private val client = HttpClient {
+class PrereleaseRepository(
+    /** Null uses the platform's own engine. Tests pass one that stays off the network. */
+    engine: HttpClientEngine? = null,
+) {
+    private val configure: HttpClientConfig<*>.() -> Unit = {
         install(ContentNegotiation) {
             json(
                 Json {
@@ -25,6 +30,7 @@ class PrereleaseRepository {
             )
         }
     }
+    private val client = engine?.let { HttpClient(it, configure) } ?: HttpClient(configure)
 
     /** App releases only: tool releases such as `bergamot-jni-*` are dropped. */
     suspend fun getReleases() = client

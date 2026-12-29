@@ -10,6 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.programmersbox.showcase.annotations.ShowcaseComponent
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 @Composable
 fun BackButton() {
@@ -24,7 +27,7 @@ fun BackButton() {
 
     IconButton(
         onClick = { navInput.backCompleted() }
-    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
 }
 
 @ShowcaseComponent(

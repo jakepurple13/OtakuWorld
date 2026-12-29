@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.telemetry.events.QuickActionUsed
 import com.programmersbox.telemetry.AnalyticsEvent
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.navigation3.runtime.NavKey
 import app.cash.turbine.test
@@ -266,10 +269,14 @@ class QuickActionsViewModelTest {
     private val analytics = FakeAnalytics()
 
     private val viewModelStore = ViewModelStore()
+    private var created = 0
 
-    private fun vm(work: FakeWork = FakeWork().also { fakeWork = it }) =
-        QuickActionsViewModel(controller, work, fakeReports, fakeHandler, nav, counts, dailyOverviewEnabled, analytics)
-            .also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
+    private fun vm(
+        work: FakeWork = FakeWork().also { fakeWork = it },
+        features: PlatformFeatures = EveryPlatformFeature,
+    ) =
+        QuickActionsViewModel(controller, work, fakeReports, fakeHandler, nav, counts, dailyOverviewEnabled, analytics, features)
+            .also { viewModelStore.put("vm${created++}", it) }
 
     @Test
     fun runCheckStartsOnceAndCloses() = runTest {
@@ -662,5 +669,27 @@ class QuickActionsViewModelTest {
         runCurrent()
         vm.run(QuickAction.GlobalSearch)
         assertEquals<List<AnalyticsEvent>>(listOf(QuickActionUsed("globalsearch", "bolt")), analytics.events)
+    }
+
+    @Test
+    fun checksForUpdatesAreLeftOutWithoutChapterNotifications() = runTest {
+        val checks = setOf(QuickAction.CheckForUpdates, QuickAction.BackgroundTasks, QuickAction.UpdateErrors)
+        val without = vm(features = NoPlatformFeature.copy(qrScanning = true))
+        // The list the card opens with, before the Daily overview setting has been read
+        assertEquals(emptySet(), without.visibleActions.value intersect checks)
+        runCurrent()
+        assertEquals(QuickAction.entries - checks, without.visibleActions.value)
+
+        val with = vm()
+        runCurrent()
+        assertEquals(QuickAction.entries.toList(), with.visibleActions.value)
+    }
+
+    @Test
+    fun scanningIsLeftOutWithoutIt() = runTest {
+        val without = vm(features = EveryPlatformFeature.copy(qrScanning = false))
+        assertEquals(false, QuickAction.ScanQrCode in without.visibleActions.value)
+        runCurrent()
+        assertEquals(QuickAction.entries - QuickAction.ScanQrCode, without.visibleActions.value)
     }
 }

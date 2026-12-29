@@ -1,10 +1,16 @@
 package com.programmersbox.jsextensionloader
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class JSExtensionLoaderTest {
 
@@ -81,5 +87,34 @@ class JSExtensionLoaderTest {
             listOf("searchRequest", "searchParse", "getDetailRequest", "getDetailParse", "getContentRequest", "getContentParse"),
             exception.missing,
         )
+    }
+
+    @Test
+    fun callingAnUnloadedExtensionSaysSo() = runTest {
+        val extension = JSExtensionLoader(NoOpHostBridge())
+            .load(SampleExtensionFixture.SCRIPT_TEXT, "sample-extension.js", null)
+        extension.close()
+        extension.awaitClosed()
+
+        val failure = assertFailsWith<IllegalStateException> { extension.getPopular(1) }
+
+        assertEquals("sample-extension was unloaded", failure.message)
+    }
+
+    @Test
+    fun cancellingALoadFreesTheContextAndItsThread() = runBlocking {
+        var discarded = false
+        val loader = JSExtensionLoader(NoOpHostBridge()) { discarded = true }
+        // Busy long enough to be cancelled while it is still being evaluated.
+        val slow = SampleExtensionFixture.SCRIPT_TEXT +
+                "\nvar start = Date.now(); while (Date.now() - start < 1000) {}"
+        val job = launch(Dispatchers.Default) { loader.load(slow, "cancelledload.js", null) }
+        while (threadNames().none { it.startsWith("quickjs-cancelledload") }) delay(10)
+        delay(200)
+
+        job.cancelAndJoin()
+
+        assertTrue(discarded)
+        assertNoThreadStartingWith("quickjs-cancelledload")
     }
 }

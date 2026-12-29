@@ -53,6 +53,23 @@ kotlin {
             }
         }
 
+        if (AppInfo.includeIos(project)) {
+            iosTest {
+                dependencies {
+                    implementation(kotlin("test"))
+                    implementation(commonLibs.coroutinesTest)
+                    implementation(commonLibs.ktorMock)
+                }
+            }
+
+            // The iOS tests read the example scripts from this folder. The simulator only passes on
+            // variables that carry the SIMCTL_CHILD_ prefix.
+            val moduleDirectory = projectDir.absolutePath
+            tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+                environment("SIMCTL_CHILD_JS_EXTENSION_MODULE_DIR", moduleDirectory)
+            }
+        }
+
         jvmTest {
             dependencies {
                 implementation(kotlin("test"))

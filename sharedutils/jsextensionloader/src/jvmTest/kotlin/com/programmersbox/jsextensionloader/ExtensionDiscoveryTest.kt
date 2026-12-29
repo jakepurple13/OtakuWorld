@@ -5,11 +5,13 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.test.runTest
 import java.io.File
+import java.io.IOException
 import java.net.URLClassLoader
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -143,6 +145,49 @@ class ExtensionDiscoveryTest {
             assertTrue(discovery.scanBundledResources().isEmpty())
         } finally {
             emptyClasspathDir.deleteRecursively()
+        }
+    }
+
+    private fun discoveryOver(dir: File) = ExtensionDiscovery(
+        extensionsDir = { dir },
+        bundledResourcesDir = "js_extensions",
+        client = HttpClient(MockEngine { respond("") }),
+    )
+
+    @Test
+    fun aFailedSaveLeavesTheOldScriptAlone() = runTest {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            File(dir, "a.js").writeText("old")
+            // Nothing new can be created in the folder, so the new script can't be written beside the old.
+            dir.setWritable(false)
+            // Permissions don't stop root.
+            if (runCatching { File(dir, "probe").createNewFile() }.getOrDefault(false)) return@runTest
+
+            assertFailsWith<IOException> {
+                discoveryOver(dir).saveLocal(DiscoveredExtensionSource("a", "a.js", "new", null))
+            }
+
+            assertEquals("old", File(dir, "a.js").readText())
+        } finally {
+            dir.setWritable(true)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aSaveThatCannotReplaceTheTargetLeavesNoTemporaryFile() = runTest {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            File(dir, "a.js").apply { mkdirs() }.resolve("inside").writeText("")
+
+            assertFailsWith<IOException> {
+                discoveryOver(dir).saveLocal(DiscoveredExtensionSource("a", "a.js", "new", null))
+            }
+
+            assertEquals(listOf("a.js"), dir.list().orEmpty().toList())
+        } finally {
+            dir.deleteRecursively()
         }
     }
 }

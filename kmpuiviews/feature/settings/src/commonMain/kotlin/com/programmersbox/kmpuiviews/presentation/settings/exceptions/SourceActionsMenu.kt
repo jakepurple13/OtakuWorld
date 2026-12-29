@@ -13,7 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpmodels.KmpConfigurableApiService
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionKind
+import com.programmersbox.kmpuiviews.platformFeatures
+import com.programmersbox.kmpuiviews.repository.hasWebsite
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.exc_browse
@@ -36,12 +40,23 @@ fun suggestedAction(kind: ExceptionKind): SourceAction? = when (kind) {
     ExceptionKind.App -> null
 }
 
-/** Menu items for [row], suggested first. Without an installed source only the update check makes sense. */
-fun availableActions(row: ExceptionRow): List<SourceAction> {
+/**
+ * Menu items for [row], suggested first. Without an installed source only the update check makes sense. An action the
+ * source can't do is left out: a script has no website, and only a configurable source has a settings screen.
+ */
+fun availableActions(row: ExceptionRow, features: PlatformFeatures = platformFeatures): List<SourceAction> {
     if (row.parsed.kind == ExceptionKind.App) return emptyList()
-    if (row.source == null) return listOf(SourceAction.CheckUpdate)
     val suggested = suggestedAction(row.parsed.kind)
-    return SourceAction.entries.sortedByDescending { it == suggested }
+    val api = row.source?.apiService
+    val actions = if (api == null) listOf(SourceAction.CheckUpdate) else SourceAction.entries.sortedByDescending { it == suggested }.filter {
+        when (it) {
+            SourceAction.OpenWebsite -> api.hasWebsite
+            SourceAction.Settings -> api is KmpConfigurableApiService
+            else -> true
+        }
+    }
+    // Updates come from the catalogs
+    return if (features.packageCatalogs) actions else actions - SourceAction.CheckUpdate
 }
 
 @Composable

@@ -1,11 +1,13 @@
 package com.programmersbox.kmpuiviews.presentation.tips
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.Tip
 import com.programmersbox.kmpuiviews.utils.TipGesture
 import com.programmersbox.kmpuiviews.utils.buildTips
 
-/** Tips that apply to every app. */
-val sharedTips: List<Tip> = buildTips {
+/** Tips that apply to every app, for the gestures [features] has. */
+fun sharedTips(features: PlatformFeatures = platformFeatures): List<Tip> = buildTips {
     tip(
         title = "Hold a cover",
         description = "Opens quick options: favorite, add to lists or share. Works on Browse, Search, Favorites and Lists.",
@@ -18,11 +20,13 @@ val sharedTips: List<Tip> = buildTips {
         gesture = TipGesture.Swipe,
         demo = { SwipeChapterDemo(it) },
     )
-    tip(
-        title = "Hold a description",
-        description = "Translates it.",
-        gesture = TipGesture.Hold,
-    )
+    if (features.translation) {
+        tip(
+            title = "Hold a description",
+            description = "Translates it.",
+            gesture = TipGesture.Hold,
+        )
+    }
     tip(
         title = "Hold a title",
         description = "Copies it.",
@@ -40,7 +44,11 @@ val sharedTips: List<Tip> = buildTips {
     )
     tip(
         title = "Swipe history or notifications",
-        description = "Swipe a row to delete it. Swipe a saved notification right to set a reminder.",
+        description = if (features.chapterNotifications) {
+            "Swipe a row to delete it. Swipe a saved notification right to set a reminder."
+        } else {
+            "Swipe a row to delete it."
+        },
         gesture = TipGesture.Swipe,
     )
 }

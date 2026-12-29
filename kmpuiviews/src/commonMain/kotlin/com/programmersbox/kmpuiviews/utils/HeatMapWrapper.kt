@@ -10,6 +10,9 @@ data class KmpHeat<T>(
     val data: T,
 )
 
+/** False where [HeatMapWrapper] draws nothing, so its section can be left out. */
+expect val hasHeatMap: Boolean
+
 @Composable
 expect fun HeatMapWrapper(
     data: List<KmpHeat<Int>>,

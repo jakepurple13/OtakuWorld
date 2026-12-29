@@ -7,11 +7,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.composables.transitions.ChapterOpenMotion
 import com.programmersbox.kmpuiviews.utils.composables.transitions.chapterOpenTransition
 import com.programmersbox.kmpuiviews.utils.composables.transitions.rememberChapterRevealOrigin
 import com.programmersbox.novel.shared.reader.NovelReadView
 import com.programmersbox.novel.shared.reader.ReadViewModel
+import com.programmersbox.novel.shared.settings.PluginSettingsScreen
+import com.programmersbox.novel.shared.settings.PluginSettingsStore
+import com.programmersbox.novel.shared.settings.PluginSettingsViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
@@ -32,4 +36,7 @@ fun novelSharedModule(): Module = module {
             )
         }
     }
+    single { PluginSettingsStore(access = getOrNull(), notifier = get()) }
+    viewModelOf(::PluginSettingsViewModel)
+    navigation<Screen.SourcePreferences> { PluginSettingsScreen(it.serviceName) }
 }

@@ -60,7 +60,7 @@ fun OnboardingScope.tipsStep(
     step(spec) {
         val all = tips ?: run {
             val dsl: ComposeSettingsDsl = koinInject()
-            remember(dsl) { sharedTips + buildTips(dsl.tips) }
+            remember(dsl) { sharedTips() + buildTips(dsl.tips) }
         }
         val tip = remember(all) { all.firstOrNull { it.gesture == TipGesture.Hold && it.demo != null } }
         var done by remember(tip) { mutableStateOf(false) }

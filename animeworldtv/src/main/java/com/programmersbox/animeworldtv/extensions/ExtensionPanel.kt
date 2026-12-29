@@ -130,19 +130,21 @@ private fun installedItems(
             ) { actions.setSkipped(packageName, !skipped) }
         )
     }
-    add(
-        TvPanelItem("uninstall", "Uninstall", icon = Icons.Default.Delete) {
-            onAsk(
-                Question(
-                    title = "Uninstall ${info.plainName}?",
-                    text = if (isBuiltIn(packageName)) "The app doesn't need it." else "Its titles can't be watched until you install it again.",
-                    yes = "Uninstall",
-                    icon = Icons.Default.Delete,
-                    onYes = { actions.uninstall(info) },
+    if (actions.canUninstall(info)) {
+        add(
+            TvPanelItem("uninstall", "Uninstall", icon = Icons.Default.Delete) {
+                onAsk(
+                    Question(
+                        title = "Uninstall ${info.plainName}?",
+                        text = if (isBuiltIn(packageName)) "The app doesn't need it." else "Its titles can't be watched until you install it again.",
+                        yes = "Uninstall",
+                        icon = Icons.Default.Delete,
+                        onYes = { actions.uninstall(info) },
+                    )
                 )
-            )
-        }
-    )
+            }
+        )
+    }
 }
 
 private fun trustQuestion(info: KmpSourceInformation, actions: ExtensionsActions): Question {

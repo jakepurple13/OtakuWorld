@@ -9,7 +9,8 @@ OtakuWorld is a multi-app Android project with three main consumer apps: **Manga
 reader), **AnimeWorld** (anime streamer), and **NovelWorld** (novel reader). They share a large
 common codebase and are actively being migrated to Kotlin Multiplatform (KMP) to eventually support
 JVM/Desktop (via Compose Multiplatform). A Desktop build of MangaWorld (`mangaworld:desktop`)
-already exists.
+already exists. All three apps also run on iOS (`<app>:ios` modules and `iosApp/`), checked on the
+simulator only.
 
 Apps contain no bundled sources — sources are loaded as external plugins/APKs at runtime via the
 extension loader system.
@@ -45,15 +46,33 @@ extension loader system.
 source sets are not compiled. Gate any new iOS-only Gradle config (e.g. `kspIosArm64`) behind
 `AppInfo.includeIos(project)`.
 
+```bash
+# iOS tests. -Potaku.iosSimulatorDevice takes a simulator name or UDID and is optional
+./gradlew -Potaku.includeIos=true "-Potaku.iosSimulatorDevice=<name or UDID>" iosSimulatorArm64Test
+
+# Build an app through its scheme (MangaWorld, AnimeWorld, NovelWorld); `test` runs its UI smoke test
+xcodebuild -project iosApp/OtakuWorld.xcodeproj -scheme MangaWorld \
+  -destination 'platform=iOS Simulator,name=<simulator>' build
+```
+
+- Needs a JDK 21+ and the Xcode in `XCODE_VERSION` (`.github/workflows/ios_build.yaml`), with the
+  simulator runtime that matches its SDK. Without it, asset catalogs don't compile.
+- A destination by name means the newest runtime. For a simulator on an older one, add `,OS=<version>`.
+- The Xcode build runs Gradle itself (`iosApp/Scripts/build-kotlin.sh`), with the iOS flag. Debug
+  builds carry the app's example extension. Release builds don't.
+- The UI smoke tests need the network.
+- Features iOS lacks are switched off in `PlatformFeatures`. Turn a flag on with the work that makes
+  it true. Never leave `TODO()` in `iosMain` (`NoTodoInIosMainTest` fails on it).
+
 **Configuration cache is on** and **R classes are non-transitive**: reference a dependency's
 resources through its own R class (e.g. `com.programmersbox.uiviews.R.string.remove`).
 
-**PR CI builds only affected targets.** `scripts/ci/affected_targets.py` maps changed files to
+**CI builds only affected targets.** `scripts/ci/affected_targets.py` maps changed files to
 modules and platforms using `ci/module-graph.json`. After changing module dependencies or adding a
-module, run `CI=true ./gradlew ciModuleGraph` and commit the JSON (PR CI runs `--check` whenever
-build logic changes). Preview a branch with
-`python3 scripts/ci/affected_targets.py --base origin/develop --explain`. Pushes to `develop` still
-build everything. Full guide: `docs/CI.md`.
+module, run `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph` and commit the JSON (PR CI runs
+`--check` whenever build logic changes). Preview a branch with
+`python3 scripts/ci/affected_targets.py --base origin/develop --explain`. Pushes to `develop` build
+what changed since the last push that passed. Full guide: `docs/CI.md`.
 
 **Important:** Always use the `noFirebase` build variant for local development. This is set as the
 default (`isDefault = true`). The `full` flavor requires `google-services.json` secrets.
@@ -88,10 +107,13 @@ Flavor-specific Firebase utility implementations live in
 | `datastore:mangasettings` | Manga-specific protobuf settings                                                                                                |
 | `sharedutils`             | Firebase utilities with flavor-specific implementations                                                                         |
 | `source_utilities`        | `NetworkHelper` for HTTP source plugins                                                                                         |
+| `source_utilities:lnreader` | LNReader plugin runtime for NovelWorld (bundled JS on Zipline's QuickJS), repo client, plugin store, catalog, mapper to `Kmp*` models (KMP; repo client and models are common, the rest is Android and JVM only; JS sources in `runtime-js/`) |
 | `mihonsupport`            | Native Mihon extension runtime (vendored `eu.kanade.tachiyomi.*`), loader, repo client, mapper to `Kmp*` models (KMP; Android implementation only) |
 | `mangaworld`              | MangaWorld Android app, `GenericManga` implementation                                                                           |
 | `mangaworld:shared`       | Shared manga reader UI (KMP)                                                                                                    |
 | `mangaworld:desktop`      | JVM/Desktop Compose app for MangaWorld                                                                                          |
+| `mangaworld:ios`, `animeworld:ios`, `novelworld:ios` | iOS app modules (only with `otaku.includeIos`): `PlatformGenericInfo`, Koin module, root view controller. Shared startup is in `kmpuiviews/shell/src/iosMain` |
+| `iosApp/`                 | Xcode project, one target and scheme per app (not a Gradle module)                                                              |
 | `animeworld`              | AnimeWorld Android app                                                                                                          |
 | `animeworldtv`            | AnimeWorld Android TV app: Compose for TV screens over the shared code, `GenericAnimeTv` implementation                          |
 | `novelworld`              | NovelWorld Android app                                                                                                          |
@@ -130,7 +152,8 @@ plugins at runtime.
 - `KmpExternalApiServicesCatalog` / `KmpSources` — catalog abstraction for extension marketplace
 
 Sources compatible with Mihon (Tachiyomi forks) work with MangaWorld after the bridge is installed.
-Aniyomi-compatible sources work with AnimeWorld similarly.
+Aniyomi-compatible sources work with AnimeWorld similarly. NovelWorld runs LNReader plugins natively
+(`source_utilities:lnreader`), with no bridge.
 
 ## GenericInfo pattern
 
@@ -175,7 +198,7 @@ Koin is used throughout. Module registration follows this pattern:
 - `commonMain` — shared logic and interfaces
 - `androidMain` — Android implementations
 - `jvmMain` — Desktop/JVM implementations
-- `iosMain` — iOS stubs
+- `iosMain` — iOS implementations
 - `deviceMain` / `httpMain` — intermediate groupings defined in `applyDefaultHierarchyTemplate`
 
 ## Convention plugins (buildSrc)

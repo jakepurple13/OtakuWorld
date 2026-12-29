@@ -234,8 +234,8 @@ fun Modifier.focusMemory(memory: TvFocusMemory, key: String): Modifier = this th
  *
  * [keys] must list every [focusMemory] key of the screen, in order. If the item to focus is scrolled off, the nearest
  * one on screen gets focus. If the screen is still loading, focus moves on to the remembered item or the new [first]
- * once they arrive, unless the user already moved. While the side menu is open or the page is
- * leaving, all of this waits.
+ * once they arrive, unless the user already moved. While the side menu is open, the page is leaving or everything is
+ * covered, all of this waits.
  */
 @Composable
 fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
@@ -244,7 +244,7 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
     memory.update(owner, keys, first)
     val tracker = LocalTvFocusTracker.current
     val isTopPage = LocalIsTopPage.current
-    LaunchedEffect(memory, tracker, isTopPage) { memory.restoreWhenNeeded { isTopPage() && !tracker.menuOpen } }
+    LaunchedEffect(memory, tracker, isTopPage) { memory.restoreWhenNeeded { isTopPage() && !tracker.menuOpen && !tracker.isCovered } }
     LaunchedEffect(memory, isTopPage) {
         // The first value is not a return
         snapshotFlow(isTopPage).drop(1).filter { it }.collect { memory.restoreAgain() }
@@ -384,6 +384,18 @@ internal class TvFocusTracker {
     /** The open panels, the top one last. */
     private val panels = mutableListOf<Opener>()
 
+    /** What had focus before something covered all pages, the menu and their panels. */
+    private var beforeCover by mutableStateOf<Opener?>(null)
+
+    /** How many of [panels] were open then. */
+    private var coveredPanels = 0
+
+    /**
+     * Something that opened by itself is over everything this knows. What is under it, or opens there, waits for focus until
+     * that is gone.
+     */
+    val isCovered get() = beforeCover != null
+
     /** Whether any panel is open, for what is drawn over a page and has to dim with it. */
     var panelOpen by mutableStateOf(false)
         private set
@@ -398,8 +410,21 @@ internal class TvFocusTracker {
     fun opener(): Opener = Opener(
         memory = memory?.takeIf { it.hasFocus },
         control = control,
-        behind = panels.lastOrNull(),
+        behind = beforeCover?.takeIf { panels.size <= coveredPanels } ?: panels.lastOrNull(),
     )
+
+    /** Call it before what covers everything takes focus. That needs a tracker of its own. */
+    fun cover() {
+        coveredPanels = panels.size
+        beforeCover = opener()
+    }
+
+    /** Gives focus back to what had it, unless something else opened meanwhile. */
+    fun uncover() {
+        val before = beforeCover
+        beforeCover = null
+        before?.focus()
+    }
 
     fun isTop(opener: Opener) = panels.lastOrNull() === opener
 

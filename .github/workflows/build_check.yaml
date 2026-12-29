@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   # Picks the targets and test tasks this PR can affect. See scripts/ci/affected_targets.py.
-  # Manual runs skip it and use the checkboxes instead.
+  # Manual runs skip it and use the checkboxes instead. iOS has its own workflow, ios_ci.yaml.
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -95,7 +95,7 @@ jobs:
           cache-read-only: true
 
       - name: Check ci/module-graph.json
-        run: ./gradlew ciModuleGraph --check
+        run: CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph --check
 
   mangaworld:
     needs: changes

@@ -48,4 +48,14 @@ object ExceptionFixtures {
         	at com.programmersbox.kmpuiviews.utils.Zipper.unzip(Zipper.kt:80)
         	at com.programmersbox.kmpuiviews.utils.Backup.restore(Backup.kt:54)
     """.trimIndent()
+
+    /** What iOS stores: an NSError over several lines, and Kotlin/Native frames. */
+    val darwinCannotConnect = """
+        io.ktor.client.engine.darwin.DarwinHttpRequestException: Exception in http request: Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_NSURLErrorRelatedURLSessionTaskErrorKey=(
+            "LocalDataTask <03667BF4>.<4>"
+        ), NSErrorFailingURLStringKey=https://example.com/}
+            at 0   MangaWorld                          0x110af8ae3        kfun:kotlin.Throwable#<init>(kotlin.String?){} + 99
+            at 1   MangaWorld                          0x11372ac8b        kfun:com.programmersbox.jsextensionloader.JsExtension#getLatest(kotlin.Int){} + 175
+            at 2   CFNetwork                           0x184dc4923        __79-[__NSCFURLSessionDelegateWrapper task:didCompleteWithError:]_block_invoke + 31
+    """.trimIndent()
 }

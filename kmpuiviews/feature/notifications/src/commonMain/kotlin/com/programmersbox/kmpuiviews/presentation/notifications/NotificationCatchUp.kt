@@ -1,7 +1,9 @@
 package com.programmersbox.kmpuiviews.presentation.notifications
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import androidx.compose.animation.Crossfade
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.CatchUpUsed
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.compose.animation.core.Animatable
@@ -121,7 +123,9 @@ import otakuworld.kmpuiviews.generated.resources.catch_up_handled
 import otakuworld.kmpuiviews.generated.resources.catch_up_left
 import otakuworld.kmpuiviews.generated.resources.catch_up_progress
 import otakuworld.kmpuiviews.generated.resources.catch_up_swipe_hint_delete
+import otakuworld.kmpuiviews.generated.resources.catch_up_swipe_hint_delete_no_remind
 import otakuworld.kmpuiviews.generated.resources.catch_up_swipe_hint_skip
+import otakuworld.kmpuiviews.generated.resources.catch_up_swipe_hint_skip_no_remind
 import otakuworld.kmpuiviews.generated.resources.delete
 import otakuworld.kmpuiviews.generated.resources.deleted_notification
 import otakuworld.kmpuiviews.generated.resources.deleted_notification_count
@@ -272,6 +276,7 @@ internal fun CatchUpDeck(
     onDelete: (NotificationItem) -> Unit,
     onRead: (NotificationItem) -> Unit,
     onReminded: () -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val scope = rememberCoroutineScope()
     val top = remaining.firstOrNull()
@@ -448,7 +453,14 @@ internal fun CatchUpDeck(
                             ) { Text(stringResource(Res.string.delete)) }
                         }
                         Text(
-                            stringResource(if (swipeDeletes) Res.string.catch_up_swipe_hint_delete else Res.string.catch_up_swipe_hint_skip),
+                            stringResource(
+                                when {
+                                    features.chapterNotifications && swipeDeletes -> Res.string.catch_up_swipe_hint_delete
+                                    features.chapterNotifications -> Res.string.catch_up_swipe_hint_skip
+                                    swipeDeletes -> Res.string.catch_up_swipe_hint_delete_no_remind
+                                    else -> Res.string.catch_up_swipe_hint_skip_no_remind
+                                }
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -479,7 +491,7 @@ internal fun CatchUpDeck(
                     } else {
                         // Only recomposes when the direction under the finger changes, not every frame.
                         val dragDirection by remember(top.url) {
-                            derivedStateOf { swipeDirection(offsetX.value, offsetY.value, threshold) }
+                            derivedStateOf { swipeDirection(offsetX.value, offsetY.value, threshold, features.chapterNotifications) }
                         }
                         // A 4th, fully transparent card waits at the back so it can fade in as the stack moves up.
                         remaining
@@ -541,7 +553,7 @@ internal fun CatchUpDeck(
                                                     Modifier.pointerInput(item.url) {
                                                         detectDragGestures(
                                                             onDragEnd = {
-                                                                when (swipeDirection(offsetX.value, offsetY.value, threshold)) {
+                                                                when (swipeDirection(offsetX.value, offsetY.value, threshold, features.chapterNotifications)) {
                                                                     DeckSwipe.Left -> onLeft(item)
                                                                     DeckSwipe.Right -> onRemind()
                                                                     DeckSwipe.Up -> onReadTop(item)
@@ -601,15 +613,17 @@ internal fun CatchUpDeck(
                             }
                         }
 
-                        DeckAction(label = stringResource(Res.string.remind)) {
-                            FilledTonalIconButton(
-                                onClick = onRemind,
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                ),
-                                modifier = Modifier.size(56.dp)
-                            ) { Icon(Icons.Default.Schedule, stringResource(Res.string.remind)) }
+                        if (features.chapterNotifications) {
+                            DeckAction(label = stringResource(Res.string.remind)) {
+                                FilledTonalIconButton(
+                                    onClick = onRemind,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    ),
+                                    modifier = Modifier.size(56.dp)
+                                ) { Icon(Icons.Default.Schedule, stringResource(Res.string.remind)) }
+                            }
                         }
                     }
                 }
@@ -726,10 +740,10 @@ private fun CatchUpCard(
 
 private enum class DeckSwipe { Left, Right, Up }
 
-/** The larger axis wins once it passes [threshold]. Dragging down does nothing. */
-private fun swipeDirection(dx: Float, dy: Float, threshold: Float): DeckSwipe? = when {
+/** The larger axis wins once it passes [threshold]. Dragging down does nothing, and neither does right without [canRemind]. */
+private fun swipeDirection(dx: Float, dy: Float, threshold: Float, canRemind: Boolean): DeckSwipe? = when {
     abs(dx) >= abs(dy) && dx < -threshold -> DeckSwipe.Left
-    abs(dx) >= abs(dy) && dx > threshold -> DeckSwipe.Right
+    abs(dx) >= abs(dy) && dx > threshold -> DeckSwipe.Right.takeIf { canRemind }
     abs(dy) > abs(dx) && dy < -threshold -> DeckSwipe.Up
     else -> null
 }

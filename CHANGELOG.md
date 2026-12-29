@@ -6,12 +6,20 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 ### Highlights
 
+- **iPhone and iPad apps.** MangaWorld, AnimeWorld, and NovelWorld now run on iOS 17 or newer.
+  They are sideloaded, and have only been tested in simulators, not on a real device
+- **Import your own JavaScript or TypeScript extensions** from a file or a link, in every app
+  except AnimeWorld TV
 - **AnimeWorld is now on Android TV and Google TV.** Find, watch, and download episodes using only the
   remote. Or link your phone to set the TV up, play episodes on it, and type.
   [How to install it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
   ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
   [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
   [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831), [#2833](https://github.com/jakepurple13/OtakuWorld/pull/2833))
+- **NovelWorld runs LNReader plugins**, on Android and Desktop. Add a repo link, install a plugin, and
+  read its chapters with their formatting and images.
+  [How to add them](https://jakepurple13.github.io/OtakuWorld/extensions/#lnreader-plugins)
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -35,6 +43,14 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 #### New Features
 
+- **iPhone and iPad apps:** MangaWorld, AnimeWorld, and NovelWorld for iOS 17 or newer. Install
+  them with AltStore or SideStore, or sideload the IPA file yourself. See
+  [iPhone & iPad](https://jakepurple13.github.io/OtakuWorld/setup/ios/) for the steps. Installing
+  on a real device is untested. Only JavaScript and TypeScript extensions work there. AnimeWorld
+  can't play episodes on iOS yet, and downloads, new chapter and episode notifications, backup,
+  sync, app lock, AI, translation, casting, and QR scanning aren't there yet
+- **Import extensions:** the **+** button on the Extensions screen adds a `.js` or `.ts` extension
+  from a file or a link. Imported extensions stay after a restart and can be uninstalled
 - **Browse:** the first tab is now called Browse. Tap the source name to switch between **Recent**
   and **Popular** (**All** for sources without a popular list). The search button searches the
   source you're on
@@ -68,6 +84,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - A source that doesn't answer within 30 seconds counts as failed, so it can't hold up a search. This
   also goes for searching other sources from Details
   ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
+
+#### Bug Fixes
+
+- Importing a list no longer crashes the app as soon as you pick a file
+- Exporting a list to a new file on Desktop made a folder. It now makes a file
 
 #### Removed
 
@@ -216,6 +237,19 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   runs Aniyomi extensions itself, so you can uninstall the bridge in **Extensions**
   ([#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
 
+### Desktop
+
+#### New Features
+
+- **Play on AnimeWorld TV from your computer:** link a TV in **Settings › TV**, or with the cast button in
+  the player, by checking that both show the same number.
+  [How to link it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/#from-your-computer)
+  - Streamed and downloaded episodes go on where you were, with their subtitles
+  - While the TV plays, its name in the toolbar opens a remote
+  - When a text field is open on the TV, you can type with your computer's keyboard
+
+  ([#2840](https://github.com/jakepurple13/OtakuWorld/pull/2840))
+
 ### Android TV
 
 #### New Features
@@ -273,6 +307,36 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **AI features** on TVs with 4 GB of memory: short summaries, mood suggestions, and searching your
   favorites by describing them. They run on the TV
 - **App updates** download and install from **Settings › About › App update**
+
+---
+
+## NovelWorld
+
+### All Platforms
+
+#### New Features
+
+- **LNReader plugins:** add a plugin repo in **Extensions › ⋮ › Custom repos**, then install, update,
+  and remove its plugins like other extensions. Before the first plugin of a repo runs, NovelWorld asks
+  if you trust that repo. Downloads, and sites that need a Cloudflare check or a login on their web
+  page, don't work.
+  [How to add them](https://jakepurple13.github.io/OtakuWorld/extensions/#lnreader-plugins)
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+- **Formatted chapters:** chapters from LNReader plugins show their headings, bold and italic text,
+  quotes, lists, links, and images. Text size and chapter recaps work with them too
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+- **Plugin settings:** plugins with settings, such as a server address or a login, have a **Settings**
+  button in **Extensions**
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+
+#### Improvements
+
+- When a chapter from an LNReader plugin can't be loaded, the reader says why and has a **Retry** button
+  ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+
+#### Bug Fixes
+
+- The first lines of a chapter are no longer hidden behind the top bar
 
 ---
 

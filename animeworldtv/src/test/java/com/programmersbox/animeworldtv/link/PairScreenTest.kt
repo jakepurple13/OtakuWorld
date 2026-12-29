@@ -113,7 +113,7 @@ class PairScreenTest {
     private val link = TvLink(
         LinkedTvs(TestPreferences().let { store -> { store } }),
         object : TvFinder { override val open = found },
-        scope, "Pixel 9", localAddress = { it },
+        scope, { "Pixel 9" }, localAddress = { it },
     )
 
     /** What the page called, in order. */

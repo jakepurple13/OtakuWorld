@@ -117,6 +117,17 @@ nucleus.application {
             bundleID = "com.programmersbox.animeworld"
             packageVersion = desktopVersion.numeric
             iconFile.set(project.file("icons/icon.icns"))
+            // For finding TVs: macOS shows the text when it asks whether the app may use the local network.
+            infoPlist {
+                extraKeysRawXml = """
+                    <key>NSLocalNetworkUsageDescription</key>
+                    <string>AnimeWorld looks for your TV on your network, to play and type on it.</string>
+                    <key>NSBonjourServices</key>
+                    <array>
+                        <string>_animeworld._tcp</string>
+                    </array>
+                """.trimIndent()
+            }
         }
         linux {
             debMaintainer = "jakepurple13 <jakepurple13@users.noreply.github.com>"

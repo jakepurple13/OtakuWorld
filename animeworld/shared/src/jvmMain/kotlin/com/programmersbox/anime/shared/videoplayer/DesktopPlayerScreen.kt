@@ -135,6 +135,9 @@ import androidx.compose.ui.window.DialogProperties
 import dev.nucleusframework.application.LocalNucleusWindow
 import dev.nucleusframework.application.NucleusWindow
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.cast.CastButton
+import com.programmersbox.anime.shared.cast.CastRequest
+import com.programmersbox.anime.shared.cast.DesktopTv
 import com.programmersbox.anime.shared.subtitles.SubtitleQuickSheet
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
@@ -184,7 +187,7 @@ private val HiddenCursor by lazy {
  * and the keyboard map is
  * listed in [ShortcutSheet]. [externalSubtitles] are fetched with [referer]; embedded subtitle
  * tracks come from [player]. The picture size is remembered for [showUrl]; null (a download) keeps
- * it for this screen only.
+ * it for this screen only. [castRequest] makes what a TV gets, and [onClose] is for when it has the episode.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -196,6 +199,8 @@ fun DesktopPlayerScreen(
     externalSubtitles: List<KmpSubtitle> = emptyList(),
     referer: String? = null,
     streamHeaders: Map<String, String> = emptyMap(),
+    castRequest: suspend (positionMs: Long, subtitle: KmpSubtitle?) -> CastRequest,
+    onClose: () -> Unit,
 ) {
     HideNavBarWhileOnScreen()
     val genericInfo = koinInject<KmpGenericInfo>()
@@ -249,6 +254,8 @@ fun DesktopPlayerScreen(
     }
     var pictureSizeOpen by remember { mutableStateOf(false) }
     var upscalingOpen by remember { mutableStateOf(false) }
+    val tv = koinInject<DesktopTv>()
+    var castOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     var playerSettingsOpen by remember { mutableStateOf(false) }
@@ -262,7 +269,7 @@ fun DesktopPlayerScreen(
     var seeking by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen || pictureSizeOpen ||
-        upscalingOpen || menuOpen || playerSettingsOpen
+        upscalingOpen || castOpen || menuOpen || playerSettingsOpen
     val barsShown = controlsVisible || overlayOpen
     // Bumped by anything that should restart the hide timer.
     var activity by remember { mutableIntStateOf(0) }
@@ -351,13 +358,17 @@ fun DesktopPlayerScreen(
         feedback.hud(Icons.Default.AutoAwesome, if (mode == Upscaling.Off) "Upscaling off" else "Upscaling · ${mode.label}")
     }
 
+    suspend fun playOnTv(tvId: String?): Boolean = tv.takeOver(tvId, pause = player::pause, close = onClose) {
+        castRequest(player.state.value.positionMs, (subtitles.selected as? SubtitleTrack.External)?.subtitle)
+    }
+
     /** Handles a key press; false lets it through (e.g. to a focused text field). */
     fun onKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
         // App shortcuts such as Cmd+K or Shift+Cmd+F aren't player keys.
         if (event.hasAppModifier()) return false
-        // The subtitle settings dialog and sheet get their own keys; Esc closes the sheet.
-        if (subtitleSettingsOpen || playerSettingsOpen) return false
+        // The subtitle settings dialog, the list of TVs and the sheet get their own keys; Esc closes the sheet.
+        if (subtitleSettingsOpen || playerSettingsOpen || castOpen) return false
         if (subtitleSheetOpen) {
             if (event.key != Key.Escape) return false
             subtitleSheetOpen = false
@@ -542,6 +553,8 @@ fun DesktopPlayerScreen(
                 )
                 // The bars stay up while the popover is open; never leave them stuck if the button goes away.
                 DisposableEffect(Unit) { onDispose { upscalingOpen = false } }
+                CastButton(tv, onPlay = ::playOnTv, onOpenChange = { castOpen = it }, isOpen = castOpen)
+                DisposableEffect(Unit) { onDispose { castOpen = false } }
                 IconButton(onClick = { subtitleSheetOpen = true }) {
                     Icon(if (subtitles.selected != null) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff, "Subtitles")
                 }
@@ -612,6 +625,7 @@ fun DesktopPlayerScreen(
             onFullscreen = fullscreen::toggle,
             onPictureSize = { if (zoom.onKey(ZoomKey.Cycle)) showPictureSize() },
             onUpscaling = ::setUpscaling,
+            onCast = { if (tv.isConnected) scope.launch { playOnTv(null) } else castOpen = true },
             onSubtitles = { subtitleSheetOpen = true },
             onShortcuts = { shortcutsOpen = true },
         )

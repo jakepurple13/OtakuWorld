@@ -309,7 +309,8 @@ private fun SeekBar(positionMs: Long, durationMs: Long, enabled: Boolean, onSeek
         pending = null
     }
     val max = durationMs.coerceAtLeast(1).toFloat()
-    val shown = (dragging ?: pending?.toFloat() ?: positionMs.toFloat()).coerceIn(0f, max)
+    // At the start while the length is unknown, as when an episode opens, or it would look like the end
+    val shown = if (durationMs > 0) (dragging ?: pending?.toFloat() ?: positionMs.toFloat()).coerceIn(0f, max) else 0f
     Column {
         Slider(
             value = shown,

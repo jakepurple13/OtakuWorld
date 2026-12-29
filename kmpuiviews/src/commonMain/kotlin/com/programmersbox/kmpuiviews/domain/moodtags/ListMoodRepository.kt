@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.domain.moodtags
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
+import com.programmersbox.kmpuiviews.utils.isLocked
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.ListMoodRow
@@ -32,6 +35,7 @@ class ListMoodRepository(
     private val aiText: AiText,
     private val moods: MoodRepository,
     private val analytics: Analytics = NoOpAnalytics,
+    private val features: PlatformFeatures = platformFeatures,
 ) {
     private val serializer = ListSerializer(String.serializer())
 
@@ -50,7 +54,7 @@ class ListMoodRepository(
                     uuid = uuid,
                     pinned = pinned,
                     fromTitles = moodsFromTitles(list.list.map { titleMoods[it.url].orEmpty() }, pinned),
-                    locked = list.item.useBiometric,
+                    locked = list.item.isLocked(features),
                     updatedAt = list.item.time,
                 )
             }

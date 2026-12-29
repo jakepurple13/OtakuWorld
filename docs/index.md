@@ -7,11 +7,14 @@ something to read or watch. You don't need to know anything about programming.
 
 OtakuWorld is a family of three separate apps. Install only the ones you want.
 
-| App            | What it's for                                       | Android | Desktop | Android TV |
-|----------------|-----------------------------------------------------|---------|---------|------------|
-| **MangaWorld** | Reading manga, manhwa, and comics                   | ✅       | ✅       | ❌          |
-| **AnimeWorld** | Watching and downloading anime, shows, and movies   | ✅       | ✅       | ✅          |
-| **NovelWorld** | Reading web novels and light novels                 | ✅       | ✅       | ❌          |
+| App            | What it's for                                       | Android | Desktop | Android TV | [iPhone & iPad](setup/ios.md) |
+|----------------|-----------------------------------------------------|---------|---------|------------|-------------------------------|
+| **MangaWorld** | Reading manga, manhwa, and comics                   | ✅       | ✅       | ❌          | ✅ Early                       |
+| **AnimeWorld** | Watching and downloading anime, shows, and movies   | ✅       | ✅       | ✅          | Browsing only                 |
+| **NovelWorld** | Reading web novels and light novels                 | ✅       | ✅       | ❌          | ✅ Early                       |
+
+The [iPhone and iPad versions](setup/ios.md) are new and haven't been tested on a real device yet.
+You sideload them, and some features are missing. AnimeWorld can't play or download episodes there yet.
 
 On phones, tablets, and computers, all three share the same layout: **Browse** (recent and popular titles, and search), **Favorites**,
 **Notifications**, and **Settings**. Learn one and you know them all.
@@ -32,6 +35,7 @@ On phones, tablets, and computers, all three share the same layout: **Browse** (
 - Stream episodes in a built-in player, with subtitles you can restyle
 - Download episodes to watch offline (subtitles are kept)
 - Cast to a Chromecast or Google TV (Android only)
+- Play on AnimeWorld TV, from a phone or a computer
 - Works with Aniyomi extensions and CloudStream plugins
 - Has its own app for Android TV and Google TV, made for the remote. See
   [AnimeWorld TV setup](setup/animeworld-tv.md)
@@ -40,6 +44,7 @@ On phones, tablets, and computers, all three share the same layout: **Browse** (
 
 - Read chapters in a built-in reader with adjustable text size
 - Optional "Previously, in…" recap at the top of each chapter (needs on-device AI)
+- Works with LNReader plugins on Android and desktop
 
 ## Where to next
 

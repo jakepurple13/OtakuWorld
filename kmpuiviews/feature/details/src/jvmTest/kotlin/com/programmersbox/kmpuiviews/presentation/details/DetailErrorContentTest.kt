@@ -69,6 +69,16 @@ class DetailErrorContentTest {
         assertEquals(listOf(moon), opened)
     }
 
+    // Two imported scripts can have the same name
+    @Test
+    fun sourcesWithOneNameBothShow() = runComposeUiTest {
+        val star = moon.copy(title = "Star", url = "A/Star")
+        setContent { Content(otherSources = listOf(rows[0], rows[0].copy(items = listOf(star)))) }
+        onNodeWithText("Moon").assertExists()
+        onNodeWithText("Star").performClick()
+        assertEquals(listOf(star), opened)
+    }
+
     @Test
     fun seeAllCallsFindElsewhere() = runComposeUiTest {
         setContent { Content(otherSources = rows) }

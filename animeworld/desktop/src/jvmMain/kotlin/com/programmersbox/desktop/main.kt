@@ -12,9 +12,13 @@ import com.programmersbox.kmpuiviews.tabs.TabKey
 import com.programmersbox.kmpuiviews.tabs.MiniPlayerSupported
 import com.programmersbox.kmpuiviews.tabs.TabKeyProvider
 import com.programmersbox.kmpuiviews.tabs.TabLabel
+import com.programmersbox.kmpuiviews.tabs.TabsController
 import com.programmersbox.kmpuiviews.utils.composables.transitions.rememberChapterRevealOrigin
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.programmersbox.kmpuiviews.utils.composables.transitions.ChapterOpenMotion
 import com.programmersbox.kmpuiviews.utils.composables.transitions.chapterOpenTransition
@@ -39,6 +43,24 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.cast.CastMediaServer
+import com.programmersbox.anime.shared.cast.DesktopTv
+import com.programmersbox.anime.shared.cast.TvChip
+import com.programmersbox.anime.shared.cast.TvLinkPlayer
+import com.programmersbox.anime.shared.cast.TvWindowFocus
+import com.programmersbox.anime.shared.episodeload.isWatching
+import com.programmersbox.anime.shared.link.DesktopTvRoute
+import com.programmersbox.anime.shared.link.DesktopTvScreen
+import com.programmersbox.anime.shared.link.JmdnsTvFinder
+import com.programmersbox.anime.shared.link.LinkRefusal
+import com.programmersbox.anime.shared.link.LinkStatus
+import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.TypeOnTv
+import com.programmersbox.anime.shared.link.TypeOnTvPanel
+import com.programmersbox.anime.shared.link.computerName
+import com.programmersbox.anime.shared.link.desktopLinkedTvs
+import com.programmersbox.anime.shared.link.explainToComputer
+import com.programmersbox.anime.shared.link.lanAddressFor
 import com.programmersbox.anime.shared.downloads.AnimeDownloadManager
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
@@ -51,15 +73,18 @@ import com.programmersbox.anime.shared.videos.FreeUpSpaceRoute
 import com.programmersbox.anime.shared.videos.FreeUpSpaceScreen
 import com.programmersbox.anime.shared.videos.LibraryFoldersRoute
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
-import com.programmersbox.anime.shared.videos.ViewVideoScreen
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ExtensionWatcher
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.desktopSetup
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.JvmAppLogo
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.utils.ToolbarExtra
+import com.programmersbox.sharedtools.SearchRegistryItem
 import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,14 +109,39 @@ internal object AnimeTabKeyProvider : TabKeyProvider {
     override fun keyOf(key: NavKey): TabKey? = when (key) {
         is VideoScreen -> TabKey.Chapter(key.episodeUrl ?: key.showPath)
         VideoViewerRoute -> TabKey.Downloads
-        PlatformSettings -> TabKey.Settings
+        PlatformSettings, DesktopTvRoute -> TabKey.Settings
         else -> null
     }
 
     override fun labelOf(key: NavKey): TabLabel? = when (key) {
         is VideoScreen -> TabLabel(key.showName, null, null)
+        DesktopTvRoute -> TabLabel("TV", null, Icons.Default.Tv)
         else -> null
     }
+}
+
+/** Every page this app adds, so saved tabs showing them restore on the next launch. */
+internal val AnimeNavKeySerializers = NavKeySerializers(
+    SerializersModule {
+        polymorphic(NavKey::class) {
+            subclass(VideoScreen::class)
+            subclass(VideoViewerRoute::class)
+            subclass(FreeUpSpaceRoute::class)
+            subclass(LibraryFoldersRoute::class)
+            subclass(VideoExportRoute::class)
+            subclass(SubtitleSettingsRoute::class)
+            subclass(PlatformSettings::class)
+            subclass(DesktopTvRoute::class)
+        }
+    },
+    // A stream needs the resolved link and headers its click handed over; a download plays its file.
+    restorable = { it !is VideoScreen || it.downloadOrStream },
+)
+
+/** The page that the user has in front of them, in the window that has the focus or had it last. Reads snapshot state. */
+internal fun TabsController.focusedPage(): NavKey? {
+    val window = windows.firstOrNull { it.id == focusedWindow } ?: return null
+    return window.tabs.firstOrNull { it.id == window.activeId.value }?.current
 }
 
 fun main(args: Array<String>) {
@@ -120,24 +170,7 @@ fun main(args: Array<String>) {
                 DownloadSidecarRoots { listOf(runBlocking { settings.downloadsDirectory.get() }) }
             }
             single { DownloadsDestination(VideoViewerRoute) }
-            // Every page this app adds, so saved tabs showing them restore on the next launch.
-            single(named("animeNavKeys")) {
-                NavKeySerializers(
-                    SerializersModule {
-                        polymorphic(NavKey::class) {
-                            subclass(VideoScreen::class)
-                            subclass(VideoViewerRoute::class)
-                            subclass(FreeUpSpaceRoute::class)
-                            subclass(LibraryFoldersRoute::class)
-                            subclass(VideoExportRoute::class)
-                            subclass(SubtitleSettingsRoute::class)
-                            subclass(PlatformSettings::class)
-                        }
-                    },
-                    // A stream needs the resolved link and headers its click handed over; a download plays its file.
-                    restorable = { it !is VideoScreen || it.downloadOrStream },
-                )
-            }
+            single(named("animeNavKeys")) { AnimeNavKeySerializers }
             single { MiniPlayerSupported(true) }
             single { AnimeTabKeyProvider } bind TabKeyProvider::class
             single { animeMotionCatalog() }
@@ -246,17 +279,57 @@ fun main(args: Array<String>) {
                 )
             } bind SubtitleGenerator::class
 
+            single { desktopLinkedTvs(File(get<AppDirs>().getUserDataDir(), "tv-link")) }
+            single { TvLink(get(), JmdnsTvFinder(), CoroutineScope(SupervisorJob() + Dispatchers.IO), ::computerName, takesBackups = false) }
+            single {
+                val link = get<TvLink>()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+                val player = TvLinkPlayer(
+                    link = link,
+                    server = CastMediaServer(
+                        okHttp = OkHttpClient(),
+                        hostProvider = { lanAddressFor((link.status.value as? LinkStatus.Connected)?.address) },
+                        onlyOnHost = true,
+                    ),
+                    isIncognito = { get<FavoritesRepository>().isIncognito(it) },
+                    scope = scope,
+                    onSession = {},
+                    explain = LinkRefusal::explainToComputer,
+                )
+                DesktopTv(link, player, get(), scope).also(::stopTvOnExit)
+            }
+            single {
+                val tabs = get<TabsController>()
+                val loader = (get<KmpGenericInfo>() as GenericAnimeDesktop).episodeLoader
+                TypeOnTv(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), onComputer = true) {
+                    loader.isWatching(tabs.focusedPage())
+                }.also(get<DesktopTv>()::follow)
+            }
+            singleOf(::AnimeDesktopSearchItems) bind SearchRegistryItem::class
+            // The toolbar is the part of the app that is in every window, so it also tells which one has the focus
+            single<ToolbarExtra>(named("tv")) {
+                val tv = get<DesktopTv>()
+                val typeOnTv = get<TypeOnTv>()
+                ToolbarExtra {
+                    val window = remember { Any() }
+                    TvWindowFocus(tv, window)
+                    TvChip(tv, it)
+                    TypeOnTvPanel(typeOnTv) { tv.isLastFocused(window) }
+                }
+            }
+
             navigation<VideoScreen>(metadata = ChapterOpenMotion.readerMetadata()) {
                 // Library rows record a tap point; streams arrive from the loading overlay and get depth
                 val origin = rememberChapterRevealOrigin(it.showPath)
                 Box(Modifier.fillMaxSize().chapterOpenTransition(origin, it)) { VideoPlayerUi(it) }
             }
             navigation<PlatformSettings> { JvmSettingsScreen() }
-            navigation<VideoViewerRoute> { ViewVideoScreen() }
+            navigation<VideoViewerRoute> { (get<KmpGenericInfo>() as GenericAnimeDesktop).Videos() }
             navigation<FreeUpSpaceRoute> { FreeUpSpaceScreen() }
             navigation<LibraryFoldersRoute> { LibraryFoldersScreen() }
             navigation<VideoExportRoute> { VideoExportScreen(it) }
             navigation<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
+            navigation<DesktopTvRoute> { DesktopTvScreen() }
 
             includes(aniyomiModule, cloudstreamModule)
         }
@@ -279,4 +352,9 @@ private fun stopToolProcessesOnExit() {
                 .forEach { it.destroy() }
         }
     )
+}
+
+/** What plays on the TV comes from this computer, or is controlled from here, so it ends with the app. */
+private fun stopTvOnExit(tv: DesktopTv) {
+    Runtime.getRuntime().addShutdownHook(Thread { tv.stopOnQuit() })
 }

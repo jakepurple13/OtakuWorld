@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.Density
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 /** Renders and encodes off Main. */

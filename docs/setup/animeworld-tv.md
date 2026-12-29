@@ -1,7 +1,7 @@
 # AnimeWorld TV setup
 
 AnimeWorld TV is AnimeWorld for your TV. It is a separate app, made for the remote. You can use it
-alone, or link it with AnimeWorld on your phone.
+alone, or link it with AnimeWorld on your phone or computer.
 
 On the TV, the app is called **AnimeWorldTV**.
 
@@ -10,6 +10,7 @@ On the TV, the app is called **AnimeWorldTV**.
 - A TV, TV box, or streaming stick with **Android TV** or **Google TV**, and Android 9 or newer.
 - At least one [extension](#add-extensions). The app comes without any anime.
 - To link a phone: AnimeWorld on an Android phone, on the same Wi-Fi as the TV. This is optional.
+- To link a computer: AnimeWorld for Desktop, on the same network as the TV. This is optional too.
 
 ## Install it
 
@@ -173,7 +174,7 @@ turn it off for good, go to **Settings › Player › Autoplay next episode**.
 
 A linked phone can set up the TV, play episodes on it, and type for it.
 
-1. On the TV, go to **Settings › Account and sync › Linked phones › Link a phone**. The TV shows a QR
+1. On the TV, go to **Settings › Account and sync › Linked devices › Link a phone**. The TV shows a QR
    code.
 2. On the phone, open AnimeWorld and go to **Settings › TV**.
 3. Tap **Scan the code on your TV**.
@@ -196,7 +197,40 @@ deleted on the TV.
 **Open on phone.** Hold OK on a title and choose **Open on phone** to get a QR code for it. This
 doesn't need a linked phone.
 
-To remove a phone, press OK on it in **Linked phones** and choose **Remove this phone**.
+To remove a phone, press OK on it in **Linked devices** and choose **Remove this device**.
+
+## From your computer
+
+AnimeWorld for Desktop can play episodes on the TV, control it, and type for it. That is all a linked
+computer can do.
+
+1. Open AnimeWorld on the TV and stay on its home screen.
+2. On the computer, go to **Settings › TV** and click **Link a TV**. The cast button in the player
+   works too. If macOS asks whether AnimeWorld may find devices on your local network, allow it.
+3. Click your TV. The computer and the TV now show a number.
+4. If the numbers are the same, click **It matches** on the computer and choose **Link** on the TV. If
+   they aren't, cancel.
+
+You do this once for each TV. After that, the computer connects by itself while you use AnimeWorld on
+it and the app is open on the TV.
+
+**Play on the TV.** Click the cast button in the player and choose the TV. The episode goes on where you
+were, with its subtitles. Downloaded episodes work too. While the TV plays, the episodes you start on the
+computer also open on the TV.
+
+**The remote.** The toolbar shows the name of the TV while it plays. Click it for the timeline, pause, 10
+seconds back and forward, subtitles, **Stop**, and the volume if the TV allows it. If you quit AnimeWorld
+on the computer, the TV stops.
+
+**Type with the computer.** Open a text field on the TV. The computer says that the TV is waiting for text.
+Click **Type**, write, and click **Done**. You can switch to another app for up to a minute, for example to
+copy a password from a password manager. After that, click **Type** again.
+
+**Settings › TV** lists your linked TVs and shows which ones are open. You can link another TV or remove
+one there. The TV keeps the computer in its list until you remove it in **Linked devices** too.
+
+A computer can't send your setup to the TV or save its backups. Use your phone for that. AnimeWorld for
+Desktop also can't cast to a Chromecast, only to AnimeWorld TV.
 
 ## Download episodes
 
@@ -224,7 +258,7 @@ On the TV, go to **Settings › Account and sync › Sync account** and pick one
   **Your sync account** on. You can turn the rest off. The phone has to be signed in to sync with an
   email and password.
 - **Type it with the remote:** type the project address, the project key, your email, and your
-  password. A linked phone can type them for you.
+  password. A linked device can type them for you.
 
 **Sync now** and **What syncs** are on the same page. Your place in an episode and the TV's
 **History** don't sync.
@@ -291,6 +325,17 @@ See [On-device AI](../ai.md) for more.
 
 **The phone doesn't find the TV.** Check that AnimeWorld is open on both, and that both are on the same
 Wi-Fi. A guest network often keeps devices apart. If Android asks about the local network, allow it.
+
+**The computer doesn't find the TV.** Check these:
+
+- AnimeWorld is open on the TV, and both are on the same network. A guest network often keeps devices
+  apart.
+- A VPN on the computer is off.
+- The computer's firewall lets AnimeWorld use the local network. If an episode from the computer doesn't
+  start on the TV, check this too.
+- **macOS:** AnimeWorld is on in **System Settings › Privacy & Security › Local Network**.
+- **Windows with Hyper-V:** if an **external** virtual switch uses the computer's network adapter,
+  AnimeWorld can't find TVs. Use another type of switch, or link your phone instead.
 
 **The phone or the TV says to update AnimeWorld.** Both apps have to be from the same release. Update
 the one it names.

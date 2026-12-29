@@ -6,7 +6,6 @@ buildscript {
         google()
         gradlePluginPortal()
         mavenCentral()
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
     }
     dependencies {
         classpath(libs.google.services)
@@ -23,6 +22,20 @@ subprojects {
         resolutionStrategy.eachDependency {
             if (requested.group == "org.jetbrains.kotlinx" && requested.name.startsWith("kotlinx-coroutines")) {
                 useVersion(commonLibs.versions.coroutinesVersion.get())
+            }
+        }
+    }
+    if (AppInfo.includeIos(project)) {
+        // On iOS kamel-image-default makes an HttpClient while the program loads. The linker orders that
+        // before or after Ktor's engine at random, and before means a crash on launch. The app gives
+        // Kamel its whole configuration anyway (see customKamelConfig), so iOS leaves that part out.
+        configurations.configureEach {
+            if (name.startsWith("iosArm64") || name.startsWith("iosSimulatorArm64")) {
+                resolutionStrategy.eachDependency {
+                    if (requested.group == "media.kamel" && requested.name == "kamel-image-default") {
+                        useTarget("media.kamel:kamel-image:${requested.version}")
+                    }
+                }
             }
         }
     }

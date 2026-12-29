@@ -45,6 +45,8 @@
     <string name="reachedLastChapter">Reached Last Chapter</string>
     <string name="lastPage">Reached Last Page</string>
     <string name="goBack">Back</string>
+    <string name="open">Open</string>
+    <string name="close">Close</string>
 
     <string name="swipeChapter">Swipe left or right and up to go to the previous or next chapter</string>
 
@@ -254,6 +256,7 @@
     <string name="custom_list_updated_at">Updated at %1$s</string>
     <string name="importing_import_list">Importing!</string>
     <string name="import_import_list">Import</string>
+    <string name="import_list_lock_unavailable">This list was locked. Lists can't be locked on this device yet, so it opens without asking.</string>
     <string name="export_list">Export</string>
     <string name="edit_import_list">Edit</string>
     <string name="additional_settings">Additional Settings</string>
@@ -297,6 +300,8 @@
     <string name="skip">Skip</string>
     <string name="catch_up_swipe_hint_skip">← Skip · ↑ Read · Remind →</string>
     <string name="catch_up_swipe_hint_delete">← Delete · ↑ Read · Remind →</string>
+    <string name="catch_up_swipe_hint_skip_no_remind">← Skip · ↑ Read</string>
+    <string name="catch_up_swipe_hint_delete_no_remind">← Delete · ↑ Read</string>
     <string name="catch_up_delete_title">Delete %1$s?</string>
     <string name="catch_up_delete_body">It will be removed from your saved notifications.</string>
     <string name="catch_up_dont_ask_again">Don\'t ask again during this catch-up</string>
@@ -739,6 +744,12 @@
     <string name="ai_chapter_recap">Chapter recap</string>
     <string name="ai_chapter_recap_summary">Show a \"Previously\" bar above each chapter</string>
     <string name="reader_settings">Reader settings</string>
+    <string name="reader_chapter_empty_title">This chapter is empty</string>
+    <string name="reader_chapter_empty_body">The source returned no text or images.</string>
+    <string name="reader_chapter_error_title">Couldn't load this chapter</string>
+    <string name="reader_image_failed">Image could not be loaded</string>
+    <string name="reader_image_tap_to_load">Tap to load image</string>
+    <string name="reader_show_more">Show more</string>
     <string name="ai_write_description">Write a description</string>
     <string name="ai_suggest_names">Suggest names</string>
     <string name="ai_fix_grammar">Fix grammar</string>
@@ -1325,6 +1336,7 @@
     <string name="app_update_whats_new">What's new</string>
     <string name="app_update_notes_missing">Release notes aren't available yet</string>
     <string name="app_update_open_github">Open release on GitHub</string>
+    <string name="app_update_open_release">Open release page</string>
     <string name="app_update_all_notes">All release notes</string>
     <string name="whats_new_youre_on">You're on %1$s</string>
     <string name="whats_new_got_it">Got it</string>
@@ -1363,6 +1375,7 @@
     <string name="browse_empty_title_watch">Nothing to watch yet</string>
     <string name="browse_empty_body">Extensions connect the app to sites. Add one and its titles fill this page.</string>
     <string name="browse_get_extensions">Get extensions</string>
+    <string name="browse_add_extensions">Add extensions</string>
     <string name="browse_add_repo_link">Add a repo link</string>
     <string name="browse_change_list">Change list</string>
     <string name="popular">Popular</string>
@@ -1446,4 +1459,25 @@
     <string name="xr_my_room">My room</string>
     <string name="xr_virtual">Virtual</string>
     <string name="xr_works_in_full_space">Works in Full Space</string>
+    <string name="ext_import_extension">Import extension</string>
+    <string name="ext_import_from_file">Import from file…</string>
+    <string name="ext_import_from_url">Import from URL…</string>
+    <string name="ext_import_url_title">Import from URL</string>
+    <string name="ext_import_url_label">Link to a .js or .ts file</string>
+    <string name="ext_import_confirm">Import</string>
+    <string name="ext_import_checking">Checking extension…</string>
+    <string name="ext_import_success">Imported %1$s %2$s</string>
+    <string name="ext_import_failed">Couldn't import %1$s</string>
+    <string name="ext_import_pick_one">Pick one .js or .ts file, and its .manifest.json if it has one</string>
+    <string name="ext_import_unreadable">The file couldn't be read</string>
+    <string name="ext_import_not_saved">The extension couldn't be saved</string>
+    <string name="ext_import_replace_title">Replace %1$s?</string>
+    <string name="ext_import_replace_body">Version %1$s is installed. Replace it with %2$s?</string>
+    <string name="ext_import_replace_other_title">Replace %1$s with %2$s?</string>
+    <string name="ext_import_replace_other_body">This removes %1$s and installs %2$s.</string>
+    <string name="ext_import_name_taken">Another source is already named %1$s. Give the script another name and try again</string>
+    <string name="ext_import_replace">Replace</string>
+    <string name="ext_uninstall_failed">Couldn't uninstall %1$s</string>
+    <string name="ext_import_remove_failed">Couldn't remove %1$s</string>
+    <string name="ext_import_none_installed">No extensions installed</string>
 </resources>

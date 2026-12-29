@@ -10,7 +10,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +26,8 @@ import com.programmersbox.datastore.mangasettings.MangaSettings
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.datastore.mangasettings.ReaderType
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.rememberOnboardingScope
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
@@ -59,13 +63,14 @@ class ReaderSetupStepTest {
         handling: MangaNewSettingsHandling,
         loaders: List<ImageLoaderType> = workingImageLoaders,
         onMessage: (String) -> Unit = {},
+        features: PlatformFeatures = platformFeatures,
     ) = setContent {
         MaterialExpressiveTheme {
             CompositionLocalProvider(
                 LocalReducedMotionOverride provides true,
                 LocalWindowSizeClass provides WindowSizeClass.calculateFromSize(DpSize(400.dp, 3000.dp)),
             ) {
-                val scope = rememberOnboardingScope { readerSetupStep(handling, loaders, onMessage) }
+                val scope = rememberOnboardingScope { readerSetupStep(handling, loaders, onMessage, features) }
                 scope[0].content()
             }
         }
@@ -89,6 +94,18 @@ class ReaderSetupStepTest {
             "Classic", "Rolling pill", "Scrubber", "Edge rail",
             "Story segments", "Printed folio", "Morphing pill", "Line only",
         ).forEach { onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
+    fun previewShowsTranslateOnlyWhereItWorks() {
+        listOf(true, false).forEach { translation ->
+            runComposeUiTest {
+                val h = handling()
+                runBlocking { h.updateReaderBarLayout(ReaderBarDevice.Desktop) { ReaderBarLayout(items = listOf(ReaderBarItem.Translate)) } }
+                show(h, features = platformFeatures.copy(translation = translation))
+                onAllNodesWithText("Translate").assertCountEquals(if (translation) 1 else 0)
+            }
+        }
     }
 
     @Test

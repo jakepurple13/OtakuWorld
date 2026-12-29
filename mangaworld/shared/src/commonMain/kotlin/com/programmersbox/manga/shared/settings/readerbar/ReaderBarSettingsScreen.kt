@@ -109,6 +109,7 @@ import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.datastore.mangasettings.ReaderBarShape
 import com.programmersbox.datastore.mangasettings.ReaderBarStyle
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.manga.shared.reader.bar.BarFullMessage
@@ -172,7 +173,14 @@ internal fun ReaderBarSettingsHost(
     editPageSupported: Boolean,
     translateToolsSupported: Boolean,
     onMessage: (String) -> Unit,
+    translateSupported: Boolean = platformFeatures.translation,
 ) {
+    // The default layout holds Translate on every platform, so it is taken out where the reader can't translate.
+    fun ReaderBarLayout.shown() = if (translateSupported) this else copy(
+        items = items - ReaderBarItem.Translate,
+        more = more - ReaderBarItem.Translate,
+    )
+
     var device by rememberSaveable { mutableStateOf(startDevice) }
     val stored by remember(mangaSettingsHandling, device) {
         val d = device
@@ -183,7 +191,7 @@ internal fun ReaderBarSettingsHost(
     }.collectAsState(initial = false)
 
     // Until the picked device's layout loads, the editor waits rather than show the last device's layout.
-    val layout = stored?.takeIf { it.first == device }?.second
+    val layout = stored?.takeIf { it.first == device }?.second?.shown()
     ReaderBarSettingsContent(
         device = device,
         devices = devices,
@@ -192,7 +200,7 @@ internal fun ReaderBarSettingsHost(
         onEdit = { edit ->
             val editDevice = device
             var outcome: EditOutcome? = null
-            mangaSettingsHandling.updateReaderBarLayout(editDevice) { current -> edit(current).also { outcome = it }.layout }
+            mangaSettingsHandling.updateReaderBarLayout(editDevice) { current -> edit(current.shown()).also { outcome = it }.layout }
             checkNotNull(outcome)
         },
         onMessage = onMessage,

@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 class LinkChannelTest {
 
     /** One end of a connection in memory. [change] rewrites, drops or repeats what this end sends. */
-    private class MemoryTransport(private val out: Channel<ByteArray>, private val into: Channel<ByteArray>) : LinkTransport {
+    internal class MemoryTransport(private val out: Channel<ByteArray>, private val into: Channel<ByteArray>) : LinkTransport {
         val sent = CopyOnWriteArrayList<ByteArray>()
         var change: (index: Int, frame: ByteArray) -> List<ByteArray> = { _, frame -> listOf(frame) }
 
@@ -47,7 +47,7 @@ class LinkChannelTest {
         }
     }
 
-    private class Connection {
+    internal class Connection {
         private val toTv = Channel<ByteArray>(Channel.UNLIMITED)
         private val toPhone = Channel<ByteArray>(Channel.UNLIMITED)
         val phone = MemoryTransport(out = toTv, into = toPhone)
@@ -56,8 +56,8 @@ class LinkChannelTest {
 
     private val secret = "qr-secret"
     private val token = "very-secret-token"
-    private val accept: suspend (String, Boolean) -> TvAnswer = { _, pairing ->
-        TvAnswer.Accept(if (pairing) pairingKey(secret) else loginKey(secret, token))
+    private val accept: suspend (String, LinkMode) -> TvAnswer = { _, mode ->
+        TvAnswer.Accept(if (mode == LinkMode.Pair) pairingKey(secret) else loginKey(secret, token))
     }
 
     private suspend fun open(
@@ -65,10 +65,10 @@ class LinkChannelTest {
         pairing: Boolean = false,
         phoneId: String = "phone-1",
         phoneKey: ByteArray = if (pairing) pairingKey(secret) else loginKey(secret, token),
-        answer: suspend (String, Boolean) -> TvAnswer = accept,
+        answer: suspend (String, LinkMode) -> TvAnswer = accept,
     ): Pair<OpenResult?, OpenResult?> = coroutineScope {
         val tv = async { openAsTv(pair.tv, answer) }
-        val phone = async { openAsPhone(pair.phone, phoneId, pairing, phoneKey) }
+        val phone = async { openAsPhone(pair.phone, phoneId, if (pairing) LinkMode.Pair else LinkMode.Login, phoneKey) }
         phone.await() to tv.await()
     }
 
@@ -85,14 +85,14 @@ class LinkChannelTest {
     @Test
     fun both_sides_understand_each_other() = runTest {
         val pair = Connection()
-        val asked = CompletableDeferred<Pair<String, Boolean>>()
-        val (phoneSide, tvSide) = open(pair, pairing = true) { id, pairing ->
-            asked.complete(id to pairing)
-            accept(id, pairing)
+        val asked = CompletableDeferred<Pair<String, LinkMode>>()
+        val (phoneSide, tvSide) = open(pair, pairing = true) { id, mode ->
+            asked.complete(id to mode)
+            accept(id, mode)
         }
         val phone = assertIs<OpenResult.Open>(phoneSide).channel
         val tv = assertIs<OpenResult.Open>(tvSide)
-        assertEquals("phone-1" to true, asked.await())
+        assertEquals("phone-1" to LinkMode.Pair, asked.await())
         assertEquals("phone-1", tv.phoneId)
 
         assertTrue(phone.send(PairRequest("482913", "Pixel")))
@@ -165,7 +165,7 @@ class LinkChannelTest {
             }
         }
         val tvSide = async { openAsTv(pair.tv, accept) }
-        val phone = assertIs<OpenResult.Open>(openAsPhone(slowTransport, "phone-1", false, loginKey(secret, token))).channel
+        val phone = assertIs<OpenResult.Open>(openAsPhone(slowTransport, "phone-1", LinkMode.Login, loginKey(secret, token))).channel
         val tv = assertIs<OpenResult.Open>(tvSide.await()).channel
         phone.send(Login(token))
 
@@ -203,7 +203,7 @@ class LinkChannelTest {
             }
         }
         val tvSide = async { openAsTv(pair.tv, accept) }
-        val phone = assertIs<OpenResult.Open>(openAsPhone(stuckTransport, "phone-1", false, loginKey(secret, token))).channel
+        val phone = assertIs<OpenResult.Open>(openAsPhone(stuckTransport, "phone-1", LinkMode.Login, loginKey(secret, token))).channel
         tvSide.await()
         stuckTransport.stuck = true
         val first = async(start = CoroutineStart.UNDISPATCHED) { phone.send(Login(token)) }
@@ -239,7 +239,7 @@ class LinkChannelTest {
             override suspend fun close(): Unit = throw IOException("gone")
         }
         val tv = async { openAsTv(pair.tv, accept) }
-        val phone = assertIs<OpenResult.Open>(openAsPhone(broken, "phone-1", false, loginKey(secret, token))).channel
+        val phone = assertIs<OpenResult.Open>(openAsPhone(broken, "phone-1", LinkMode.Login, loginKey(secret, token))).channel
         tv.await()
         broken.gone = true
         assertFalse(phone.send(Login(token)))
@@ -273,7 +273,7 @@ class LinkChannelTest {
         goodTv.send(Welcome("Living room"))
         val fake = Connection()
         recordedTv.tv.sent.forEach { fake.tv.send(it) }
-        val fooled = assertIs<OpenResult.Open>(openAsPhone(fake.phone, "phone-1", false, loginKey(secret, token)))
+        val fooled = assertIs<OpenResult.Open>(openAsPhone(fake.phone, "phone-1", LinkMode.Login, loginKey(secret, token)))
         assertEquals(emptyList(), fooled.channel.incoming.toList())
     }
 
@@ -418,12 +418,12 @@ class LinkChannelTest {
     fun the_version_is_part_of_the_keys() {
         val key = pairingKey(secret)
         val random = ByteArray(32)
-        val now = directionKey(key, random, random, LINK_VERSION, pairing = true, phoneId = "a", toTv = true)
-        assertContentEquals(now, directionKey(key, random, random, LINK_VERSION, pairing = true, phoneId = "a", toTv = true))
-        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION + 1, pairing = true, phoneId = "a", toTv = true)))
-        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION, pairing = false, phoneId = "a", toTv = true)))
-        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION, pairing = true, phoneId = "b", toTv = true)))
-        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION, pairing = true, phoneId = "a", toTv = false)))
+        val now = directionKey(key, random, random, LINK_VERSION, LinkMode.Pair, phoneId = "a", toTv = true)
+        assertContentEquals(now, directionKey(key, random, random, LINK_VERSION, LinkMode.Pair, phoneId = "a", toTv = true))
+        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION + 1, LinkMode.Pair, phoneId = "a", toTv = true)))
+        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION, LinkMode.Login, phoneId = "a", toTv = true)))
+        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION, LinkMode.Pair, phoneId = "b", toTv = true)))
+        assertFalse(now.contentEquals(directionKey(key, random, random, LINK_VERSION, LinkMode.Pair, phoneId = "a", toTv = false)))
     }
 
     @Test
@@ -440,7 +440,7 @@ class LinkChannelTest {
         suspend fun phoneMeets(tvVersion: Int): OpenResult? {
             val pair = Connection()
             pair.tv.send(byteArrayOf(tvVersion.toByte()) + ByteArray(tvVersion * 40))
-            return openAsPhone(pair.phone, "phone-1", false, pairingKey(secret))
+            return openAsPhone(pair.phone, "phone-1", LinkMode.Login, pairingKey(secret))
         }
         assertEquals(LinkRefusal.TvTooOld, assertIs<OpenResult.Refused>(phoneMeets(LINK_VERSION - 1)).why)
         assertEquals(LinkRefusal.PhoneTooOld, assertIs<OpenResult.Refused>(phoneMeets(LINK_VERSION + 1)).why)
@@ -465,7 +465,7 @@ class LinkChannelTest {
         val hello = byteArrayOf(v, 0) + ByteArray(32)
         val garbage = listOf(
             ByteArray(0), byteArrayOf(v), byteArrayOf(v, 0), ByteArray(33) { v }, ByteArray(10_000_000) { v }, hello,
-            byteArrayOf(v, 2) + ByteArray(32) + "phone-1".encodeToByteArray(),
+            byteArrayOf(v, 3) + ByteArray(32) + "phone-1".encodeToByteArray(),
             hello + "phone 1\n".encodeToByteArray(), hello + byteArrayOf(-1, -2), hello + ByteArray(65) { 'a'.code.toByte() },
         ) + List(200) { byteArrayOf(v) + random.nextBytes(random.nextInt(300)) }
         garbage.forEach { frame ->
@@ -477,7 +477,7 @@ class LinkChannelTest {
         garbage.filter { it.size != 33 }.forEach { frame ->
             val asPhone = Connection()
             asPhone.tv.send(frame)
-            assertNull(openAsPhone(asPhone.phone, "phone-1", false, pairingKey(secret)), "phone, ${frame.size} bytes")
+            assertNull(openAsPhone(asPhone.phone, "phone-1", LinkMode.Login, pairingKey(secret)), "phone, ${frame.size} bytes")
             assertEquals(0, asPhone.phone.sent.size)
         }
         // A good hello, then an answer that is neither "go on" nor a reason.
@@ -485,7 +485,7 @@ class LinkChannelTest {
             val asPhone = Connection()
             asPhone.tv.send(byteArrayOf(v) + ByteArray(32))
             asPhone.tv.send(answer)
-            assertNull(openAsPhone(asPhone.phone, "phone-1", false, pairingKey(secret)))
+            assertNull(openAsPhone(asPhone.phone, "phone-1", LinkMode.Login, pairingKey(secret)))
         }
     }
 
@@ -498,12 +498,12 @@ class LinkChannelTest {
         assertNull(silent.phone.receive())
 
         val other = Connection()
-        val phone = launch(start = CoroutineStart.UNDISPATCHED) { openAsPhone(other.phone, "phone-1", false, pairingKey(secret)) }
+        val phone = launch(start = CoroutineStart.UNDISPATCHED) { openAsPhone(other.phone, "phone-1", LinkMode.Login, pairingKey(secret)) }
         phone.cancelAndJoin()
         assertNull(other.tv.receive())
 
         val failing = Connection()
-        launch { openAsPhone(failing.phone, "phone-1", false, pairingKey(secret)) }
+        launch { openAsPhone(failing.phone, "phone-1", LinkMode.Login, pairingKey(secret)) }
         assertFailsWith<IllegalStateException> { openAsTv(failing.tv) { _, _ -> error("No storage") } }
         assertNull(failing.tv.receive())
     }
@@ -515,7 +515,7 @@ class LinkChannelTest {
         assertNull(openAsTv(pair.tv, accept))
         val other = Connection()
         other.tv.close()
-        assertNull(openAsPhone(other.phone, "phone-1", false, pairingKey(secret)))
+        assertNull(openAsPhone(other.phone, "phone-1", LinkMode.Login, pairingKey(secret)))
     }
 
     // endregion

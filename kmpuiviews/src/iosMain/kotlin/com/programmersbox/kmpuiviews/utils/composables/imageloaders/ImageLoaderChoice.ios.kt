@@ -19,4 +19,13 @@ actual fun CustomImageChoice(
     colorFilter: ColorFilter?,
     onImageSet: (ImageBitmap) -> Unit,
 ) {
+    CustomKamelImage(
+        imageUrl = imageUrl,
+        name = name,
+        modifier = modifier,
+        headers = headers,
+        placeHolder = placeHolder,
+        onError = onError,
+        contentScale = contentScale,
+    )
 }

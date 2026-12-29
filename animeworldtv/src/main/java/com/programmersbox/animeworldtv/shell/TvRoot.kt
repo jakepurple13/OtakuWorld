@@ -44,6 +44,8 @@ import androidx.tv.material3.MaterialTheme
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.link.LinkQuestionHost
+import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LocalLinkTyping
 import com.programmersbox.animeworldtv.player.LoadingHost
@@ -171,12 +173,14 @@ fun TvRoot() {
                     LookSweepHost(
                         canSweep = { !episodeLoader.isWatching(actions.backStack.lastOrNull()) && !appearance.colorVision.hasVideo }
                     ) {
-                        TvShell(actions, episodeLoader) { key ->
-                            // Shared code can open pages that only the other apps have
-                            try {
-                                entryProvider(key)
-                            } catch (_: IllegalStateException) {
-                                missingPageEntry(key)
+                        LinkQuestionHost(koinInject<LinkServer>().question, front, koinInject<LinkTyping>()) {
+                            TvShell(actions, episodeLoader) { key ->
+                                // Shared code can open pages that only the other apps have
+                                try {
+                                    entryProvider(key)
+                                } catch (_: IllegalStateException) {
+                                    missingPageEntry(key)
+                                }
                             }
                         }
                     }

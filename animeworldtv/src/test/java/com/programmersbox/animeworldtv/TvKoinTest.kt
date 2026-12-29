@@ -27,6 +27,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.programmersbox.anime.shared.link.TypingField
 import com.programmersbox.animeworldtv.about.TvDownloads
 import com.programmersbox.animeworldtv.about.TvInstaller
 import com.programmersbox.animeworldtv.about.WantedUpdate
@@ -35,6 +36,7 @@ import com.programmersbox.animeworldtv.about.site
 import com.programmersbox.animeworldtv.about.testUpdates
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.onboarding.OnboardingKey
 import com.programmersbox.animeworldtv.runDefaultDispatcher
 import com.programmersbox.animeworldtv.setup.SetupPages
@@ -258,6 +260,8 @@ class TvKoinTest {
                 Screen.DetailsScreen.Details::class,
                 Screen.CustomListScreen.CustomListItem::class,
                 Screen.DictionaryScreen.Form::class,
+                Screen.ImportFullListScreen::class,
+                Screen.ImportListScreen::class,
                 VideoScreen::class,
                 SavedStateHandle::class,
                 // Constructor parameters that the definitions fill by hand in their lambda (verify() only reads constructors)
@@ -446,6 +450,30 @@ class TvKoinTest {
         koin.get<Navigation3Actions>().navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
         assertFalse(installer.mayInstall(file))
         assertEquals(TvDownloads::class, koin.get<DownloadStateInterface>()::class)
+    }
+
+    @Test
+    fun a_computer_may_ask_only_when_it_covers_nothing() {
+        val koin = realKoin()
+        val activity = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        koin.get<TvFront>().follow(activity.lifecycle)
+        val typing = koin.get<LinkTyping>()
+        val server = koin.get<LinkServer>()
+        assertFalse(server.mayAsk())
+        activity.lifecycle.currentState = Lifecycle.State.RESUMED
+        assertTrue(server.mayAsk())
+
+        // The search has no text panel
+        val input = typing.newInput(onText = {}, onDone = {})
+        typing.show(input, TypingField(0, "Search", "", isPassword = false, isSingleLine = true, isLink = false))
+        assertFalse(server.mayAsk())
+        typing.close(input)
+        assertTrue(server.mayAsk())
+
+        koin.get<Navigation3Actions>().navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        assertFalse(server.mayAsk())
     }
 
     // region The links of the notifications

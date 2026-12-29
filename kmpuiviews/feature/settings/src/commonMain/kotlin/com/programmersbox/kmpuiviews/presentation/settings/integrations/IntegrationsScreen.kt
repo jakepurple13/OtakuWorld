@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.integrations
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_settings_title
 fun IntegrationsScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
     aiViewModel: AiSettingsViewModel = koinViewModel(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navActions = LocalNavActions.current
     val ai by aiViewModel.ui.collectAsStateWithLifecycle()
@@ -48,27 +51,31 @@ fun IntegrationsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
-            segmentedListItem(
-                content = { Text("Supabase") },
-                leadingContent = { SupabaseIcon() },
-                onClick = { navActions.navigate(SupabaseRoutes) },
-            )
-            segmentedListItem(
-                content = { Text(stringResource(Res.string.ai_settings_title)) },
-                leadingContent = { Icon(Icons.Default.AutoAwesome, null) },
-                supportingContent = {
-                    Text(
-                        when (val summary = ai?.summary(ollama)) {
-                            // Keeps the row's height until it is known
-                            null -> ""
-                            AiSummary.Off -> stringResource(Res.string.ai_settings_summary_off)
-                            AiSummary.NeedsModel -> stringResource(Res.string.ai_settings_summary_no_model)
-                            is AiSummary.Features -> stringResource(Res.string.ai_settings_summary_on, summary.on, summary.total)
-                        }
-                    )
-                },
-                onClick = { navActions.navigate(Screen.Settings.Ai) },
-            )
+            if (features.cloudSync) {
+                segmentedListItem(
+                    content = { Text("Supabase") },
+                    leadingContent = { SupabaseIcon() },
+                    onClick = { navActions.navigate(SupabaseRoutes) },
+                )
+            }
+            if (features.aiModels) {
+                segmentedListItem(
+                    content = { Text(stringResource(Res.string.ai_settings_title)) },
+                    leadingContent = { Icon(Icons.Default.AutoAwesome, null) },
+                    supportingContent = {
+                        Text(
+                            when (val summary = ai?.summary(ollama)) {
+                                // Keeps the row's height until it is known
+                                null -> ""
+                                AiSummary.Off -> stringResource(Res.string.ai_settings_summary_off)
+                                AiSummary.NeedsModel -> stringResource(Res.string.ai_settings_summary_no_model)
+                                is AiSummary.Features -> stringResource(Res.string.ai_settings_summary_on, summary.on, summary.total)
+                            }
+                        )
+                    },
+                    onClick = { navActions.navigate(Screen.Settings.Ai) },
+                )
+            }
             apply(composeSettingsDsl.integrationsSettings)
         }
     }

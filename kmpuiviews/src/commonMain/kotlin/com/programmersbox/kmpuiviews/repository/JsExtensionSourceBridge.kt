@@ -7,6 +7,9 @@ import com.programmersbox.kmpmodels.SourceRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 
@@ -24,10 +27,21 @@ class JsExtensionSourceBridge(
 ) {
     private val mirrored = mutableMapOf<String, Pair<JsExtension, KmpSourceInformation>>()
 
+    /** What [sync] was last done with. */
+    private val synced = MutableStateFlow<List<JsExtension>>(emptyList())
+
     init {
         jsExtensionRepository.extensions
-            .onEach { current -> sync(current) }
+            .onEach { current ->
+                sync(current)
+                synced.value = current
+            }
             .launchIn(scope)
+    }
+
+    /** Suspends until every extension that is loaded now is a source. */
+    suspend fun awaitSynced() {
+        combine(jsExtensionRepository.extensions, synced) { current, done -> current == done }.first { it }
     }
 
     private fun sync(current: List<JsExtension>) {

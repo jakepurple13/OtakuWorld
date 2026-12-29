@@ -1,0 +1,160 @@
+name: iOS Check
+
+# Called by ios_ci.yaml for pull requests and pushes to develop, only when a change can affect iOS. It
+# compiles and tests for the simulator. ios_build.yaml makes the IPAs.
+on:
+  workflow_call:
+    inputs:
+      APPS:
+        description: 'App module names to build, separated by spaces: mangaworld, animeworld, novelworld'
+        required: false
+        type: string
+        default: ''
+      TEST_TASKS:
+        description: 'Gradle iOS test tasks to run, separated by spaces'
+        required: false
+        type: string
+        default: ''
+      SCRIPT_TESTS:
+        description: 'Also test the release scripts in scripts/ios'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and test for the simulator
+    runs-on: macos-latest
+    # The limits of the steps add up to less, so a step that hangs fails on its own and the test
+    # reports are still uploaded.
+    timeout-minutes: 180
+    env:
+      XCODE_VERSION: '26.6' # Keep in step with ios_build.yaml.
+    steps:
+      - name: Select Xcode and a simulator
+        timeout-minutes: 2
+        run: |
+          developer_dir="/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          if [ ! -d "$developer_dir" ]; then
+            echo "::error::Xcode $XCODE_VERSION is not on this runner. Set XCODE_VERSION in ios_check.yaml and ios_build.yaml to one of: $(cd /Applications && echo Xcode_*.app)"
+            exit 1
+          fi
+          export DEVELOPER_DIR="$developer_dir"
+          echo "DEVELOPER_DIR=$developer_dir" >> "$GITHUB_ENV"
+          xcodebuild -version
+          # Gradle's own choice is the first device of the newest runtime, which may be a beta that is
+          # newer than this Xcode. Asset catalogs need the runtime of the SDK too.
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          simulator="$(xcrun simctl list devices available "iOS $sdk" | sed -nE 's/^ +iPhone .*\(([0-9A-F-]{36})\).*/\1/p' | head -n 1)"
+          if [ -z "$simulator" ]; then
+            echo "::error::Xcode $XCODE_VERSION has the iOS $sdk SDK, but this runner has no iPhone simulator with iOS $sdk."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
+
+      - name: Check out the source code
+        timeout-minutes: 2
+        uses: actions/checkout@v7
+
+      - name: Test the release scripts
+        timeout-minutes: 2
+        if: inputs.SCRIPT_TESTS
+        run: python3 scripts/ios/test_ios_scripts.py
+
+      - name: Setup JDK
+        timeout-minutes: 1
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        timeout-minutes: 2
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Other branches can't use a cache that a pull request saved.
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
+
+      # The runner has 7 GB of memory, less than the heap in gradle.properties. This file wins over that
+      # one, and Xcode's own Gradle calls read it too.
+      - name: Fit Gradle into the runner's memory
+        timeout-minutes: 1
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' >> ~/.gradle/gradle.properties
+
+      # Holds the compiler and every library compiled for the simulator. Compiling those takes longer
+      # than the tests do. After a version change the newest older cache still has most of them.
+      - name: Restore Kotlin/Native
+        id: konan
+        continue-on-error: true # the build downloads it if this fails
+        timeout-minutes: 5
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: konan-simulator-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/*.versions.toml') }}
+          restore-keys: konan-simulator-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Link the frameworks and run the tests
+        id: gradle
+        timeout-minutes: 110 # about a third of it with a Kotlin/Native cache
+        env:
+          APPS: ${{ inputs.APPS }}
+          TEST_TASKS: ${{ inputs.TEST_TASKS }}
+        run: |
+          read -ra tasks <<< "$TEST_TASKS"
+          for app in $APPS; do
+            tasks+=(":$app:ios:linkDebugFrameworkIosSimulatorArm64")
+          done
+          ./gradlew -Potaku.includeIos=true "-Potaku.iosSimulatorDevice=$SIMULATOR" "${tasks[@]}" --continue
+
+      # This also compiles the UI tests, but doesn't run them.
+      - name: Build the apps
+        timeout-minutes: 40
+        if: contains(inputs.APPS, 'world') # With no apps it holds only spaces.
+        env:
+          APPS: ${{ inputs.APPS }}
+        run: |
+          for app in $APPS; do
+            case "$app" in
+              mangaworld) scheme=MangaWorld ;;
+              animeworld) scheme=AnimeWorld ;;
+              novelworld) scheme=NovelWorld ;;
+              *) echo "::error::unknown app: $app"; exit 1 ;;
+            esac
+            echo "::group::$scheme"
+            xcodebuild build-for-testing \
+              -project iosApp/OtakuWorld.xcodeproj \
+              -scheme "$scheme" \
+              -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+              CODE_SIGNING_ALLOWED=NO
+            echo "::endgroup::"
+          done
+
+      - name: Upload test reports
+        timeout-minutes: 3
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-results
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+
+      # Other pull requests can only read what develop saved. A pull request saves one for its own next
+      # run when there was nothing to restore. Also after a failure: the libraries are compiled by then.
+      - name: Save Kotlin/Native
+        if: >-
+          !cancelled() && steps.gradle.outcome != 'skipped' && steps.konan.outputs.cache-hit != 'true'
+          && (github.ref == 'refs/heads/develop' || steps.konan.outputs.cache-matched-key == '')
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
