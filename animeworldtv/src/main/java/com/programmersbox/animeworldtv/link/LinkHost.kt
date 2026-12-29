@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
@@ -107,8 +108,6 @@ class LinkHost(
 
     init {
         scope.launch { for (check in checks) check() }
-        // The server can also end by itself
-        scope.launch { server.openPort.collect { if (it == null) checkAgain() } }
     }
 
     fun follow(lifecycle: Lifecycle) {
@@ -164,11 +163,20 @@ class LinkHost(
             if (_address.value == null) {
                 server.start(now)
                 _address.value = now
+                checkOnceEnded(server.port)
             }
             if (announcement == null) announce(now)
         } catch (e: Exception) {
             Log.w(TAG, if (server.port == null) "Phones can't connect" else "Phones can't find this TV", e)
             tryAgainLater()
+        }
+    }
+
+    /** The server can also end by itself. Waits for another port than [port], because an end right after the start would else go unseen. */
+    private fun checkOnceEnded(port: Int?) {
+        scope.launch {
+            server.openPort.first { it == null || it != port }
+            checkAgain()
         }
     }
 
