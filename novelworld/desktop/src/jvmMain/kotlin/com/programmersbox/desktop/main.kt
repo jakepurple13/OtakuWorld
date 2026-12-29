@@ -20,11 +20,13 @@ import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ExtensionWatcher
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.desktopSetup
+import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import com.programmersbox.desktop.motion.novelMotionCatalog
 import com.programmersbox.lnreader.lnReaderModule
 import com.programmersbox.novel.shared.novelSharedModule
+import com.programmersbox.novel.shared.translate.novelTranslationModule
 import dev.nucleusframework.systeminfo.SystemInfo
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.navigation3.navigation
@@ -103,6 +105,14 @@ fun main(args: Array<String>) {
             navigation<PlatformSettings> { JvmSettingsScreen() }
 
             includes(novelSharedModule(), lnReaderModule)
+            // Always there on desktop; with no engine set up, turning it on asks for one.
+            includes(
+                novelTranslationModule(
+                    dir = { get<AppDirs>().getUserDataDir() },
+                    available = { true },
+                    engineReady = { get<DesktopTranslationSettings>().isEngineConfigured() },
+                )
+            )
         }
     )
 }
