@@ -235,6 +235,9 @@ fun RecentView(
                             ) { Icon(Icons.Default.Search, stringResource(Res.string.search)) }
                         }
                         AnimatedVisibility(visible = !isEmpty) {
+                            // Read here, not in the page: scrolling can compose a page inside an unconfined coroutine,
+                            // where loading a string for the first time never finishes
+                            val chooseASource = stringResource(Res.string.chooseASource)
                             // Bounded height, otherwise each page is screen-tall and short swipes snap back
                             VerticalPager(
                                 state = pagerState,
@@ -244,7 +247,7 @@ fun RecentView(
                                     IconButton(
                                         onClick = { showSourceChooser = true },
                                         modifier = Modifier.align(Alignment.Center)
-                                    ) { Icon(Icons.Default.Source, stringResource(Res.string.chooseASource)) }
+                                    ) { Icon(Icons.Default.Source, chooseASource) }
                                 }
                             }
                         }
