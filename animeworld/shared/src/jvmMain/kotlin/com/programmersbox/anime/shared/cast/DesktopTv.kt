@@ -183,7 +183,10 @@ open class DesktopTv(
         if (focused) {
             focusedWindows += window
             lastFocused = window
-        } else focusedWindows -= window
+        } else if (!focusedWindows.remove(window) && leaving?.isActive == true) {
+            // It had no focus to lose, so the time goes on
+            return
+        }
         leaving?.cancel()
         if (focusedWindows.isNotEmpty()) {
             link.setForeground(true)

@@ -472,6 +472,22 @@ internal class DesktopTvTest : TvLinkPlayerHarness() {
     }
 
     @Test
+    fun aWindowThatHadNoFocusDoesNotKeepTheLinkLonger() = typing {
+        open()
+        focus(false)
+        test.advanceTimeBy(30.seconds)
+        desktop.windowFocus("second", false)
+        assertGoes(inTime = 30.seconds)
+    }
+
+    @Test
+    fun theLinkEndsIfNoWindowEverHadTheFocus() = typing {
+        link.setForeground(true)
+        focus(false)
+        assertGoes(inTime = 1.seconds)
+    }
+
+    @Test
     fun theLinkEndsWithThePanelInAnotherApp() = typing {
         open()
         focus(false)
