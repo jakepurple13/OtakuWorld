@@ -75,6 +75,39 @@
                 ":telemetry"
             ]
         },
+        "animeworld_ios": {
+            "project": ":animeworld:ios",
+            "platform": "ios",
+            "modules": [
+                ":animeworld:ios",
+                ":animeworld:shared",
+                ":datastore",
+                ":favoritesdatabase",
+                ":favoritesdatabase:supabase-integration",
+                ":kmpmodels",
+                ":kmpmodels:extensioninterfaces",
+                ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
+                ":kmpuiviews:shell",
+                ":sharedcomponents",
+                ":sharedtools",
+                ":sharedutils:jsextensionloader",
+                ":sharedutils:kmpextensionloader",
+                ":showcase:annotations",
+                ":telemetry"
+            ]
+        },
         "mangaworld": {
             "project": ":mangaworld",
             "platform": "android",
@@ -152,6 +185,41 @@
                 ":telemetry"
             ]
         },
+        "mangaworld_ios": {
+            "project": ":mangaworld:ios",
+            "platform": "ios",
+            "modules": [
+                ":datastore",
+                ":datastore:mangasettings",
+                ":favoritesdatabase",
+                ":favoritesdatabase:supabase-integration",
+                ":kmpmodels",
+                ":kmpmodels:extensioninterfaces",
+                ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
+                ":kmpuiviews:shell",
+                ":mangaworld:ios",
+                ":mangaworld:pagetranslate",
+                ":mangaworld:shared",
+                ":sharedcomponents",
+                ":sharedtools",
+                ":sharedutils:jsextensionloader",
+                ":sharedutils:kmpextensionloader",
+                ":showcase:annotations",
+                ":telemetry"
+            ]
+        },
         "novelworld": {
             "project": ":novelworld",
             "platform": "android",
@@ -213,6 +281,39 @@
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:shell",
                 ":novelworld:desktop",
+                ":novelworld:shared",
+                ":sharedcomponents",
+                ":sharedtools",
+                ":sharedutils:jsextensionloader",
+                ":sharedutils:kmpextensionloader",
+                ":showcase:annotations",
+                ":telemetry"
+            ]
+        },
+        "novelworld_ios": {
+            "project": ":novelworld:ios",
+            "platform": "ios",
+            "modules": [
+                ":datastore",
+                ":favoritesdatabase",
+                ":favoritesdatabase:supabase-integration",
+                ":kmpmodels",
+                ":kmpmodels:extensioninterfaces",
+                ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
+                ":kmpuiviews:shell",
+                ":novelworld:ios",
                 ":novelworld:shared",
                 ":sharedcomponents",
                 ":sharedtools",
@@ -377,6 +478,121 @@
                 }
             }
         },
+        ":animeworld:ios": {
+            "dir": "animeworld/ios",
+            "kind": "kmp",
+            "sourceSets": {
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":animeworld:ios",
+                        ":animeworld:shared",
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":animeworld:shared": {
             "dir": "animeworld/shared",
             "kind": "kmp",
@@ -393,14 +609,78 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "jvmAndroidShared": {
                     "role": "main",
                     "platforms": [
                         "android",
                         "desktop"
                     ]
                 },
-                "commonTest": {
+                "jvmAndroidSharedTest": {
                     "role": "test",
                     "platforms": [
                         "android",
@@ -424,12 +704,55 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":animeworld:shared",
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -509,17 +832,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -539,12 +912,30 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -563,17 +954,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -593,12 +1034,31 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":datastore:mangasettings"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -618,17 +1078,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -642,12 +1152,32 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":kmpmodels"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -667,17 +1197,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -697,12 +1277,37 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -728,17 +1333,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -752,12 +1407,30 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":kmpmodels"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -776,17 +1449,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -800,12 +1523,30 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":kmpmodels:extensioninterfaces"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -827,38 +1568,79 @@
                 "appleMain": {
                     "role": "main",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "appleTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "deviceMain": {
                     "role": "main",
                     "platforms": [
-                        "android"
+                        "android",
+                        "ios"
                     ]
                 },
                 "httpMain": {
                     "role": "main",
                     "platforms": [
                         "desktop"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -906,19 +1688,22 @@
                 "nativeMain": {
                     "role": "main",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "nativeTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "skikoMain": {
                     "role": "main",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "usesJvmMain": {
@@ -945,6 +1730,24 @@
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -975,17 +1778,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1006,10 +1859,23 @@
                         "desktop"
                     ]
                 },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "skikoMain": {
                     "role": "main",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 }
             },
@@ -1017,6 +1883,25 @@
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1061,17 +1946,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1092,6 +2027,18 @@
                         "desktop"
                     ]
                 },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "usesJvmMain": {
                     "role": "main",
                     "platforms": [
@@ -1104,6 +2051,26 @@
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1136,17 +2103,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1166,12 +2183,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1204,17 +2253,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1234,12 +2333,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1272,17 +2403,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1302,12 +2483,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1340,17 +2553,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1370,12 +2633,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1408,17 +2703,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1438,12 +2783,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1476,17 +2853,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1506,12 +2933,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1544,17 +3003,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1574,12 +3083,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1612,17 +3153,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1642,12 +3233,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1680,17 +3303,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1711,6 +3384,18 @@
                         "desktop"
                     ]
                 },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "usesJvmMain": {
                     "role": "main",
                     "platforms": [
@@ -1723,6 +3408,26 @@
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1755,17 +3460,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1785,12 +3540,44 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1823,17 +3610,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1854,6 +3691,18 @@
                         "desktop"
                     ]
                 },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "usesJvmMain": {
                     "role": "main",
                     "platforms": [
@@ -1866,6 +3715,37 @@
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -1909,17 +3789,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -1939,12 +3869,42 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2054,6 +4014,123 @@
                 }
             }
         },
+        ":mangaworld:ios": {
+            "dir": "mangaworld/ios",
+            "kind": "kmp",
+            "sourceSets": {
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":datastore:mangasettings",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":mangaworld:ios",
+                        ":mangaworld:pagetranslate",
+                        ":mangaworld:shared",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":mangaworld:pagetranslate": {
             "dir": "mangaworld/pagetranslate",
             "kind": "kmp",
@@ -2064,16 +4141,73 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "jvmAndroidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
                         "desktop"
                     ]
                 },
@@ -2094,12 +4228,42 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":mangaworld:pagetranslate",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2130,17 +4294,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -2160,12 +4374,57 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":datastore:mangasettings",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":mangaworld:pagetranslate",
+                        ":mangaworld:shared",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2218,14 +4477,78 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "jvmAndroidShared": {
                     "role": "main",
                     "platforms": [
                         "android",
                         "desktop"
                     ]
                 },
-                "commonTest": {
+                "jvmAndroidSharedTest": {
                     "role": "test",
                     "platforms": [
                         "android",
@@ -2243,12 +4566,31 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":kmpmodels",
+                        ":mihonsupport"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2374,6 +4716,121 @@
                 }
             }
         },
+        ":novelworld:ios": {
+            "dir": "novelworld/ios",
+            "kind": "kmp",
+            "sourceSets": {
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":novelworld:ios",
+                        ":novelworld:shared",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":novelworld:shared": {
             "dir": "novelworld/shared",
             "kind": "kmp",
@@ -2384,17 +4841,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -2414,12 +4921,55 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:shell",
+                        ":novelworld:shared",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2464,17 +5014,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -2494,12 +5094,32 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":sharedcomponents",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2520,17 +5140,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -2544,12 +5214,30 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":sharedtools"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2581,17 +5269,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -2605,12 +5343,32 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2631,17 +5389,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -2655,12 +5463,31 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":kmpmodels",
+                        ":sharedutils:kmpextensionloader"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2695,17 +5522,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmDev": {
@@ -2725,12 +5602,30 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":showcase:annotations"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2781,14 +5676,78 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "jvmAndroidShared": {
                     "role": "main",
                     "platforms": [
                         "android",
                         "desktop"
                     ]
                 },
-                "commonTest": {
+                "jvmAndroidSharedTest": {
                     "role": "test",
                     "platforms": [
                         "android",
@@ -2806,12 +5765,31 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":kmpmodels",
+                        ":source_utilities:aniyomi"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2848,14 +5826,78 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "jvmAndroidShared": {
                     "role": "main",
                     "platforms": [
                         "android",
                         "desktop"
                     ]
                 },
-                "commonTest": {
+                "jvmAndroidSharedTest": {
                     "role": "test",
                     "platforms": [
                         "android",
@@ -2873,12 +5915,31 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":kmpmodels",
+                        ":source_utilities:cloudstream"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [
@@ -2912,17 +5973,67 @@
                         "android"
                     ]
                 },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
                 "commonMain": {
                     "role": "main",
                     "platforms": [
                         "android",
-                        "desktop"
+                        "desktop",
+                        "ios"
                     ]
                 },
                 "commonTest": {
                     "role": "test",
                     "platforms": [
-                        "desktop"
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
                     ]
                 },
                 "jvmMain": {
@@ -2936,12 +6047,30 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
                 }
             },
             "processors": {
                 
             },
             "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":telemetry"
+                    ]
+                },
                 "jvmTest": {
                     "platform": "desktop",
                     "modules": [

@@ -5,9 +5,12 @@ Run: python3 scripts/ci/test_affected_targets.py
 """
 
 import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affected_targets as at  # noqa: E402
@@ -15,6 +18,7 @@ import affected_targets as at  # noqa: E402
 GRAPH = at.Graph(json.loads(at.DEFAULT_GRAPH.read_text()))
 ANDROID = {"mangaworld", "animeworld", "novelworld"}
 DESKTOP = {"mangaworld_desktop", "animeworld_desktop", "novelworld_desktop"}
+IOS = {"mangaworld_ios", "animeworld_ios", "novelworld_ios"}
 
 
 def run(*files):
@@ -32,9 +36,9 @@ class AffectedTargetsTest(unittest.TestCase):
         self.assertEqual(r.targets, {"mangaworld_desktop"})
         self.assertIn(":mangaworld:desktop:jvmTest", r.tests)
 
-    def test_mangaworld_shared_builds_both(self):
+    def test_mangaworld_shared_builds_every_mangaworld(self):
         r = run("mangaworld/shared/src/commonMain/kotlin/Reader.kt")
-        self.assertEqual(r.targets, {"mangaworld", "mangaworld_desktop"})
+        self.assertEqual(r.targets, {"mangaworld", "mangaworld_desktop", "mangaworld_ios"})
 
     def test_kmpuiviews_android_builds_android_apps_only(self):
         r = run("kmpuiviews/src/androidMain/kotlin/Repo.android.kt")
@@ -43,15 +47,30 @@ class AffectedTargetsTest(unittest.TestCase):
 
     def test_kmpuiviews_common_builds_everything_but_scoped_tests(self):
         r = run("kmpuiviews/src/commonMain/kotlin/Foo.kt")
-        self.assertEqual(r.targets, ANDROID | DESKTOP)
+        self.assertEqual(r.targets, ANDROID | DESKTOP | IOS)
         self.assertFalse(r.full)
         self.assertIn(":kmpuiviews:jvmTest", r.tests)
         self.assertNotIn(":datastore:jvmTest", r.tests)  # datastore doesn't depend on kmpuiviews
 
     def test_custom_source_sets_use_real_platforms(self):
         self.assertEqual(run("kmpuiviews/src/httpMain/kotlin/Http.kt").targets, DESKTOP)
-        self.assertEqual(run("kmpuiviews/src/deviceMain/kotlin/Device.kt").targets, ANDROID)
+        self.assertEqual(run("kmpuiviews/src/deviceMain/kotlin/Device.kt").targets, ANDROID | IOS)
         self.assertEqual(run("kmpuiviews/src/usesJvmMain/kotlin/Jvm.kt").targets, ANDROID | DESKTOP)
+        self.assertEqual(run("kmpuiviews/src/skikoMain/kotlin/Skiko.kt").targets, DESKTOP | IOS)
+        self.assertEqual(run("kmpuiviews/feature/details/src/appleMain/kotlin/Apple.kt").targets, IOS)
+        self.assertEqual(run("kmpuiviews/feature/details/src/nativeMain/kotlin/Native.kt").targets, IOS)
+
+    def test_folder_added_to_two_source_sets_uses_their_platforms(self):
+        # Not a source set: the build file adds the folder to androidMain and jvmMain.
+        for path in ["mangaworld/pagetranslate/src/jvmAndroidMain/kotlin/Page.kt",
+                     "mihonsupport/src/jvmAndroidShared/kotlin/Loader.kt"]:
+            r = run(path)
+            self.assertEqual(r.targets, {"mangaworld", "mangaworld_desktop"}, path)
+            self.assertEqual(r.ios_tests, set(), path)
+        r = run("mihonsupport/src/jvmAndroidSharedTest/kotlin/LoaderTest.kt")
+        self.assertEqual(r.targets, set())
+        self.assertEqual(r.tests - {":navgraph:jvmTest"},
+                         {":mihonsupport:jvmTest", ":mihonsupport:testAndroidHostTest"})
 
     def test_android_only_module(self):
         self.assertEqual(run("UIViews/src/main/java/BaseMainActivity.kt").targets, ANDROID)
@@ -59,7 +78,7 @@ class AffectedTargetsTest(unittest.TestCase):
 
     def test_anime_extension_runtime(self):
         r = run("source_utilities/aniyomi/src/commonMain/kotlin/Loader.kt")
-        self.assertEqual(r.targets, {"animeworld", "animeworld_desktop"})
+        self.assertEqual(r.targets, {"animeworld", "animeworld_desktop"})  # not on the iOS app's classpath
         self.assertIn(":source_utilities:aniyomi:testAndroidHostTest", r.tests)
 
     def test_test_only_change_builds_no_apps(self):
@@ -78,26 +97,155 @@ class AffectedTargetsTest(unittest.TestCase):
                      "ci/module-graph.json", ".github/workflows/build_check.yaml"]:
             r = run(path)
             self.assertTrue(r.full, path)
-            self.assertEqual(r.targets, ANDROID | DESKTOP, path)
+            self.assertEqual(r.targets, ANDROID | DESKTOP | IOS, path)
             self.assertEqual(r.tests, {at.FULL_TEST_TASKS}, path)
+            self.assertEqual(r.ios_tests, {at.IOS_TEST_TASK}, path)
 
     def test_workflow_recipe_builds_its_target(self):
         r = run(".github/workflows/novelworld_desktop_build.yaml")
         self.assertEqual(r.targets, {"novelworld_desktop"})
-        self.assertEqual(run(".github/workflows/unit_tests.yaml").tests, {at.FULL_TEST_TASKS})
+        r = run(".github/workflows/unit_tests.yaml")
+        self.assertEqual(r.tests, {at.FULL_TEST_TASKS})
+        self.assertEqual(r.ios_tests, set())
 
     def test_ignored_and_unbuilt_paths_do_nothing(self):
         r = run("README.md", "docs/guide/setup.md", "misc/icon.png", "animeworldtv/src/main/Foo.kt",
                 "renovate.json", "mangaworld/src/androidTest/java/ExampleTest.kt")
         self.assertEqual(r.targets, set())
         self.assertEqual(r.tests - {":navgraph:jvmTest"}, set())
+        self.assertEqual(r.ios_tests, set())
+        docs = at.outputs(run("docs/x.md", "docs/assets/shot.png", "iosApp/README.md"), GRAPH)
+        self.assertEqual({v for k, v in docs.items() if not k.endswith("test_tasks")}, {"false"})
+        self.assertEqual(docs["test_tasks"] + docs["ios_test_tasks"], "")
+
+    def test_ios_source_set_builds_only_the_ios_app(self):
+        r = run("mangaworld/shared/src/iosMain/kotlin/Reader.ios.kt")
+        self.assertEqual(r.targets, {"mangaworld_ios"})
+        self.assertIn(":mangaworld:shared:iosSimulatorArm64Test", r.ios_tests)
+        self.assertEqual(r.tests, {":navgraph:jvmTest"})
+        self.assertEqual(run("novelworld/ios/src/iosMain/kotlin/Novel.kt").targets, {"novelworld_ios"})
+        self.assertEqual(run("kmpuiviews/shell/src/iosMain/kotlin/Shell.kt").targets, IOS)
+
+    def test_other_platforms_start_no_ios_job(self):
+        for path in ["kmpuiviews/src/androidMain/kotlin/Repo.android.kt",
+                     "kmpuiviews/src/jvmMain/kotlin/Repo.jvm.kt",
+                     "kmpuiviews/src/usesJvmMain/kotlin/Jvm.kt",
+                     "kmpuiviews/src/jvmTest/kotlin/RepoTest.kt",
+                     "UIViews/src/main/java/BaseMainActivity.kt",
+                     "sharedutils/src/noFirebase/java/Firebase.kt",
+                     "mangaworld/src/main/java/GenericManga.kt",
+                     "mangaworld/proguard-rules.pro",
+                     "mangaworld/desktop/src/jvmMain/kotlin/Main.kt",
+                     # Common code of a module that has no iOS target.
+                     "mangaworld/desktop/src/commonMain/composeResources/drawable/icon.xml",
+                     ".github/workflows/mangaworld_desktop_build.yaml"]:
+            r = run(path)
+            self.assertEqual(r.targets & IOS, set(), path)
+            self.assertEqual(r.ios_tests, set(), path)
+            self.assertEqual(at.outputs(r, GRAPH)["ios"], "false", path)
+
+    def test_designsystem_common_builds_everything_but_scoped_ios_tests(self):
+        r = run("kmpuiviews/designsystem/src/commonMain/kotlin/Sheet.kt")
+        self.assertEqual(r.targets, ANDROID | DESKTOP | IOS)
+        self.assertFalse(r.full)
+        self.assertIn(":kmpuiviews:shell:iosSimulatorArm64Test", r.ios_tests)
+        self.assertIn(":mangaworld:ios:iosSimulatorArm64Test", r.ios_tests)
+        self.assertNotIn(":kmpuiviews:iosSimulatorArm64Test", r.ios_tests)  # core doesn't depend on it
+        self.assertNotIn(":datastore:iosSimulatorArm64Test", r.ios_tests)
+
+    def test_ios_test_only_change_builds_no_apps(self):
+        r = run("datastore/src/iosTest/kotlin/StoreTest.kt")
+        self.assertEqual(r.targets, set())
+        self.assertEqual(r.ios_tests, {":datastore:iosSimulatorArm64Test"})
+        self.assertEqual(r.tests, {":navgraph:jvmTest"})
+        self.assertEqual(at.outputs(r, GRAPH)["ios"], "true")
+
+    def test_common_test_change_runs_on_each_platform(self):
+        r = run("telemetry/src/commonTest/kotlin/TelemetryTest.kt")
+        self.assertEqual(r.targets, set())
+        self.assertIn(":telemetry:jvmTest", r.tests)
+        self.assertEqual(r.ios_tests, {":telemetry:iosSimulatorArm64Test"})
+
+    def test_ios_modules_without_tests_are_left_out(self):
+        r = run("kmpuiviews/feature/details/src/iosMain/kotlin/Details.kt")
+        self.assertEqual(r.targets, IOS)
+        self.assertNotIn(":kmpuiviews:feature:details:iosSimulatorArm64Test", r.ios_tests)
+
+    def test_xcode_project_builds_the_ios_apps_only(self):
+        for path in ["iosApp/Shared/OtakuApp.swift", "iosApp/OtakuWorld.xcodeproj/project.pbxproj",
+                     "scripts/ios/package_ipa.sh", ".github/workflows/ios_build.yaml"]:
+            r = run(path)
+            self.assertEqual(r.targets, IOS, path)
+            self.assertEqual(r.tests, set(), path)
+            self.assertEqual(r.ios_tests, set(), path)
+            self.assertFalse(r.full, path)
+
+    def test_ios_check_recipe_also_runs_every_ios_test(self):
+        r = run(".github/workflows/ios_check.yaml")
+        self.assertEqual(r.targets, IOS)
+        self.assertEqual(r.ios_tests, {at.IOS_TEST_TASK})
+        self.assertEqual(r.tests, set())
+
+    def test_release_script_tests_run_only_when_those_files_change(self):
+        for path, expected in [("scripts/ios/altstore_source.py", "true"),
+                               (".github/workflows/ios_build.yaml", "true"),
+                               (".github/workflows/ios_check.yaml", "true"),
+                               ("iosApp/Shared/OtakuApp.swift", "false"),
+                               ("scripts/ci/affected_targets.py", "false"),
+                               ("kmpuiviews/src/commonMain/kotlin/Foo.kt", "false")]:
+            self.assertEqual(at.outputs(run(path), GRAPH)["ios_script_tests"], expected, path)
+
+    def test_example_script_affects_the_ios_app_that_copies_it(self):
+        r = run("sharedutils/jsextensionloader/src/androidMain/res/raw/example_novel.js")
+        self.assertEqual(r.targets, ANDROID | {"novelworld_ios"})
+        self.assertEqual(r.ios_tests, {":sharedutils:jsextensionloader:iosSimulatorArm64Test",
+                                       ":kmpuiviews:shell:iosSimulatorArm64Test"})
+
+    def test_new_or_removed_ios_module_is_full(self):
+        # Both change the module's build file and settings.gradle.kts.
+        r = run("newworld/ios/build.gradle.kts", "newworld/ios/src/iosMain/kotlin/New.kt")
+        self.assertTrue(r.full)
+        self.assertEqual(r.targets, ANDROID | DESKTOP | IOS)
 
     def test_outputs_format(self):
         out = at.outputs(run("novelworld/src/main/java/Novel.kt"), GRAPH)
         self.assertEqual(out["novelworld"], "true")
         self.assertEqual(out["mangaworld"], "false")
+        self.assertEqual(out["ios"], "false")
         self.assertEqual(out["full"], "false")
         self.assertEqual(out["run_tests"], "true")
+
+    def test_outputs_keep_ios_tests_apart(self):
+        out = at.outputs(run("kmpuiviews/src/commonMain/kotlin/Foo.kt"), GRAPH)
+        self.assertEqual(out["mangaworld_ios"], "true")
+        self.assertEqual(out["ios"], "true")
+        self.assertNotIn("iosSimulatorArm64Test", out["test_tasks"])
+        self.assertIn(":kmpuiviews:iosSimulatorArm64Test", out["ios_test_tasks"].split())
+        full = at.outputs(run("settings.gradle.kts"), GRAPH)
+        self.assertEqual(full["ios_test_tasks"], "iosSimulatorArm64Test")
+
+    def test_moved_and_deleted_files_count_where_they_were(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                               cwd=tmp, check=True, capture_output=True)
+            old = Path(tmp, "kmpuiviews/src/iosMain/kotlin/A.kt")
+            new = Path(tmp, "kmpuiviews/src/androidMain/kotlin/A.kt")
+            gone = Path(tmp, "novelworld/ios/src/iosMain/kotlin/B.kt")
+            for path in (old, gone):
+                path.parent.mkdir(parents=True)
+                path.write_text(f"class {path.stem}\n" * 20)
+            new.parent.mkdir(parents=True)
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-qm", "one")
+            old.rename(new)
+            gone.unlink()
+            git("add", "-A")
+            git("commit", "-qm", "two")
+            with mock.patch.object(at, "REPO_ROOT", Path(tmp)):
+                files = at.changed_files("HEAD~1", "HEAD")
+            self.assertEqual(set(files), {str(p.relative_to(tmp)) for p in (old, new, gone)})
 
     def test_bad_ref_fails_open(self):
         import contextlib
@@ -106,6 +254,7 @@ class AffectedTargetsTest(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             at.main(["--base", "does-not-exist-ref"])
         self.assertIn("full=true", buf.getvalue())
+        self.assertIn("ios=true", buf.getvalue())
 
 
 if __name__ == "__main__":

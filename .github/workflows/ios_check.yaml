@@ -1,0 +1,122 @@
+name: iOS Check
+
+# Called by build_check.yaml, only for pull requests that can affect iOS. It compiles and tests for the
+# simulator. ios_build.yaml makes the IPAs.
+on:
+  workflow_call:
+    inputs:
+      APPS:
+        description: 'App module names to build, separated by spaces: mangaworld, animeworld, novelworld'
+        required: false
+        type: string
+        default: ''
+      TEST_TASKS:
+        description: 'Gradle iOS test tasks to run, separated by spaces'
+        required: false
+        type: string
+        default: ''
+      SCRIPT_TESTS:
+        description: 'Also test the release scripts in scripts/ios'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and test for the simulator
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      XCODE_VERSION: '26.6' # Keep in step with ios_build.yaml.
+    steps:
+      - name: Select Xcode and a simulator
+        run: |
+          developer_dir="/Applications/Xcode_$XCODE_VERSION.app/Contents/Developer"
+          if [ ! -d "$developer_dir" ]; then
+            echo "::error::Xcode $XCODE_VERSION is not on this runner. Set XCODE_VERSION in ios_check.yaml and ios_build.yaml to one of: $(cd /Applications && echo Xcode_*.app)"
+            exit 1
+          fi
+          export DEVELOPER_DIR="$developer_dir"
+          echo "DEVELOPER_DIR=$developer_dir" >> "$GITHUB_ENV"
+          xcodebuild -version
+          # Gradle's own choice is the first device of the newest runtime, which may be a beta that is
+          # newer than this Xcode. Asset catalogs need the runtime of the SDK too.
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          simulator="$(xcrun simctl list devices available "iOS $sdk" | sed -nE 's/^ +iPhone .*\(([0-9A-F-]{36})\).*/\1/p' | head -n 1)"
+          if [ -z "$simulator" ]; then
+            echo "::error::Xcode $XCODE_VERSION has the iOS $sdk SDK, but this runner has no iPhone simulator with iOS $sdk."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "SIMULATOR=$simulator" >> "$GITHUB_ENV"
+
+      - name: Check out the source code
+        uses: actions/checkout@v7
+
+      - name: Test the release scripts
+        if: inputs.SCRIPT_TESTS
+        run: python3 scripts/ios/test_ios_scripts.py
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      # The develop builds in ios_build.yaml save this cache. Pull requests only read it.
+      - name: Restore Kotlin/Native
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Link the frameworks and run the tests
+        env:
+          APPS: ${{ inputs.APPS }}
+          TEST_TASKS: ${{ inputs.TEST_TASKS }}
+        run: |
+          read -ra tasks <<< "$TEST_TASKS"
+          for app in $APPS; do
+            tasks+=(":$app:ios:linkDebugFrameworkIosSimulatorArm64")
+          done
+          ./gradlew -Potaku.includeIos=true "-Potaku.iosSimulatorDevice=$SIMULATOR" "${tasks[@]}" --continue
+
+      # This also compiles the UI tests, but doesn't run them.
+      - name: Build the apps
+        if: contains(inputs.APPS, 'world') # With no apps it holds only spaces.
+        env:
+          APPS: ${{ inputs.APPS }}
+        run: |
+          for app in $APPS; do
+            case "$app" in
+              mangaworld) scheme=MangaWorld ;;
+              animeworld) scheme=AnimeWorld ;;
+              novelworld) scheme=NovelWorld ;;
+              *) echo "::error::unknown app: $app"; exit 1 ;;
+            esac
+            echo "::group::$scheme"
+            xcodebuild build-for-testing \
+              -project iosApp/OtakuWorld.xcodeproj \
+              -scheme "$scheme" \
+              -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+              CODE_SIGNING_ALLOWED=NO
+            echo "::endgroup::"
+          done
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-results
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore

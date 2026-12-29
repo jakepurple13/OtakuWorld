@@ -7,28 +7,36 @@ affect.
 
 | Trigger                              | Workflow                                     | Builds                                               | Unit tests              |
 |--------------------------------------|----------------------------------------------|------------------------------------------------------|-------------------------|
-| PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop) | Only affected test tasks |
+| PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop, iOS simulator) | Only affected test tasks |
 | Manual run of `build_check.yaml`     | `build_check.yaml`                           | Apps whose checkbox is ticked                        | None                    |
 | Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                              | All                     |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
 PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` at all.
 
+iOS tests run only on PRs that can affect them. `unit_tests.yaml`, which the other triggers use, runs on
+Linux and leaves them out.
+
 ## What a PR builds
 
 A change on platform *P* in module *M* builds every *P* app whose runtime classpath contains *M*,
-and runs every *P* test task whose classpath contains *M*. Code shared by both platforms
-(`commonMain`, `usesJvmMain`) counts as both.
+and runs every *P* test task whose classpath contains *M*. The platforms are Android, desktop and
+iOS. Shared code counts as each platform that compiles it: all three for `commonMain`, Android and
+desktop for `usesJvmMain`.
 
 | Changed file                                       | Builds                                                   |
 |----------------------------------------------------|----------------------------------------------------------|
 | `mangaworld/src/main/…`                            | MangaWorld Android                                       |
 | `mangaworld/desktop/src/jvmMain/…`                 | MangaWorld Desktop                                       |
-| `mangaworld/shared/src/commonMain/…`               | MangaWorld Android and Desktop                           |
+| `mangaworld/shared/src/commonMain/…`               | MangaWorld Android, Desktop and iOS                      |
+| `mangaworld/shared/src/iosMain/…`                  | MangaWorld iOS                                           |
+| `iosApp/…`, `scripts/ios/…`                        | All three iOS apps, no Gradle tests                      |
 | `kmpuiviews/src/androidMain/…`                     | All three Android apps                                   |
 | `kmpuiviews/src/httpMain/…`                        | All three Desktop apps (`httpMain` only feeds `jvmMain`) |
-| `kmpuiviews/src/commonMain/…`                      | All six apps                                             |
+| `kmpuiviews/src/deviceMain/…`                      | All three Android and all three iOS apps                 |
+| `kmpuiviews/src/commonMain/…`                      | All nine app targets                                     |
 | `mihonsupport/src/jvmTest/…`                       | No apps; `:mihonsupport:jvmTest` only                    |
+| `datastore/src/iosTest/…`                          | No apps; `:datastore:iosSimulatorArm64Test` only         |
 | `buildSrc/**`, `gradle/**`, any `*.gradle.kts`     | Everything, all tests                                    |
 
 ## How it works
@@ -41,8 +49,12 @@ and runs every *P* test task whose classpath contains *M*. Code shared by both p
    The reasons go to the job summary.
 4. Each build job has `if: needs.changes.outputs.<app> == 'true'`. Skipped jobs count as passing
    for required checks.
-5. When build logic changed, the `module_graph` job runs `./gradlew ciModuleGraph --check` and
-   fails if the committed graph is stale.
+5. All affected iOS apps and tests share one macOS job, `ios` (`ios_check.yaml`). It links each
+   app's debug simulator framework, runs the iOS tests, and builds each app and its UI tests with
+   `xcodebuild`. It doesn't run the UI tests or make an IPA. A PR that can't affect iOS starts no
+   macOS runner.
+6. When build logic changed, the `module_graph` job runs the check below and fails if the committed
+   graph is stale.
 
 ## Preview what CI will run
 
@@ -56,15 +68,21 @@ python3 scripts/ci/affected_targets.py --base origin/develop --explain
 Example output for a change in `mangaworld/shared`:
 
 ```text
-mangaworld/shared/src/commonMain/kotlin/Reader.kt: :mangaworld:shared (android, desktop) -> mangaworld, mangaworld_desktop
+mangaworld/shared/src/commonMain/kotlin/Reader.kt: :mangaworld:shared (android, desktop, ios) -> mangaworld, mangaworld_desktop, mangaworld_ios
 animeworld=false
 animeworld_desktop=false
+animeworld_ios=false
 mangaworld=true
 mangaworld_desktop=true
+mangaworld_ios=true
 novelworld=false
 novelworld_desktop=false
+novelworld_ios=false
 test_tasks=:mangaworld:desktop:jvmTest :mangaworld:shared:jvmTest :navgraph:jvmTest
 run_tests=true
+ios=true
+ios_test_tasks=:mangaworld:ios:iosSimulatorArm64Test :mangaworld:shared:iosSimulatorArm64Test
+ios_script_tests=false
 full=false
 ```
 
@@ -88,6 +106,10 @@ Pass either `--base` or `--files`.
 |------------------------------------------------------------|-----------------------------------------------------|------------------------------|
 | `mangaworld`, `animeworld`, `novelworld`                   | `true` / `false`                                    | Android build jobs           |
 | `mangaworld_desktop`, `animeworld_desktop`, `novelworld_desktop` | `true` / `false`                              | Desktop build jobs           |
+| `mangaworld_ios`, `animeworld_ios`, `novelworld_ios`       | `true` / `false`                                    | `ios` job (`APPS` input)     |
+| `ios`                                                      | `true` / `false`                                    | Whether the `ios` job runs   |
+| `ios_test_tasks`                                           | Space-separated Gradle tasks                        | `ios` job (`TEST_TASKS` input) |
+| `ios_script_tests`                                         | `true` / `false`                                    | Whether the `ios` job runs `scripts/ios/test_ios_scripts.py` |
 | `test_tasks`                                               | Space-separated Gradle tasks, e.g. `:kmpuiviews:jvmTest` | `unit_tests` (`TASKS` input) |
 | `run_tests`                                                | `true` / `false`                                    | Whether `unit_tests` runs    |
 | `full`                                                     | `true` / `false`                                    | Whether `module_graph` runs  |
@@ -118,48 +140,56 @@ The script checks each changed file against these in order. The first match wins
 | `buildSrc/*`, `gradle/*`, `gradlew*`, `gradle.properties`, any `*.gradle.kts` or `*.gradle` | Full build                       |
 | `ci/*`, `scripts/ci/*`, `.github/workflows/build_check.yaml`                           | Full build                            |
 | `.github/workflows/<app>_build.yaml`                                                   | That app only                         |
-| `.github/workflows/unit_tests.yaml`                                                    | All unit tests                        |
+| `.github/workflows/unit_tests.yaml`                                                    | All unit tests except iOS             |
+| `iosApp/*`, `scripts/ios/*`, `.github/workflows/ios_*.yaml`                            | All three iOS apps; `ios_check.yaml` also runs all iOS tests |
 | A file inside a module                                                                 | Classified by source set (below)      |
 | Anything else (root files, `app/`, `animeworldtv/`)                                    | Ignored: CI doesn't build them        |
 
 Inside a module, the source set decides:
 
 - **KMP modules**: the graph lists every source set with the platforms Kotlin compiles it for.
-  `commonMain` is both, `androidMain` and `deviceMain` are Android, `jvmMain`, `httpMain` and
-  `skikoMain` are desktop. A source set the graph doesn't know counts as both.
+  In `kmpuiviews`, for example, `commonMain` is all three, `deviceMain` is Android and iOS,
+  `skikoMain` is desktop and iOS, and `httpMain` is desktop. Folders that a build file adds to other
+  source sets, such as `src/jvmAndroidShared`, are listed too. A source set the graph doesn't know
+  counts as all three.
 - **Android modules** (`UIViews`, `sharedutils`, the apps): `src/test*` is tests only,
   `src/androidTest*` is ignored (instrumented tests don't run in CI), everything else is Android.
-- **Test source sets** (`commonTest`, `jvmTest`, `androidHostTest`) run that module's tests and
-  build no apps.
+- **Test source sets** (`commonTest`, `jvmTest`, `androidHostTest`, `iosTest`) run that module's
+  tests and build no apps. An iOS test task is left out when its module has no test files for iOS.
 - **Files outside `src/`** (ProGuard rules, Room schemas) count as every platform the module has.
 
 Any change to a `.kt` file also runs `:navgraph:jvmTest`, because its `RepoGraphTest` scans every
-Kotlin file in the repo.
+Kotlin file in the repo. The example scripts in `sharedutils/jsextensionloader/src/androidMain/res/raw`
+also affect the iOS app that copies them and the iOS tests that read them.
+
+A deleted file counts like a changed one, and a moved file counts at both its old and new path.
 
 ## The module graph
 
 `ci/module-graph.json` is generated by the `ciModuleGraph` task
 (`buildSrc/src/main/kotlin/CiModuleGraph.kt`). For each app it lists the modules on its runtime
 classpath; for each module it lists source-set platforms, KSP processors, and the classpath of its
-`jvmTest` / `testAndroidHostTest` tasks.
+`jvmTest` / `testAndroidHostTest` / `iosSimulatorArm64Test` tasks.
 
 Regenerate it whenever you add a module or change a module's dependencies, and commit the result:
 
 ```bash
-CI=true ./gradlew ciModuleGraph
+CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph
 ```
 
 > [!NOTE]
 > `CI=true` is required. CI leaves out `:showcase` and the showcase KSP processor, so a graph
-> generated without it wouldn't match. The task refuses to run without it.
+> generated without it wouldn't match. `-Potaku.includeIos=true` adds the iOS apps and targets, which
+> are off by default. The task refuses to run without either. It writes the same graph on Linux and
+> macOS.
 
 If you forget, the `module_graph` job fails with:
 
 ```text
-ci/module-graph.json is out of date. Run ./gradlew ciModuleGraph and commit the result.
+ci/module-graph.json is out of date. Run CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph and commit the result.
 ```
 
-Check locally with `CI=true ./gradlew ciModuleGraph --check`.
+Check locally with `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph --check`.
 
 ## Common changes
 
@@ -167,7 +197,8 @@ Check locally with `CI=true ./gradlew ciModuleGraph --check`.
 
 1. Add it to `ciTargets` in `CiModuleGraph.kt`.
 2. Add a job and a `changes` output for it in `build_check.yaml`, and its workflow file to
-   `WORKFLOW_TARGETS` in `affected_targets.py`.
+   `WORKFLOW_TARGETS` in `affected_targets.py`. For an iOS app, add a `changes` output and a line in
+   the `ios` job's `APPS` instead, and its scheme to `ios_check.yaml`.
 3. Regenerate the graph.
 
 ### Add a module
@@ -185,5 +216,5 @@ any classpath. Add it to `REPO_SCANNING_TESTS` in `affected_targets.py` with the
 |------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
 | An app I expected to build was skipped   | Open the `changes` job summary and read the *Why* section, or run the script with `--explain`. If a dependency is missing, the graph is stale: regenerate it. |
 | I want everything built on my PR         | Run `build_check.yaml` manually from the Actions tab with all boxes ticked, or touch any `*.gradle.kts`.                                        |
-| `module_graph` failed                    | `CI=true ./gradlew ciModuleGraph`, commit `ci/module-graph.json`.                                                                                |
+| `module_graph` failed                    | `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph`, commit `ci/module-graph.json`.                                                                       |
 | The `changes` job failed                 | Its first step runs the script's tests. Run `python3 scripts/ci/test_affected_targets.py` locally.                                              |

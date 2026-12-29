@@ -49,8 +49,8 @@ resources through its own R class (e.g. `com.programmersbox.uiviews.R.string.rem
 
 **PR CI builds only affected targets.** `scripts/ci/affected_targets.py` maps changed files to
 modules and platforms using `ci/module-graph.json`. After changing module dependencies or adding a
-module, run `CI=true ./gradlew ciModuleGraph` and commit the JSON (PR CI runs `--check` whenever
-build logic changes). Preview a branch with
+module, run `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph` and commit the JSON (PR CI runs
+`--check` whenever build logic changes). Preview a branch with
 `python3 scripts/ci/affected_targets.py --base origin/develop --explain`. Pushes to `develop` still
 build everything. Full guide: `docs/CI.md`.
 
