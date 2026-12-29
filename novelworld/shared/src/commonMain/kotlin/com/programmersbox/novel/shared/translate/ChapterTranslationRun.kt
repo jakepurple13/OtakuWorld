@@ -78,15 +78,19 @@ class ChapterTranslationRun(
     private val writing = Mutex()
     private var target: String? = null
 
-    /** The language the texts in [states] were translated from. */
+    /** The language the texts in [states] were translated from. Null while [target]'s text isn't loaded. */
     private var textSource: String? = null
 
     /** What the store holds. */
     private var saved: SavedChapter? = null
 
-    /** Found by [detect]; only [run] uses it. */
+    /** The text a block had before [retranslate] made it [BlockState.Working]: saved until the new one is there. */
+    private var replacing: Pair<Int, BlockState.Done>? = null
+
+    /** The language detection found; only [run] uses it. */
     private var detected: String? = null
 
+    private val byIndex = blocks.associateBy { it.index }
     private val states = blocks.associate { it.index to MutableStateFlow<BlockState?>(null) }
     private val noBlock = MutableStateFlow<BlockState?>(null)
     private val _status = MutableStateFlow<RunStatus?>(null)
@@ -128,19 +132,20 @@ class ChapterTranslationRun(
         }
     }
 
-    /** Replaces the translation of a block. Does nothing before the first [run], which is what sets the target. */
+    /** Replaces the translation of a block. Does nothing until a [run] has shown text. */
     suspend fun edit(index: Int, text: String) {
         val state = states[index] ?: return
         val edit = text.trim().ifEmpty { return }
-        change { if (target != null) state.value = BlockState.Done(edit, edited = true) }
+        change { if (textSource != null) state.value = BlockState.Done(edit, edited = true) }
     }
 
     /**
-     * Translates a block again, dropping its edit, after the block in progress. Null when it worked;
-     * otherwise why it didn't, and the block keeps the translation it had.
+     * Translates a block again, dropping its edit, after the block in progress. Returns why it failed, and
+     * the block then keeps the translation it had. Null when it worked, and when it did nothing: no such
+     * block, no [run] has shown text yet, or the languages changed meanwhile.
      */
     suspend fun retranslate(index: Int): RunStatus.Stopped? {
-        val block = blocks.firstOrNull { it.index == index } ?: return null
+        val block = byIndex[index] ?: return null
         return translating.withLock {
             val (from, to) = writing.withLock { textSource to target }
             if (from == null || to == null) return null
@@ -149,11 +154,12 @@ class ChapterTranslationRun(
                 // The languages changed meanwhile, so the block is translated again anyway
                 if (textSource != from || target != to) return null
                 states.getValue(index).getAndUpdate { BlockState.Working }
+                    .also { if (it is BlockState.Done) replacing = index to it }
             }
             try {
                 translate(block, before, from, to)?.stopped()
             } finally {
-                change { }
+                change { replacing = null }
             }
         }
     }
@@ -180,8 +186,7 @@ class ChapterTranslationRun(
     ): RunStatus {
         val targetLang = target.normalizeLang().primaryLang()
         val known = requested ?: detected
-        // Before opening: saved text from another language stays saved
-        if (known == targetLang) return sameLanguage(known)
+        if (known == targetLang) return sameLanguage(known, target)
         writing.withLock { open(target, known) }
         if (pending().isEmpty()) return RunStatus.Finished
 
@@ -193,7 +198,7 @@ class ChapterTranslationRun(
             // Not recognised this time: the saved text says what it was
             ?: writing.withLock { textSource }
             ?: return RunStatus.UnknownLanguage
-        if (language == targetLang) return sameLanguage(language)
+        if (language == targetLang) return sameLanguage(language, target)
         writing.withLock { use(language) }
         translating.withLock { preparePacks(language, target) }?.let { return it }
 
@@ -205,7 +210,7 @@ class ChapterTranslationRun(
                 // False when the reader edited it just now
                 if (!states.getValue(index).compareAndSet(null, BlockState.Working)) return@withLock null
                 _status.value = RunStatus.Translating(blocks.size - pending.size + 1, blocks.size)
-                translate(blocks.first { it.index == index }, before = null, language, target)
+                translate(byIndex.getValue(index), before = null, language, target)
             }
             onBlock()
             if (failure == null) failures = 0
@@ -215,9 +220,14 @@ class ChapterTranslationRun(
 
     private fun pending(): List<Int> = states.mapNotNull { (index, state) -> index.takeIf { state.value == null } }
 
-    private fun sameLanguage(language: String): RunStatus {
+    /** Nothing to show. What is saved stays as it is: picking another language loads it again. */
+    private suspend fun sameLanguage(language: String, target: String): RunStatus = writing.withLock {
+        this.target = target
+        textSource = null
+        saved = null
+        show(emptyMap())
         _source.value = language
-        return RunStatus.SameLanguage
+        RunStatus.SameLanguage
     }
 
     /**
@@ -298,12 +308,14 @@ class ChapterTranslationRun(
             save()
             val now = _status.value
             if (now == RunStatus.Finished || now is RunStatus.Incomplete) _status.value = outcome()
+            // Only set once a run has ended
+            if (now is RunStatus.Stopped && outcome() == RunStatus.Finished) _status.value = RunStatus.Finished
         }
     }
 
     /** Loads [target]'s saved text, or keeps what is here, without what [source] makes out of date. */
     private suspend fun open(target: String, source: String?) {
-        if (this.target != target) {
+        if (this.target != target || textSource == null) {
             var loaded: SavedChapter? = null
             bestEffort("loaded") { loaded = store.load(itemUrl, chapterUrl, target) }
             this.target = target
@@ -330,11 +342,18 @@ class ChapterTranslationRun(
         states.getValue(block.index).value = texts[block.key]?.let { BlockState.Done(it.text, it.edited) }
     }
 
+    /** What [block] is translated as, also while that is being replaced. */
+    private fun text(block: TranslatableBlock): BlockState.Done? = when (val state = states.getValue(block.index).value) {
+        is BlockState.Done -> state
+        BlockState.Working -> replacing?.takeIf { it.first == block.index }?.second
+        else -> null
+    }
+
     private fun snapshot(): SavedChapter? {
         val source = textSource ?: return null
         val target = target ?: return null
         val texts = blocks.mapNotNull { block ->
-            (states.getValue(block.index).value as? BlockState.Done)?.let { block.key to SavedBlock(it.text, it.edited) }
+            text(block)?.let { block.key to SavedBlock(it.text, it.edited) }
         }.toMap()
         return SavedChapter(
             itemUrl = itemUrl,
@@ -357,12 +376,11 @@ class ChapterTranslationRun(
 
     /** Null when there is still something to translate. */
     private fun outcome(): RunStatus? {
-        val now = states.values.map { it.value }
-        val failed = now.count { it == BlockState.Failed }
+        val missing = blocks.filter { text(it) == null }
         return when {
-            null in now -> null
-            failed > 0 -> RunStatus.Incomplete(failed)
-            else -> RunStatus.Finished
+            missing.isEmpty() -> RunStatus.Finished
+            missing.any { states.getValue(it.index).value == null } -> null
+            else -> RunStatus.Incomplete(missing.size)
         }
     }
 

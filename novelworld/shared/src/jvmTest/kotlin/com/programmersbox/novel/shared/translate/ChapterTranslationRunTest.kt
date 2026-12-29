@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -82,6 +84,8 @@ class ChapterTranslationRunTest {
 
         override suspend fun save(chapter: SavedChapter) {
             if (failing) throw IllegalStateException("disk full")
+            // Suspends like the disk does, so a cancelled caller doesn't get to write
+            yield()
             saves += chapter
             memory.save(chapter)
         }
@@ -223,18 +227,19 @@ class ChapterTranslationRunTest {
 
     @Test
     fun `cancelling keeps finished blocks and leaves none working`() = runTest {
-        translator.reply = { if (it == "c") awaitCancellation(); "$it!" }
+        translator.reply = { if (it == "c") awaitCancellation(); delay(100); "$it!" }
         val run = chapter(blocks("a", "b", "c"))
 
         val job = launch { run.start() }
-        runCurrent()
+        advanceTimeBy(300)
         assertEquals(BlockState.Working, run.state(2))
+        assertEquals(saved("a" to SavedBlock("a!")), store.saved())
         job.cancelAndJoin()
 
         assertEquals(done("b!"), run.state(1))
         assertNull(run.state(2))
         assertNull(run.status.value)
-        // b finished within a second of the last save
+        // b wasn't saved yet when the run was cancelled
         assertEquals(saved("a" to SavedBlock("a!"), "b" to SavedBlock("b!")), store.saved())
 
         translator.reply = { "$it!" }
@@ -655,15 +660,88 @@ class ChapterTranslationRunTest {
     }
 
     @Test
+    fun `a save while a block is retranslated keeps its text`() = runTest {
+        val run = chapter(blocks("a", "b"))
+        run.start()
+        run.edit(0, "mine")
+        translator.reply = { awaitCancellation() }
+        val job = launch { run.retranslate(0) }
+        runCurrent()
+        assertEquals(BlockState.Working, run.state(0))
+
+        run.edit(1, "mine too")
+
+        assertEquals(
+            saved("a" to SavedBlock("mine", edited = true), "b" to SavedBlock("mine too", edited = true), complete = true),
+            store.saved(),
+        )
+        assertEquals(RunStatus.Finished, run.status.value)
+        job.cancelAndJoin()
+        assertEquals(done("mine", edited = true), run.state(0))
+    }
+
+    @Test
+    fun `the same language as the new target shows nothing and leaves the other target's file`() = runTest {
+        val run = chapter(blocks("a", "b"))
+        run.start()
+        run.edit(0, "mine")
+        val english = store.saved("en")
+
+        run.start(source = "ja", target = "ja")
+        assertEquals(RunStatus.SameLanguage, run.status.value)
+        assertNull(run.state(0))
+        run.edit(0, "not shown, so not kept")
+        run.reset()
+        assertEquals(english, store.saved("en"))
+        assertNull(store.saved("ja"))
+
+        run.start()
+        assertEquals(done("mine", edited = true), run.state(0))
+        assertEquals(listOf("a", "b"), translator.calls)
+    }
+
+    @Test
+    fun `a wrong From that is the target loses nothing`() = runTest {
+        val run = chapter(blocks("a"))
+        run.start()
+
+        run.start(source = "en")
+        assertNull(run.state(0))
+        run.start(source = "ja")
+
+        assertEquals(done("a!"), run.state(0))
+        assertEquals(listOf("a"), translator.calls)
+        assertEquals(1, store.saves.size)
+    }
+
+    @Test
+    fun `finishing a stopped chapter by hand finishes it`() = runTest {
+        translator.reply = { error("no") }
+        val run = chapter(blocks("a", "b", "c"))
+        run.start()
+        assertIs<RunStatus.Stopped>(run.status.value)
+
+        run.edit(0, "mine")
+        run.edit(1, "mine")
+        assertIs<RunStatus.Stopped>(run.status.value)
+        translator.reply = { "$it!" }
+        run.retranslate(2)
+
+        assertEquals(RunStatus.Finished, run.status.value)
+        assertEquals(true, store.saved()?.complete)
+    }
+
+    @Test
     fun `calls from many threads leave a whole chapter`() = runTest {
-        val names = Array(200) { "p$it" }
+        val names = Array(500) { "p$it" }
         val run = chapter(blocks(*names))
+        translator.reply = { yield(); "$it!" }
 
         withContext(Dispatchers.Default) {
-            val jobs = mutableListOf<Job>()
             val scope: CoroutineScope = this
-            run.edit(0, "ignored before the first run")
-            jobs += scope.launch { run.start() }
+            val jobs = mutableListOf(scope.launch { run.start() })
+            // Edits need the first load
+            run.block(0).first { it is BlockState.Done }
             jobs += scope.launch { run.start() }
             repeat(50) { i ->
                 jobs += scope.launch { run.retranslate(i) }
@@ -671,9 +749,6 @@ class ChapterTranslationRunTest {
             }
             jobs.forEach { it.join() }
         }
-        run.start()
-        // Edits that came before the first load have nothing to be saved to, so they are made again here
-        repeat(50) { run.edit(100 + it, "mine $it") }
 
         assertEquals(RunStatus.Finished, run.status.value)
         val chapter = assertNotNull(store.saved())
