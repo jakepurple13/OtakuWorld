@@ -93,6 +93,7 @@ class PluginSettingsViewModelTest {
         val viewModel = open()
         viewModel.change(password.copy(value = "secret-value"))
         waitFor { viewModel.value("pass") == "lantern" }
+        waitFor { fixture.notifier.banners.value.isNotEmpty() }
         val banner = fixture.notifier.banners.value.single()
         assertEquals("Couldn't save Password", banner.title)
         assertFalse("secret-value" in "${banner.title} ${banner.subtitle}")
@@ -106,6 +107,7 @@ class PluginSettingsViewModelTest {
         viewModel.change(adult.copy(value = false))
         waitUntilSaved()
         waitFor { viewModel.value("adult") == true }
+        waitFor { fixture.notifier.banners.value.isNotEmpty() }
         assertEquals("Couldn't save Hide adult novels", fixture.notifier.banners.value.single().title)
         // The setting can be changed again
         access.onSave = {}
@@ -169,10 +171,18 @@ class PluginSettingsViewModelTest {
     @Test
     fun `a failed save does not undo a newer one`() = test {
         fixture.load()
-        access.onSave = { if (it == JsonPrimitive("a")) throw IOException("full") }
+        val gate = CompletableDeferred<Unit>()
+        access.onSave = {
+            if (it == JsonPrimitive("a")) {
+                gate.await()
+                throw IOException("full")
+            }
+        }
         val viewModel = open()
         viewModel.change(url.copy(value = "a"))
+        waitFor { access.saves.isNotEmpty() }
         viewModel.change(url.copy(value = "b"))
+        gate.complete(Unit)
         waitUntilSaved()
         waitFor { viewModel.value("url") == "b" }
         assertEquals(emptyList(), fixture.notifier.banners.value)
