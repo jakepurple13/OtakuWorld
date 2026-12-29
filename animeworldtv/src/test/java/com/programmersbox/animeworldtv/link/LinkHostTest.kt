@@ -129,7 +129,12 @@ class LinkHostTest {
         assertEquals("localhost", server.invite()!!.address)
         untilAnnounced(server.port!!)
         assertEquals(1, announced.size)
-        assertTrue(port == server.port || runCatching { Socket(InetAddress.getByName("127.0.0.1"), port).close() }.isFailure)
+        // The system can take a moment to close it
+        runBlocking(Dispatchers.Default) {
+            withTimeout(30.seconds) {
+                while (port != server.port && runCatching { Socket(InetAddress.getByName("127.0.0.1"), port).close() }.isSuccess) yield()
+            }
+        }
 
         networkChanged(null)
         until(null)
