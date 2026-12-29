@@ -1241,6 +1241,8 @@ class TvLinkTest {
         val watching = launch(Dispatchers.Unconfined) { link.knownTvs.collect { tvs -> seen += tvs.map { it.deviceId } } }
         link.setForeground(true)
         until<LinkStatus.Connected>(link)
+        // The lists follow a moment after the connection
+        link.knownTvs.first { it.isNotEmpty() }
         finder.searches.first { it == 0 }
         untilIdle()
         assertEquals(listOf(emptyList(), listOf("living-room")), seen.toList())
@@ -1326,7 +1328,8 @@ class TvLinkTest {
         tv.refusal = null
         link.setForeground(true)
         until<LinkStatus.Connected>()
-        assertEquals(listOf(other.open), link.newTvs.first { it.isNotEmpty() })
+        // The lists follow a moment after the connection
+        link.newTvs.first { it == listOf(other.open) }
     }
 
     /** The network can still have an old address of it. */
