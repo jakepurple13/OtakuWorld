@@ -28,10 +28,12 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
+import com.programmersbox.kmpuiviews.utils.cancelUnanswered
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import java.io.File
@@ -59,12 +61,16 @@ class DownloadAndInstallWorker(
 
         //TODO: Need to fix so it doesn't start up again when the app starts up after an update
 
+        val isExtension = tags.any { it.startsWith(LINK_TAG) }
         var lastStatus: DownloadAndInstallStatus? = null
         val result = runCatching {
             downloadAndInstaller.downloadAndInstall(
                 url = url,
                 confirmationType = ConfirmationType.IMMEDIATE
             )
+                .let { if (isExtension) it.cancelUnanswered(downloadAndInstaller.unansweredAfter) else it }
+                // Saving each percent is slow on some phones: "Downloading" was still shown after the install had begun
+                .conflate()
                 .onEach {
                     lastStatus = it
                     if (targetVersion != null) statusStore.update(url, it)
@@ -146,7 +152,8 @@ class DownloadAndInstallWorker(
 
         notificationManager.cancel(NOTIFICATION_ID + url.hashCode())
 
-        return if (result.isSuccess && lastStatus !is DownloadAndInstallStatus.Error) Result.success() else Result.failure()
+        // A failure would also fail every extension that waits behind this one, without a try
+        return if (isExtension || result.isSuccess && lastStatus !is DownloadAndInstallStatus.Error) Result.success() else Result.failure()
     }
 
     @SuppressLint("MissingPermission")
@@ -202,7 +209,7 @@ class DownloadAndInstallWorker(
                             else workDataOf("url" to url, "targetVersion" to targetVersion)
                         )
                         .addTag("downloadAndInstall")
-                        .apply { if (targetVersion != null) addTag(appUpdateTag(url)) }
+                        .addTag(if (targetVersion != null) appUpdateTag(url) else LINK_TAG + url)
                         .keepResultsForAtLeast(10, TimeUnit.MINUTES)
                         .setConstraints(
                             Constraints.Builder()
@@ -217,15 +224,26 @@ class DownloadAndInstallWorker(
             .getInstance(context)
             .getWorkInfosByTagFlow("downloadAndInstall")
             .map { list ->
-                list.map {
+                // The newest try of a link last, because that is the entry that readers take
+                list.sortedBy {
+                    when {
+                        it.state.isFinished -> 0
+                        it.state == WorkInfo.State.RUNNING -> 1
+                        else -> 2
+                    }
+                }.map {
+                    val url = it.progress.getString("url")
                     DownloadAndInstallState(
-                        url = it.progress.getString("url") ?: "",
-                        name = it.progress.getString("url")?.toUri()?.lastPathSegment ?: "",
+                        // WorkManager has no progress before the work runs and deletes it at the end; the tag stays
+                        url = url ?: it.tags.firstOrNull { tag -> tag.startsWith(LINK_TAG) }?.removePrefix(LINK_TAG) ?: "",
+                        name = url?.toUri()?.lastPathSegment ?: "",
                         id = it.id.toString(),
-                        status = if (it.state == WorkInfo.State.CANCELLED) {
-                            DownloadAndInstallStatus.Error(InstallErrorReason.UNKNOWN, it.progress.getString("error") ?: "Unknown error")
-                        } else {
-                            decodeProgress(it.progress)
+                        status = when {
+                            it.state == WorkInfo.State.CANCELLED -> DownloadAndInstallStatus.Cancelled
+                            url != null -> decodeProgress(it.progress)
+                            // How it ended was reported while it ran. This only says that nothing is under way
+                            it.state.isFinished -> DownloadAndInstallStatus.Cancelled
+                            else -> DownloadAndInstallStatus.Downloading(0f)
                         }
                     )
                 }
@@ -582,6 +600,9 @@ class InstallWorker(
 }
 
 internal fun appUpdateTag(url: String) = "appUpdate:$url"
+
+/** Followed by the download link of an extension. */
+private const val LINK_TAG = "link:"
 
 // Stable keys so progress survives R8 renaming the status classes.
 private fun DownloadAndInstallStatus.progressKey(): String = when (this) {

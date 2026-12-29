@@ -294,7 +294,8 @@ class PlayerPageTest {
             shadowOf(Looper.getMainLooper()).idle()
             loader.state?.step == EpisodeLoadStep.OpeningPlayer && actions.backStack.last() is VideoScreen
         }
-        // Only one, because the second one after this ends the hand-off
+        // Only two, because the second one after this ends the hand-off
+        frame()
         frame()
         assertEquals(1, viewModels.size)
         assertEquals(EpisodeLoadStep.OpeningPlayer, loader.state?.step)

@@ -36,6 +36,8 @@ open class DownloadStateRepository(
         DownloadAndInstallWorker.downloadAndInstall(context, url)
     }
 
+    override fun showInstallPrompt(url: String) = downloadAndInstaller.showPrompt(url)
+
     override fun downloadThenInstall(url: String) {
         DownloadWorker.downloadThenInstall(context, url)
     }

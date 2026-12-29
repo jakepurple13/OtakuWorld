@@ -81,10 +81,10 @@ class PackageInstallReceiverTest {
 
     private fun status(session: Int) = runBlocking { withTimeout(10_000) { statuses.flowFor(session).first() } }
 
-    private fun assertAsked(session: Int) {
+    private fun assertAsked(session: Int, flags: Int = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) {
         val prompt = shadowOf(context).nextStartedActivity
         assertEquals("confirm", prompt.action)
-        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, prompt.flags)
+        assertEquals(flags, prompt.flags)
         assertEquals(DownloadAndInstallStatus.PendingUserAction, status(session))
         assertNotNull(context.packageManager.packageInstaller.getSessionInfo(session))
     }
@@ -104,6 +104,28 @@ class PackageInstallReceiverTest {
         val unknown = session()
         androidAsks(unknown)
         assertAsked(unknown)
+    }
+
+    @Test
+    fun a_prompt_that_was_left_can_be_opened_again() {
+        val installer = DownloadAndInstaller(context, PackageInstallEngine(context), statuses)
+        start(installer)
+        val url = "https://repo.example/${file.name.removeSuffix(".apk")}"
+        val session = session()
+        statuses.registerTempFile(session, file)
+        installer.showPrompt(url)
+        assertNull(shadowOf(context).nextStartedActivity)
+        androidAsks(session)
+        assertAsked(session)
+        installer.showPrompt("https://repo.example/other")
+        assertNull(shadowOf(context).nextStartedActivity)
+        installer.showPrompt(url)
+        // The open one, not a new one in its place
+        assertAsked(session, Intent.FLAG_ACTIVITY_NEW_TASK)
+        // It was answered
+        statuses.clear(session)
+        installer.showPrompt(url)
+        assertNull(shadowOf(context).nextStartedActivity)
     }
 
     @Test
