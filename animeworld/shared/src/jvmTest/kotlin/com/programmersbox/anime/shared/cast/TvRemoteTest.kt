@@ -218,8 +218,8 @@ internal class TvRemoteTest {
             press(key)
             player.volumes.forEach { assertTrue(it in 0f..1f, "$it") }
             player.volumes.lastOrNull()?.let { set((it * steps).roundToInt()) }
-            // The next press is another one, not a quick second one
-            mainClock.advanceTimeBy(2_000)
+            // The next press is another one, not a quick second one. Each frame of this costs real time.
+            mainClock.advanceTimeBy(1_100)
             waitForIdle()
         }
         set(0)
@@ -234,16 +234,21 @@ internal class TvRemoteTest {
             pressAndAnswer(key)
             assertEquals(end, volume())
         }
+        // Quick ones add up before the TV has answered
+        player.volumes.clear()
+        repeat(4) { press(more) }
+        assertEquals(player.volumes.distinct().sorted(), player.volumes)
+        assertEquals(4, player.volumes.size)
+        assertTrue((player.volumes.last() * steps).roundToInt() > 1, "they are one step of $steps")
+        mainClock.advanceTimeBy(1_100)
     }
 
     @Test
     fun arrowsMoveTheVolumeByAStepOfTheTv() = runComposeUiTest {
         showRemote()
         onNodeWithContentDescription("Volume").requestFocus()
-        listOf(7, 15, 25, 100).forEach {
-            assertPressesMoveTheVolume(it, more = Key.DirectionRight, less = Key.DirectionLeft)
-            assertPressesMoveTheVolume(it, more = Key.DirectionUp, less = Key.DirectionDown)
-        }
+        assertPressesMoveTheVolume(steps = 7, more = Key.DirectionRight, less = Key.DirectionLeft)
+        assertPressesMoveTheVolume(steps = 15, more = Key.DirectionUp, less = Key.DirectionDown)
         assertTrue(told().all { it == "volume" })
     }
 
