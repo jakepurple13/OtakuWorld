@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.xr
 
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.xr.compose.spatial.Orbiter
@@ -100,13 +103,13 @@ internal fun XrSpatialRoot(slots: SpatialSlots) {
 
 @Composable
 private fun Panels(slots: SpatialSlots, visible: Boolean) {
-    val window = LocalWindowInfo.current
+    val windowSize = rememberWindowSize()
     val density = LocalDensity.current
     val stage = rememberPanelStage(slots.panels?.arrangement(), visible) { size ->
         with(density) {
             // The system rounds to whole pixels its own way.
-            abs(window.containerSize.width - size.width.roundToPx()) <= 1 &&
-                abs(window.containerSize.height - size.height.roundToPx()) <= 1
+            abs(windowSize.value.width - size.width.roundToPx()) <= 1 &&
+                abs(windowSize.value.height - size.height.roundToPx()) <= 1
         }
     }
     val panels = stage.shown ?: return
@@ -119,6 +122,24 @@ private fun Panels(slots: SpatialSlots, visible: Boolean) {
             Side(panels, panels.end, stage, isStart = false)
         }
     }
+}
+
+/**
+ * The size the app window is drawn with. `LocalWindowInfo.containerSize` changes up to 0.7 seconds before that, while
+ * the old window is still on screen.
+ */
+@Composable
+private fun rememberWindowSize(): State<IntSize> {
+    val window = LocalView.current.rootView
+    val size = remember(window) { mutableStateOf(IntSize(window.width, window.height)) }
+    DisposableEffect(window) {
+        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            size.value = IntSize(right - left, bottom - top)
+        }
+        window.addOnLayoutChangeListener(listener)
+        onDispose { window.removeOnLayoutChangeListener(listener) }
+    }
+    return size
 }
 
 /** With only one side panel, the other side stays empty but keeps its room, so the window stays centered. */

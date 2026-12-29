@@ -34,8 +34,8 @@ data class PanelArrangement(val main: DpSize, val sideWidth: Dp, val start: Slot
 
 fun PanelRequest.arrangement() = PanelArrangement(main, sideWidth, start, end)
 
-/** How long new side panels wait for the system to resize the window. It usually takes 0.3 seconds. */
-private val ResizeTimeout = 1.seconds
+/** How long new side panels wait for the system to resize the window. On the emulator that takes 0.8 to 1.5 seconds. */
+private val ResizeTimeout = 2.seconds
 
 /** The panels to draw. They follow the wanted ones, but only once the old side panels have faded. */
 @Stable
