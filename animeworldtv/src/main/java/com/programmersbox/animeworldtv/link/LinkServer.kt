@@ -154,7 +154,8 @@ class LinkServer(
         var wrongCodes = 0
     }
 
-    private class Stranger(val socket: Socket) {
+    /** [number] counts up, so that of two connections of one phone the newer one is known. */
+    private class Stranger(val socket: Socket, val number: Int) {
         // Null if it is gone already
         val address = runCatching { (socket.remoteAddress as InetSocketAddress).resolveAddress()?.toList() }.getOrNull()
     }
@@ -168,7 +169,7 @@ class LinkServer(
 
     private enum class Outcome { BothSure, Declined, Left }
 
-    private class Connection(val phone: LinkedPhone, val takesBackups: Boolean, val job: Job) {
+    private class Connection(val number: Int, val phone: LinkedPhone, val takesBackups: Boolean, val job: Job) {
         val waiting = Channel<LinkMessage>(MAX_WAITING_MESSAGES)
     }
 
@@ -326,9 +327,10 @@ class LinkServer(
     // region Strangers
 
     private suspend fun acceptAll(run: Run) {
+        var accepted = 0
         while (true) {
             val stranger = try {
-                Stranger(run.socket.accept())
+                Stranger(run.socket.accept(), accepted++)
             } catch (_: IOException) {
                 if (run.socket.isClosed) return
                 // Such as too many open files
@@ -504,9 +506,11 @@ class LinkServer(
 
     private suspend fun talk(run: Run, stranger: Stranger, link: LinkSocket, guest: Guest) {
         // A computer gets no backup, whatever it says
-        val connection = Connection(guest.phone, guest.takesBackups && !guest.phone.isComputer, currentCoroutineContext().job)
+        val connection = Connection(stranger.number, guest.phone, guest.takesBackups && !guest.phone.isComputer, currentCoroutineContext().job)
         val older = synchronized(lock) {
             if (this.run !== run) return
+            // A phone logs in as soon as it is linked, which can be before the connection that linked it gets here
+            if (connections[guest.phone.id]?.let { it.number > stranger.number } == true) return
             strangers -= stranger
             endMatching(run, stranger)
             connections.put(guest.phone.id, connection).also { showConnected() }
