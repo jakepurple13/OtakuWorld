@@ -37,6 +37,11 @@ you'll end up with two copies that don't share favorites.
 4. To update later, install the newer APK over the old one. Your data stays. The app also tells
    you when a new version is out.
 
+## iPhone and iPad
+
+The files ending in `.ipa` are for iPhone and iPad (`<app>-ios-<version>.ipa`). They can't be
+installed by opening them: see [iPhone & iPad](setup/ios.md).
+
 ## Desktop computers
 
 | Your computer                                     | Download                                     |

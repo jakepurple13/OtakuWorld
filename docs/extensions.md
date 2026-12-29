@@ -18,7 +18,8 @@ instead. On Android and desktop:
 
 ## Adding a repo (a list of extensions)
 
-Community extension lists are called *repos*. To add one:
+Community extension lists are called *repos*. Repos work on Android and desktop only, not on
+iPhone or iPad. To add one:
 
 1. Go to **Extensions** › **⋮** menu › **Custom repos**.
 2. Paste the repo link and tap **Add**.

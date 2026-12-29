@@ -75,7 +75,6 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 - Importing a list no longer crashes the app as soon as you pick a file
 - Exporting a list to a new file on Desktop made a folder. It now makes a file
-- NovelWorld: the first lines of a chapter are no longer hidden behind the top bar
 
 #### Removed
 
@@ -168,6 +167,14 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - Settings › About › **Check for updates** checks in place and shows whether it's checking, up to
   date, or couldn't check
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+## NovelWorld
+
+### All Platforms
+
+#### Bug Fixes
+
+- The first lines of a chapter are no longer hidden behind the top bar
 
 ---
 

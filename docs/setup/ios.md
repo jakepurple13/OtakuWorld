@@ -17,13 +17,20 @@ With a free Apple ID, Apple sets limits on sideloaded apps:
 - An app stops opening after **7 days** unless it is refreshed. AltStore and SideStore can refresh
   it for you.
 - Only **3** sideloaded apps can be active at a time. SideStore counts itself as one of them, so
-  only two of the three OtakuWorld apps fit next to it. AltStore is a sideloaded app too.
+  only two of the three OtakuWorld apps fit next to it. AltStore is a sideloaded app too, so it may
+  take one of the three as well.
 - There is also a limit on how many app IDs you can register in a week.
 
 The details are in AltStore's pages on
 [activating apps](https://faq.altstore.io/altstore-classic/activating-apps) and
 [app IDs](https://faq.altstore.io/altstore-classic/app-ids), and in the
 [SideStore FAQ](https://docs.sidestore.io/docs/faq).
+
+!!! note
+
+    iOS files are published from the first stable release that includes iOS builds. Before that
+    release, the store link below doesn't load and the latest release has no `.ipa` files to
+    download.
 
 ## Install with AltStore or SideStore
 
@@ -34,18 +41,17 @@ The details are in AltStore's pages on
       to install and refresh apps. AltStore PAL can't install these apps.
     - SideStore: [prerequisites](https://docs.sidestore.io/docs/installation/prerequisites) and
       [install](https://docs.sidestore.io/docs/installation/install).
-2. In the store app, open the **Sources** tab, tap **+**, and paste this link:
+2. In the store app, add this link as a source. This is usually done from its **Sources** tab:
 
     ```text
     https://github.com/jakepurple13/OtakuWorld/releases/latest/download/altstore.json
     ```
 
-3. Pick MangaWorld, AnimeWorld, or NovelWorld from the OtakuWorld source and install it.
+3. Install MangaWorld, AnimeWorld, or NovelWorld from the OtakuWorld source.
 
-!!! note
-
-    The link works only after the first stable release that includes iOS builds. Until then the
-    store app can't load it.
+For the exact steps in your store app, follow its own guide:
+[AltStore](https://faq.altstore.io/altstore-classic/your-altstore) or
+[SideStore](https://docs.sidestore.io/docs/advanced/app-sources).
 
 The source lists stable versions only. New versions show up in the store app.
 
@@ -55,11 +61,14 @@ The source lists stable versions only. New versions show up in the store app.
    iPhone or iPad and download the file for the app you want from **Assets**:
    `mangaworld-ios-<version>.ipa`, `animeworld-ios-<version>.ipa`, or
    `novelworld-ios-<version>.ipa`. `<version>` is the version number, such as `34.1.0`.
-2. In AltStore or SideStore, open **My Apps**, tap **+**, and choose the file.
+2. Add the file to AltStore or SideStore, usually from its **My Apps** tab. See the
+   [AltStore](https://faq.altstore.io/altstore-classic/your-altstore) or
+   [SideStore](https://docs.sidestore.io/docs/faq) guides.
 
-[Nightly builds](https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly) have IPA files
-too. The files aren't signed, so your sideloading tool signs them with your Apple ID when it
-installs them.
+Nightly builds have IPA files too. Nightly releases are on the
+[releases page](https://github.com/jakepurple13/OtakuWorld/releases), dated and marked
+**Pre-release**. The files aren't signed, so your sideloading tool signs them with your Apple ID
+when it installs them.
 
 ## Add an extension
 

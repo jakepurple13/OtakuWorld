@@ -57,7 +57,9 @@ change in `mihonsupport`, `aniyomi` or `cloudstream` starts no macOS job.
    app's debug simulator framework, runs the iOS tests, and builds each app and its UI tests with
    `xcodebuild`. It doesn't run the UI tests or make an IPA. A PR that can't affect iOS starts no
    macOS runner.
-6. When build logic changed, the `module_graph` job runs the check below and fails if the committed
+6. When the iOS release script tests are needed and the `ios` job doesn't run, the `ios_scripts` job
+   runs `scripts/ios/test_ios_scripts.py` on Linux. Otherwise the `ios` job runs them.
+7. When build logic changed, the `module_graph` job runs the check below and fails if the committed
    graph is stale.
 
 ## iOS on pull requests
@@ -76,7 +78,7 @@ build.
 | Trigger                | Version                                   | Where the IPA goes                  |
 |------------------------|-------------------------------------------|-------------------------------------|
 | Push to `develop`      | Next nightly version                      | Workflow artifact                   |
-| Nightly                | Nightly version                           | The `nightly` release               |
+| Nightly                | Nightly version                           | The dated `nightly_YYYY_MM_DD` release |
 | `vX.Y.Z` tag           | `X.Y.Z`                                   | The release, with `altstore.json`   |
 | Manual run             | What you enter, or the next nightly one   | Workflow artifact                   |
 
@@ -151,7 +153,7 @@ Pass either `--base` or `--files`.
 | `mangaworld_ios`, `animeworld_ios`, `novelworld_ios`       | `true` / `false`                                    | `ios` job (`APPS` input)     |
 | `ios`                                                      | `true` / `false`                                    | Whether the `ios` job runs   |
 | `ios_test_tasks`                                           | Space-separated Gradle tasks                        | `ios` job (`TEST_TASKS` input) |
-| `ios_script_tests`                                         | `true` / `false`                                    | Whether the `ios` job runs `scripts/ios/test_ios_scripts.py` |
+| `ios_script_tests`                                         | `true` / `false`                                    | Whether `scripts/ios/test_ios_scripts.py` runs: in the `ios` job, or in the Linux `ios_scripts` job when `ios` is `false` |
 | `test_tasks`                                               | Space-separated Gradle tasks, e.g. `:kmpuiviews:jvmTest` | `unit_tests` (`TASKS` input) |
 | `run_tests`                                                | `true` / `false`                                    | Whether `unit_tests` runs    |
 | `full`                                                     | `true` / `false`                                    | Whether `module_graph` runs  |
@@ -184,7 +186,7 @@ The script checks each changed file against these in order. The first match wins
 | `.github/workflows/<app>_build.yaml`                                                   | That app only                         |
 | `.github/workflows/unit_tests.yaml`                                                    | All unit tests except iOS             |
 | `iosApp/*`, `scripts/ios/*`, `.github/workflows/ios_*.yaml`                            | All three iOS apps; `ios_check.yaml` also runs all iOS tests |
-| `.github/scripts/upload-ios-assets.sh`                                                 | iOS script tests only, no app         |
+| `.github/scripts/upload-ios-assets.sh`                                                 | iOS script tests only (`ios_scripts`), no app |
 | A module's `.gitignore`                                                                | Ignored                               |
 | A file inside a module                                                                 | Classified by source set (below)      |
 | Anything else (root files, `app/`, `animeworldtv/`)                                    | Ignored: CI doesn't build them        |
@@ -200,7 +202,7 @@ Inside a module, the source set decides:
   `src/androidTest*` is ignored (instrumented tests don't run in CI), everything else is Android.
 - **Test source sets** (`commonTest`, `jvmTest`, `androidHostTest`, `iosTest`) run that module's
   tests and build no apps. An iOS test task is left out when its module has no test files for iOS.
-- **ProGuard files** (`*.pro`) count as Android only.
+- **ProGuard files** (`*.pro`) outside `src/` count as Android only in a module that has Android.
 - **Other files outside `src/`** (Room schemas, for example) count as every platform the module has.
 
 Any change to a `.kt` file also runs `:navgraph:jvmTest`, because its `RepoGraphTest` scans every
