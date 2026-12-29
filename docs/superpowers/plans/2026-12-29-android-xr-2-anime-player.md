@@ -19,7 +19,7 @@
 - Changing space keeps the position, speed, tracks, volume and play state. Playback isn't restarted.
 - Nothing covers the video while it plays.
 - The way back to Home Space is always visible.
-- Screen: 1500 x 844 dp, set back 260 dp, for Large. All sizes are starting points; Task 1 measures them at the system's later scale, 2.008.
+- Screen: 1500 x 844 dp, set back 700 dp, for Large. Sizes and places are the ones in "Findings from Task 1", measured at the system's later scale, 2.008. **Where a task and the findings differ, the findings win.**
 - One compact control arrangement for all three player styles. It stays visible and has no timer.
 - `VideoPlayerActivity` (local files opened from outside) stays flat.
 - CI runs only `jvmTest` and `testAndroidHostTest`, so logic worth testing goes in shared modules.
@@ -50,7 +50,7 @@
 | `A/commonMain/.../videoplayer/spatial/SpatialPlayerSettings.kt` | `ScreenSize`, saved settings |
 | `A/commonMain/.../StorageHolder.kt` | Clears only what belongs to one episode |
 | `kmpuiviews/xr/.../xr/XrScene.kt` | `LocalXrScene`: registers content for the one `Subspace` |
-| `kmpuiviews/xr/.../xr/XrVideoSurface.kt` | A `SpatialExternalSurface` that hands over its `Surface` |
+| `kmpuiviews/xr/.../xr/XrVideoSurface.kt` | A `SurfaceEntity` of a fixed pixel size that hands over its `Surface` |
 | `animeworld/src/main/java/com/programmersbox/animeworld/xr/XrPlayer.kt` | Lays out screen, subtitles, controls, episodes |
 
 ---
@@ -113,7 +113,8 @@ fun StorageHolder.clear(episode: NowPlaying?, storage: KmpStorage?)  // only if 
 
 **Files:**
 - Create: `XrScene.kt`, `XrVideoSurface.kt`
-- Modify: `XrSpatialRoot.kt`, `ProvideSpatialLayout.kt`
+- Modify: `XrSpatialRoot.kt`, `ProvideSpatialLayout.kt`, `SpatialLayout.kt`, `SpatialSlots.kt`, `PanelStage.kt`
+- Test: additions to `SpatialSlotsTest.kt` and `PanelStageTest.kt`
 
 **Interfaces:**
 - Produces:
@@ -125,14 +126,27 @@ fun StorageHolder.clear(episode: NowPlaying?, storage: KmpStorage?)  // only if 
 }
 val LocalXrScene: ProvidableCompositionLocal<XrScene?>   // null outside Full Space
 
+/** The surface always has [pixels] pixels, whatever its size in space. */
 @Composable @SubspaceComposable
-fun XrVideoSurface(modifier: SubspaceModifier, onSurface: (Surface?) -> Unit)  // null once it is gone
+fun XrVideoSurface(
+    pixels: IntSize,
+    modifier: SubspaceModifier,
+    onCreated: (Surface, IntSize) -> Unit,
+    onDestroyed: (Surface) -> Unit,   // the surface is still valid during the call
+)
+
+/** A flat panel for scene content. Its content is disposed when it leaves, like a side panel's. */
+@Composable @SubspaceComposable
+fun XrScenePanel(modifier: SubspaceModifier, content: @Composable () -> Unit)
 ```
 
+- `SpatialLayout.Panels` gains `lowered: Dp = 0.dp`, how far the window sits below the center.
+
 - [ ] **Step 1: Draw it in `XrSpatialRoot`**, in the same `Subspace` as the window and side panels, with the locals of the screen that registered it. It fades in and out with the side panels.
-- [ ] **Step 2: Empty it when it leaves.** Removed panels keep running in this library version (see plan 1's findings), and `onSurface(null)` must be called before the surface is destroyed.
-- [ ] **Step 3: Check on `otaku_xr`** that Browse, Details and the space switch are unchanged in all three apps.
-- [ ] **Step 4: Commit.** `feat: let a screen draw in the shared Subspace`
+- [ ] **Step 2: Empty it when it leaves.** Removed panels keep running in this library version (see plan 1's findings), and `onDestroyed` must be called before the surface is destroyed. Set the entity's pixel dimensions before `onCreated`.
+- [ ] **Step 3: Lower the window.** Test first: `lowered` follows the registration, and is 0 while leaving. The window goes back to the center before `requestHomeSpace()` is called, and is lowered again after entering; the request waits for that. Find the shortest wait that is safe. Check five round trips, and also leaving with the system's own button.
+- [ ] **Step 4: Check on `otaku_xr`** that Browse, Details and the space switch are unchanged in all three apps.
+- [ ] **Step 5: Commit.** `feat: let a screen draw in the shared Subspace`
 
 ### Task 4: The episode on its own screen
 
@@ -150,7 +164,10 @@ interface SpatialPlayer { @Composable fun Content(state: SpatialPlayerState) }
 val LocalSpatialPlayer: ProvidableCompositionLocal<SpatialPlayer?>
 
 /** Where the picture goes. Clearing an output that isn't the current one does nothing. */
-class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun clear(surface: Surface) }
+class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface, pixels: IntSize); fun clear(surface: Surface) }
+
+/** The picture's shape from the selected video track; `player.videoSize` stays empty with upscaling. */
+fun Tracks.videoAspectRatio(): Float?
 ```
 
 - [ ] **Step 1: Write the failing tests.**
@@ -164,7 +181,8 @@ class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun c
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Split `VideoPlayerContent`.** What both players need (attributes, events, cast, analytics, stopping in the background, hiding the nav bar) stays above the split. Below it is either today's `Box`, unchanged, or `LocalSpatialPlayer.current.Content(state)`.
-- [ ] **Step 4: Lay out `XrPlayer`.** The screen as in the constraints. The window shrinks to the control bar with `LocalSpatialLayout.Panels`, 80 dp below the screen. Until Task 5 it holds play, pause and Back.
+- [ ] **Step 4: Lay out `XrPlayer`** at Medium: screen, and a 900 x 180 dp window lowered by 385 dp with `LocalSpatialLayout.Panels`. The surface has 2560 x 1440 pixels, and both it and its quad are fitted to the video's shape. Until Task 5 the window holds play, pause and Back.
+- [ ] **Step 4b: Stop in `onStop`, also in Full Space,** where the surface outlives the background and the sound would go on. `VideoPlayerActivity` skips its landscape request and brightness on XR devices.
 - [ ] **Step 5: Run the tests again.** Expected: PASS.
 - [ ] **Step 6: Check on `otaku_xr`.** Enter and leave Full Space while playing, paused, buffering and right at the end; background and return; `am kill` and restore. There is no moment without a way back.
 - [ ] **Step 7: Commit.** `feat(anime): play episodes on a screen of their own in Full Space`
@@ -191,7 +209,7 @@ class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun c
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Implement.** Two rows: title and seek bar; buttons. Volume uses the same music stream as the swipe does today, and the level from before is restored on leaving, as today.
-- [ ] **Step 4: Float Back and the space switch** off the start edge with `FloatingBar(SpatialEdge.Start)`. `XrSpatialRoot` also draws a bar with the switch above the window, where it would cover the screen: let a screen say that it brings its own switch.
+- [ ] **Step 4: Put Back beside the space switch** with `FloatingBar(SpatialEdge.Top)`. That bar sits between the window and the screen and covers neither.
 - [ ] **Step 5: Run the tests again.** Expected: PASS.
 - [ ] **Step 6: Commit.** `feat(anime): add player controls for Full Space`
 
@@ -201,9 +219,9 @@ class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun c
 - Modify: `XrPlayer.kt`, `SpatialPlayer.kt`
 - Test: `A/androidHostTest/.../videoplayer/UpscalingSizeTest.kt`
 
-- [ ] **Step 1: Subtitles.** The same `SubtitleView`, styling and `raisable()` cues, on a transparent panel just in front of the lower part of the screen. It takes no input.
-- [ ] **Step 2: Upscaling.** The chain gets the video surface's size instead of the window's. There is no wipe. Hide the button if Task 1 found that it can't work.
-- [ ] **Step 3: Menus.** Subtitle, upscaling and cast menus open as `SpatialPopup` or `SpatialDialog`, with today's contents. Back closes the menu first.
+- [ ] **Step 1: Subtitles.** `SubtitleOverlay` on a transparent panel of the picture's fitted size, 20 dp in front of it.
+- [ ] **Step 2: Upscaling.** The chain gets the video surface's pixel size instead of the window's. There is no wipe.
+- [ ] **Step 3: Menus.** Subtitle, upscaling and cast menus open as `SpatialPopup` below the picture, at most 256 dp high and scrolling, with today's contents taken out of their Material dropdowns and sheets. Back closes the menu first. `:animeworld:shared` draws them through a slot that `XrPlayer` fills, since it has no XR types.
 - [ ] **Step 4: Write and run the test** `a_new_output_size_reinstalls_the_chain`. Expected: PASS.
 - [ ] **Step 5: Check on `otaku_xr`** with a sidecar subtitle, an embedded one, and none; the raise setting; every upscaling mode, playing and paused; and changing each choice in one space and reading it in the other.
 - [ ] **Step 6: Commit.** `feat(anime): bring subtitles, upscaling and menus into Full Space`
@@ -230,7 +248,7 @@ class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun c
 ```
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement the list**, in the order Details shows it. The scroll position lives in the screen, because state in a side panel is lost.
+- [ ] **Step 3: Implement the list**, in the order Details shows it, on an `XrScenePanel` at the place the findings give for the screen size. The scroll position lives in the screen, because state in a side panel is lost.
 - [ ] **Step 4: Load through the existing `EpisodeLoader`.** Pause the current episode. Its overlay needs room for choosing a source, so the window grows to 620 x 700 dp while the loader has a state *(my call: the video is paused then, so covering part of it is fine)*. On cancel or failure the window shrinks back and the old episode can go on.
 - [ ] **Step 5: Replace the player instead of stacking another.** Back from the new episode leads to Details, not to the last episode. History and the visit count are recorded as they are from Details.
 - [ ] **Step 6: No panel without a show**, as with downloaded episodes from the Videos screen.
@@ -252,13 +270,16 @@ class PlayerOutput(player: () -> ExoPlayer?) { fun show(surface: Surface); fun c
 ```kotlin
 @Test fun player_settings_keep_their_defaults_and_choices()
 @Test fun the_dim_row_shows_only_in_animeworld()
-@Test fun the_room_dims_while_playing_and_comes_back()        // paused, left, or setting off
+@Test fun the_room_dims_while_playing_and_brightens_on_pause()
+@Test fun opening_and_leaving_the_player_each_change_the_environment_once()
+@Test fun pausing_never_uses_full_opacity()        // 1.0 blacks out the video
+@Test fun turning_the_setting_off_brings_the_room_back()
 @Test fun a_virtual_scene_is_not_dimmed()
 ```
 
 - [ ] **Step 2: Run them.** Expected: FAIL.
 - [ ] **Step 3: Screen size and side panel** are buttons in the control bar. The screen's size change is animated and keeps its center.
-- [ ] **Step 4: Dimming** goes through the same code that applies the surroundings, so the two never fight over the passthrough value. Passthrough goes to 0.3 *(my call, to be judged on a headset)*. The system fades each change, so a pause shorter than 1.5 s changes nothing.
+- [ ] **Step 4: Dimming** goes through the same code that applies the surroundings, so the two never fight over the passthrough value. Opening the player sets the black environment and 0.99 once, which blacks out the view for about a second, best together with the space change. While it is open, passthrough moves smoothly between 0.99 (paused) and 0.3 (playing) *(my call, to be judged on a headset)*. Leaving restores the surroundings once. `xrDimWhileWatching` lives in core beside `xrSurroundings`, because the settings module can't see `:animeworld:shared`.
 - [ ] **Step 5: The settings group** counts its rows from a list instead of by hand, and gains "Dim the room while watching". Search finds it.
 - [ ] **Step 6: Run the tests again.** Expected: PASS.
 - [ ] **Step 7: Commit.** `feat(anime): choose the screen size and dim the room`
