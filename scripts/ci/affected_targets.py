@@ -48,6 +48,7 @@ FULL_BUILD = [
     "ci/*",
     "scripts/ci/*",
     ".github/workflows/build_check.yaml",
+    ".github/workflows/push_check.yaml",
 ]
 
 # A build recipe changed: build what it builds.

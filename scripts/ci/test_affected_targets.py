@@ -112,7 +112,8 @@ class AffectedTargetsTest(unittest.TestCase):
     def test_build_logic_is_full(self):
         for path in ["gradle/libs.versions.toml", "buildSrc/src/main/kotlin/AppInfo.kt",
                      "kmpuiviews/build.gradle.kts", "settings.gradle.kts", "scripts/ci/affected_targets.py",
-                     "ci/module-graph.json", ".github/workflows/build_check.yaml"]:
+                     "ci/module-graph.json", ".github/workflows/build_check.yaml",
+                     ".github/workflows/push_check.yaml"]:
             r = run(path)
             self.assertTrue(r.full, path)
             self.assertEqual(r.targets, ANDROID | DESKTOP | IOS, path)
@@ -317,6 +318,13 @@ class AffectedTargetsTest(unittest.TestCase):
             with mock.patch.object(at, "REPO_ROOT", Path(tmp)):
                 files = at.changed_files("HEAD~1", "HEAD")
             self.assertEqual(set(files), {str(p.relative_to(tmp)) for p in (old, new, gone, accented)})
+
+    def test_push_check_uses_every_output(self):
+        """Each app has a job that push_check.yaml starts from the script's output of the same name."""
+        workflow = (at.REPO_ROOT / ".github/workflows/push_check.yaml").read_text()
+        for key in [*GRAPH.targets, "test_tasks", "run_tests", "ios_test_tasks"]:
+            self.assertIn(f"{key}: ${{{{ steps.affected.outputs.{key} }}}}", workflow)
+            self.assertIn(f"needs.changes.outputs.{key}", workflow.split("\n  mangaworld:\n", 1)[1])
 
     def test_bad_ref_fails_open(self):
         import contextlib

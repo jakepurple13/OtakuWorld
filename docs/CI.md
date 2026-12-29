@@ -9,15 +9,27 @@ affect.
 |--------------------------------------|----------------------------------------------|------------------------------------------------------|-------------------------|
 | PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop, iOS simulator) | Only affected test tasks |
 | Manual run of `build_check.yaml`     | `build_check.yaml`                           | Apps whose checkbox is ticked                        | None                    |
-| Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                               | All                     |
+| Push or merge to `develop`           | `push_check.yaml`                            | Only affected app targets, all flavors, and their IPAs | Only affected test tasks |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
-Pushes to `develop`, nightlies and `vX.Y.Z` tags also build the iOS IPAs. See [iOS IPAs](#ios-ipas).
+Pushes to `develop` that affect an iOS app, nightlies and `vX.Y.Z` tags also build the iOS IPAs. See
+[iOS IPAs](#ios-ipas).
 
 PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` at all.
 
-iOS tests run only on PRs that can affect them. `unit_tests.yaml`, which the other triggers use, runs on
-Linux and leaves them out.
+iOS tests run on PRs and pushes to `develop` that can affect them. `unit_tests.yaml` runs on Linux and
+leaves them out, so nightlies and tags don't run them.
+
+## What a push to `develop` builds
+
+The same rules as for a PR, below, applied to everything since the last push whose run passed. That is
+not always the push before it: a new push cancels the run before it, and a run can fail. What such a
+run missed is built by the next one. When there is no passed run, or its commit is gone, everything is
+built. A push that only changes docs builds nothing.
+
+An IPA build that fails doesn't fail the run, so the next push doesn't repeat it. The nightly does.
+
+To build an app without a change, open **Actions › Android Push Workflow › Run workflow**.
 
 ## What a PR builds
 
@@ -66,10 +78,14 @@ change in `mihonsupport`, `aniyomi` or `cloudstream` starts no macOS job.
 
 ## iOS on pull requests
 
-The `ios` job runs on a macOS runner with a 90 minute limit, and every step has its own shorter
+The `ios` job runs on a macOS runner with a 180 minute limit, and every step has its own shorter
 limit. It uses the Xcode version in `XCODE_VERSION` and an iPhone simulator that has that Xcode's SDK
-version. A new run for the same PR cancels the old one. PR runs read the Gradle and Kotlin/Native
-caches and don't save them.
+version. A new run for the same PR cancels the old one.
+
+Most of the time of a first run goes into compiling the libraries (Compose, for example) for the
+simulator. The Kotlin/Native cache keeps them. Pushes to `develop` save it, and every PR can read it. A
+PR saves one only when there is none to read, and only that PR can use it. The runner has 7 GB of
+memory, so the job gives Gradle a smaller heap than `gradle.properties` does.
 
 ## iOS IPAs
 
