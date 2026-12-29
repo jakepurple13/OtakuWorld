@@ -25,8 +25,6 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.printLogs
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.createDirectories
-import io.github.vinceglb.filekit.exists
 import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -343,7 +341,6 @@ class OtakuCustomListViewModel(
         runCatching {
             viewModelScope.launch {
                 runCatching {
-                    if (!document.exists()) document.createDirectories()
                     customList
                         ?.let { listOf(it) }
                         ?.let { Json.encodeToString(it) }

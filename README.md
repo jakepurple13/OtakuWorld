@@ -10,7 +10,7 @@ English | [中文](README-zh.md)
 
 <p align="center">
   <b>Read manga, watch anime, and read novels.</b><br/>
-  Free apps for Android, Android TV, and Desktop, with your favorites, history, and lists kept in one place.
+  Free apps for Android, Android TV, Desktop, iPhone, and iPad, with your favorites, history, and lists kept in one place.
 </p>
 
 <p align="center">
@@ -34,10 +34,14 @@ English | [中文](README-zh.md)
 
 | | App | What it does | Runs on |
 |---|---|---|---|
-| <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld** | Read manga with a list or page-by-page reader. Download chapters to read offline. Uses [Mihon](https://mihon.app/)/Tachiyomi extensions. | Android, Windows, macOS, Linux |
-| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld** | Stream and download anime with a built-in player, subtitles, and Chromecast. Uses [Aniyomi](https://aniyomi.org/) extensions and [CloudStream](https://github.com/recloudstream/cloudstream) plugins. | Android, Windows, macOS, Linux |
+| <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld** | Read manga with a list or page-by-page reader. Download chapters to read offline. Uses [Mihon](https://mihon.app/)/Tachiyomi extensions. | Android, Windows, macOS, Linux, iOS ¹ |
+| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld** | Stream and download anime with a built-in player, subtitles, and Chromecast. Uses [Aniyomi](https://aniyomi.org/) extensions and [CloudStream](https://github.com/recloudstream/cloudstream) plugins. | Android, Windows, macOS, Linux, iOS ¹ |
 | <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld TV** | AnimeWorld for your TV, made for the remote. Link your phone to set it up, or your phone or computer to play on it and type. | Android TV, Google TV |
-| <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. Uses [LNReader](https://github.com/lnreader/lnreader) plugins. | Android, Windows, macOS, Linux |
+| <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. Uses [LNReader](https://github.com/lnreader/lnreader) plugins. | Android, Windows, macOS, Linux, iOS ¹ |
+
+¹ The iOS apps are sideloaded, use only JavaScript and TypeScript extensions, and are missing
+several features, including anime playback and downloads. They haven't been tested on a real device.
+See [iPhone & iPad](https://jakepurple13.github.io/OtakuWorld/setup/ios/).
 
 The apps don't include any sources. You add sources as extensions from the in-app **Extensions**
 screen. See [Extensions](https://jakepurple13.github.io/OtakuWorld/extensions/) on the help site.
@@ -48,6 +52,7 @@ screen. See [Extensions](https://jakepurple13.github.io/OtakuWorld/extensions/) 
    Android uses the `.apk`; Desktop has a ZIP for macOS, an installer for Windows, and an AppImage
    for Linux. [Which file do I need?](https://jakepurple13.github.io/OtakuWorld/install/)
    For a TV, see [AnimeWorld TV setup](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/).
+   On iPhone and iPad, follow [iPhone & iPad](https://jakepurple13.github.io/OtakuWorld/setup/ios/).
 2. **Add extensions** from the Extensions screen so you have something to browse.
    [How](https://jakepurple13.github.io/OtakuWorld/extensions/)
 3. **Optional: sync** favorites and history between devices with your own free Supabase project.
@@ -119,7 +124,7 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 
 ## Features
 
-**In every app**
+**In every app** (not all of these are on iOS yet)
 
 - Get notified when a favorite has new chapters or episodes
 - Favorites, custom lists, notes, and history, with full-text search
@@ -239,6 +244,9 @@ Desktop apps:
 ./gradlew :novelworld:desktop:run
 ```
 
+iOS apps need a Mac with Xcode. Open `iosApp/OtakuWorld.xcodeproj` and run the `MangaWorld`,
+`AnimeWorld`, or `NovelWorld` scheme. Gradle leaves iOS out unless you pass `-Potaku.includeIos=true`.
+
 The build uses Kotlin 2.4.20, Gradle 9.7.1, and Java 21.
 
 ## Project layout
@@ -248,8 +256,9 @@ The build uses Kotlin 2.4.20, Gradle 9.7.1, and Java 21.
 | `kmpmodels` | The source plugin contract (`KmpApiService`, item/info/chapter models) |
 | `kmpuiviews` | Shared Compose Multiplatform UI, ViewModels, and navigation |
 | `mihonsupport` | Mihon extension runtime and loader |
-| `mangaworld`, `animeworld`, `novelworld` | Each app, with `:shared` and `:desktop` submodules |
+| `mangaworld`, `animeworld`, `novelworld` | Each app, with `:shared`, `:desktop`, and `:ios` submodules |
 | `animeworldtv` | AnimeWorld for Android TV |
+| `iosApp` | The Xcode project for the three iOS apps |
 
 More detail: [Multiplatform Roadmap](Multiplatform%20Roadmap.md) ·
 [Writing a JS/TS extension](docs/js_ts_extension.md) ·

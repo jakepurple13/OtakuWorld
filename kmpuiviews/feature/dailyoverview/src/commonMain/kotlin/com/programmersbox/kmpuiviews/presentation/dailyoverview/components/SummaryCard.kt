@@ -46,7 +46,7 @@ fun SummaryCard(
     summary: SummaryState,
     needsSetup: Boolean,
     onRegenerate: () -> Unit,
-    onSetUp: () -> Unit,
+    onSetUp: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val generating = summary is SummaryState.Loading || summary is SummaryState.Streaming
@@ -96,7 +96,7 @@ fun SummaryCard(
                                 SummaryState.Loading -> ""
                             }
                         )
-                        if (needsSetup && body is SummaryState.Done) {
+                        if (needsSetup && onSetUp != null && body is SummaryState.Done) {
                             AssistChip(
                                 onClick = onSetUp,
                                 label = { Text(stringResource(Res.string.do_set_up_ai)) },

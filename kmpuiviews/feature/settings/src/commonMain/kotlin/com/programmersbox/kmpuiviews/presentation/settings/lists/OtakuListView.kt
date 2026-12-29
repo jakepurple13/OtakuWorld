@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -53,7 +54,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.resolvedCoverImageUrl
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheet
@@ -68,12 +71,10 @@ import com.programmersbox.kmpuiviews.utils.printLogs
 import com.programmersbox.kmpuiviews.utils.rememberBiometricPrompting
 import com.programmersbox.kmpuiviews.utils.toLocalDateTime
 import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.createDirectories
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
-import io.github.vinceglb.filekit.exists
 import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,8 @@ import otakuworld.kmpuiviews.generated.resources.create_new_list
 import otakuworld.kmpuiviews.generated.resources.custom_list_updated_at
 import otakuworld.kmpuiviews.generated.resources.custom_lists_title
 import otakuworld.kmpuiviews.generated.resources.delete_list_title
+import otakuworld.kmpuiviews.generated.resources.done
+import otakuworld.kmpuiviews.generated.resources.import_import_list
 import otakuworld.kmpuiviews.generated.resources.list_name
 import otakuworld.kmpuiviews.generated.resources.update_list_name_title
 import kotlin.uuid.ExperimentalUuidApi
@@ -110,18 +113,20 @@ fun OtakuListView(
     OtakuListView(
         customLists = viewModel.customLists,
         moods = moods,
-        navigateDetail = {
-            if (it.item.useBiometric) {
-                biometric.authenticate(
-                    title = "Authentication required",
-                    subtitle = "In order to view ${it.item.name}, please authenticate",
-                    negativeButtonText = "Never Mind",
-                    onAuthenticationSucceeded = { navActions.customList(it) },
-                    onAuthenticationFailed = {}
-                )
-            } else {
-                navActions.customList(it)
-            }
+        navigateDetail = { list ->
+            viewModel.open(
+                list = list,
+                authenticate = { onSuccess ->
+                    biometric.authenticate(
+                        title = "Authentication required",
+                        subtitle = "In order to view ${list.item.name}, please authenticate",
+                        negativeButtonText = "Never Mind",
+                        onAuthenticationSucceeded = onSuccess,
+                        onAuthenticationFailed = {}
+                    )
+                },
+                navigate = { navActions.customList(it) },
+            )
         }
     )
 }
@@ -133,6 +138,7 @@ fun OtakuListView(
     customItem: CustomList? = null,
     moods: Map<String, ListMoods> = emptyMap(),
     navigateDetail: (CustomList) -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navController = LocalNavActions.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -199,9 +205,9 @@ fun OtakuListView(
                 actions = {
                     IconButton(
                         onClick = { pickDocumentLauncher.launch() }
-                    ) { Icon(Icons.Default.FileDownload, null) }
+                    ) { Icon(Icons.Default.FileDownload, stringResource(Res.string.import_import_list)) }
 
-                    IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, null) }
+                    IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, stringResource(Res.string.create_new_list)) }
                 },
                 scrollBehavior = scrollBehavior
             )
@@ -253,12 +259,12 @@ fun OtakuListView(
                                             IconButton(
                                                 onClick = { showAdd = true },
                                                 enabled = currentName != it.item.name
-                                            ) { Icon(Icons.Default.Check, null) }
+                                            ) { Icon(Icons.Default.Check, stringResource(Res.string.done)) }
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 },
-                                leadingContent = if (it.item.useBiometric) {
+                                leadingContent = if (it.item.isLocked(features)) {
                                     null
                                 } else {
                                     {
@@ -300,22 +306,23 @@ fun OtakuListView(
                             )
                         }
 
-                        OptionsItem(
-                            "Requires Biometric",
-                            onClick = { updateBiometric(!it.item.useBiometric) },
-                            trailingContent = {
-                                Switch(
-                                    checked = it.item.useBiometric,
-                                    onCheckedChange = { useBiometric -> updateBiometric(useBiometric) }
-                                )
-                            }
-                        )
+                        if (features.biometrics) {
+                            OptionsItem(
+                                "Requires Biometric",
+                                onClick = { updateBiometric(!it.item.useBiometric) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = it.item.useBiometric,
+                                        onCheckedChange = { useBiometric -> updateBiometric(useBiometric) }
+                                    )
+                                }
+                            )
+                        }
 
                         fun writeToFile(document: PlatformFile) {
                             runCatching {
                                 scope.launch {
                                     runCatching {
-                                        if (!document.exists()) document.createDirectories()
                                         listOf(it)
                                             .let { Json.encodeToString(it) }
                                             .let { document.writeString(it) }
@@ -370,7 +377,7 @@ fun OtakuListView(
                                 null
                             )
                         }
-                    } else if (it.item.useBiometric) {
+                    } else if (it.item.isLocked(features)) {
                         {
                             Icon(
                                 Icons.Default.NoAdultContent,
@@ -392,7 +399,7 @@ fun OtakuListView(
                             )
                         }
                     },
-                    supportingContent = if (it.item.useBiometric) {
+                    supportingContent = if (it.item.isLocked(features)) {
                         null
                     } else {
                         val listMoods = moods[it.item.uuid]?.all.orEmpty()

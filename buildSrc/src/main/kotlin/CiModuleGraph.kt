@@ -23,6 +23,11 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
+import org.jetbrains.kotlin.konan.target.KonanTarget
+import java.io.File
 
 /*
  * Writes ci/module-graph.json, which scripts/ci/affected_targets.py reads to decide which CI
@@ -30,11 +35,13 @@ import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
  * for, and which modules sit on the runtime classpath of each app target and each unit-test task.
  *
  * Run it with CI=true so the graph matches what CI configures (settings.gradle.kts and some
- * build files leave modules and KSP processors out on CI):
+ * build files leave modules and KSP processors out on CI), and with the iOS targets, which are
+ * opt-in. Nothing here is compiled for iOS, so Linux writes the same graph as macOS:
  *
- *   CI=true ./gradlew ciModuleGraph           rewrite ci/module-graph.json
- *   CI=true ./gradlew ciModuleGraph --check   fail if the committed file is out of date
+ *   CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph           rewrite ci/module-graph.json
+ *   CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph --check   fail if it is out of date
  */
+private const val CI_GRAPH_COMMAND = "CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph"
 
 /** App targets CI builds: output key -> (project path, platform). */
 private val ciTargets = mapOf(
@@ -45,6 +52,9 @@ private val ciTargets = mapOf(
     "mangaworld_desktop" to (":mangaworld:desktop" to "desktop"),
     "animeworld_desktop" to (":animeworld:desktop" to "desktop"),
     "novelworld_desktop" to (":novelworld:desktop" to "desktop"),
+    "mangaworld_ios" to (":mangaworld:ios" to "ios"),
+    "animeworld_ios" to (":animeworld:ios" to "ios"),
+    "novelworld_ios" to (":novelworld:ios" to "ios"),
 )
 
 /** Runtime classpath CI builds for Android apps (the noFirebase release APK). */
@@ -55,11 +65,12 @@ private const val TV_APP = ":animeworldtv"
 private const val TV_TEST_TASK = "testNoFirebaseDebugUnitTest"
 private const val TV_TEST_CLASSPATH = "noFirebaseDebugUnitTestRuntimeClasspath"
 
-/** Test tasks the unit_tests workflow runs, with the platform each one exercises. */
+/** Test tasks the unit_tests and ios_check workflows run, with the platform each one exercises. */
 private val ciTestTasks = mapOf(
     "jvmTest" to "desktop",
     "testAndroidHostTest" to "android",
     TV_TEST_TASK to "android",
+    "iosSimulatorArm64Test" to "ios",
 )
 
 fun Project.registerCiModuleGraph() {
@@ -87,6 +98,7 @@ fun Project.registerCiModuleGraph() {
             if (sub.path == TV_APP) {
                 tvTestClasspath.set(sub.ciClasspath(sub.provider { TV_TEST_CLASSPATH }))
             }
+            iosTestClasspath.set(sub.ciClasspath(sub.provider { sub.ciIosConfiguration("test") }))
             output.set(sub.layout.buildDirectory.file("ci/module-graph-part.json"))
         }
     }
@@ -96,6 +108,7 @@ fun Project.registerCiModuleGraph() {
         partFiles.from(parts.map { p -> p.flatMap { it.output } })
         targets.set(ciTargets.mapValues { "${it.value.first}|${it.value.second}" })
         ciEnvironment.set(providers.environmentVariable("CI").orElse(""))
+        includeIos.set(AppInfo.includeIos(root))
         graphFile.set(root.layout.projectDirectory.file("ci/module-graph.json"))
     }
 }
@@ -106,22 +119,31 @@ private fun Project.ciKind(): String = when {
     else -> "other"
 }
 
-/** Source set name -> "main|android,desktop" or "test|desktop". Only KMP modules have entries. */
+private fun KotlinTarget.ciPlatform(): String? = when {
+    platformType == KotlinPlatformType.androidJvm -> "android"
+    platformType == KotlinPlatformType.jvm -> "desktop"
+    this is KotlinNativeTarget && konanTarget.family == Family.IOS -> "ios"
+    else -> null // not built in CI
+}
+
+/**
+ * Source set name -> "main|android,desktop" or "test|desktop". Only KMP modules have entries. A
+ * folder under src/ that a build file adds to source sets of another name, such as
+ * src/jvmAndroidShared, has an entry too.
+ */
 private fun Project.ciSourceSets(): Map<String, String> {
     val kotlin = extensions.findByType(KotlinMultiplatformExtension::class.java) ?: return emptyMap()
     val main = sortedMapOf<String, MutableSet<String>>()
     val test = sortedMapOf<String, MutableSet<String>>()
     kotlin.targets.forEach { target ->
-        val platform = when (target.platformType) {
-            KotlinPlatformType.androidJvm -> "android"
-            KotlinPlatformType.jvm -> "desktop"
-            else -> null // iOS and others are not built in CI
-        }
+        val platform = target.ciPlatform()
         target.compilations.forEach { compilation ->
             val bucket = if (compilation.name == "main") main else test
             compilation.allKotlinSourceSets.forEach { ss ->
-                val platforms = bucket.getOrPut(ss.name) { sortedSetOf() }
-                if (platform != null) platforms += platform
+                (ss.kotlin.srcDirs.mapNotNull { it.ciSourceFolder(projectDir) } + ss.name).forEach { name ->
+                    val platforms = bucket.getOrPut(name) { sortedSetOf() }
+                    if (platform != null) platforms += platform
+                }
             }
         }
     }
@@ -132,6 +154,11 @@ private fun Project.ciSourceSets(): Map<String, String> {
     return result
 }
 
+/** The folder under src/ that holds this source folder, or null when it is somewhere else, such as build/. */
+private fun File.ciSourceFolder(projectDir: File): String? =
+    relativeToOrNull(projectDir)?.invariantSeparatorsPath?.split("/")
+        ?.takeIf { it.size > 2 && it[0] == "src" }?.get(1)
+
 /** KSP processor project -> platforms whose generated code it feeds in this module ("android,desktop"). */
 private fun Project.ciProcessors(): Map<String, String> {
     val result = sortedMapOf<String, MutableSet<String>>()
@@ -140,8 +167,9 @@ private fun Project.ciProcessors(): Map<String, String> {
             config.name == "ksp" -> listOf("android") // plain Android module
             config.name.startsWith("kspJvm") -> listOf("desktop")
             config.name.startsWith("kspAndroid") -> listOf("android")
-            config.name.startsWith("kspCommonMain") -> listOf("android", "desktop")
-            else -> emptyList() // iOS
+            config.name.startsWith("kspIos") -> listOf("ios")
+            config.name.startsWith("kspCommonMain") -> listOf("android", "desktop", "ios")
+            else -> emptyList()
         }
         config.dependencies.withType(ProjectDependency::class.java).forEach { dep ->
             result.getOrPut(dep.path) { sortedSetOf() } += platforms
@@ -152,6 +180,7 @@ private fun Project.ciProcessors(): Map<String, String> {
 
 private fun Project.ciAppConfiguration(platform: String): String? = when (platform) {
     "android" -> ANDROID_APP_CLASSPATH
+    "ios" -> ciIosConfiguration("main")
     else -> extensions.findByType(KotlinMultiplatformExtension::class.java)
         ?.targets?.firstOrNull { it.platformType == KotlinPlatformType.jvm }
         ?.compilations?.findByName("main")?.runtimeDependencyConfigurationName
@@ -179,6 +208,17 @@ private fun Project.ciTestConfiguration(taskName: String, platformType: KotlinPl
         ?.takeIf { configurations.findByName(it) != null }
         ?: compilations.findByName("main")?.runtimeDependencyConfigurationName
 }
+
+/**
+ * What an iOS compilation links, or null when the module has no iOS target. Native compilations have
+ * no runtime classpath: the libraries they compile against include transitive ones, and the linker
+ * takes the same list. The simulator and device targets have the same project dependencies.
+ */
+private fun Project.ciIosConfiguration(compilation: String): String? =
+    extensions.findByType(KotlinMultiplatformExtension::class.java)
+        ?.targets?.withType(KotlinNativeTarget::class.java)
+        ?.firstOrNull { it.konanTarget == KonanTarget.IOS_SIMULATOR_ARM64 }
+        ?.compilations?.findByName(compilation)?.compileDependencyConfigurationName
 
 private fun Project.ciClasspath(configurationName: Provider<String>): Provider<ResolvedComponentResult> =
     configurationName.flatMap { name ->
@@ -208,6 +248,7 @@ abstract class CiModuleGraphPartTask : DefaultTask() {
     @get:Input @get:Optional abstract val jvmTestClasspath: Property<ResolvedComponentResult>
     @get:Input @get:Optional abstract val androidHostTestClasspath: Property<ResolvedComponentResult>
     @get:Input @get:Optional abstract val tvTestClasspath: Property<ResolvedComponentResult>
+    @get:Input @get:Optional abstract val iosTestClasspath: Property<ResolvedComponentResult>
     @get:OutputFile abstract val output: RegularFileProperty
 
     @TaskAction
@@ -224,6 +265,12 @@ abstract class CiModuleGraphPartTask : DefaultTask() {
         }
         tvTestClasspath.orNull?.let {
             tests[TV_TEST_TASK] = mapOf("platform" to ciTestTasks.getValue(TV_TEST_TASK), "modules" to it.projectPaths())
+        }
+        iosTestClasspath.orNull?.let {
+            tests["iosSimulatorArm64Test"] = mapOf(
+                "platform" to ciTestTasks.getValue("iosSimulatorArm64Test"),
+                "modules" to it.projectPaths(),
+            )
         }
         val json = mapOf(
             "path" to projectPath.get(),
@@ -245,6 +292,7 @@ abstract class CiModuleGraphTask : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val partFiles: ConfigurableFileCollection
     @get:Input abstract val targets: MapProperty<String, String>
     @get:Input abstract val ciEnvironment: Property<String>
+    @get:Input abstract val includeIos: Property<Boolean>
     @get:Internal abstract val graphFile: RegularFileProperty
 
     @get:Input
@@ -259,7 +307,10 @@ abstract class CiModuleGraphTask : DefaultTask() {
     @TaskAction
     fun run() {
         if (ciEnvironment.get().isEmpty()) {
-            throw GradleException("Run with CI=true so the graph matches CI: CI=true ./gradlew ciModuleGraph")
+            throw GradleException("Run with CI=true so the graph matches CI: $CI_GRAPH_COMMAND")
+        }
+        if (!includeIos.get()) {
+            throw GradleException("Run with -Potaku.includeIos=true so the graph has the iOS apps: $CI_GRAPH_COMMAND")
         }
         val slurper = JsonSlurper()
         val parts = partFiles.files
@@ -285,7 +336,7 @@ abstract class CiModuleGraphTask : DefaultTask() {
         val file = graphFile.get().asFile
         if (checkOnly) {
             if (!file.exists() || file.readText() != text) {
-                throw GradleException("ci/module-graph.json is out of date. Run ./gradlew ciModuleGraph and commit the result.")
+                throw GradleException("ci/module-graph.json is out of date. Run $CI_GRAPH_COMMAND and commit the result.")
             }
             logger.lifecycle("ci/module-graph.json is up to date.")
         } else {

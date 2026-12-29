@@ -1,7 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists.imports
 
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -75,7 +75,7 @@ class ImportListViewModelTest {
             systemAlerter = SystemAlerter(),
             authManager = FakeAuthManager(),
         ),
-        savedStateHandle = SavedStateHandle(mapOf("uri" to uri, "route" to "import_list")),
+        screen = Screen.ImportListScreen(uri),
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -155,5 +155,15 @@ class ImportListViewModelTest {
         assertTrue(persistedList.list.all { it.uuid == persistedList.item.uuid })
         assertTrue(persistedList.list.any { it.url == "https://example.com/1" })
         assertTrue(persistedList.list.any { it.url == "https://example.com/2" })
+    }
+
+    @Test fun `a locked list stays locked`() = runTest {
+        val locked = CustomList(CustomListItem(uuid = "uuid-1", name = "Private", useBiometric = true), emptyList())
+        val vm = viewModel(writeJsonFile(Json.encodeToString(locked)).absolutePath)
+        awaitCondition { vm.importStatus !is ImportListStatus.Loading }
+
+        vm.importList("New Name")
+
+        assertTrue(database.listDao().getAllLists().first().single().item.useBiometric)
     }
 }

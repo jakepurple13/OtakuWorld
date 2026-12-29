@@ -55,7 +55,10 @@ import com.programmersbox.datastore.SourceLanguageOrder
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.goBack
 import sh.calvin.reorderable.ReorderableColumn
 
 /**
@@ -199,7 +202,7 @@ private fun OverrideContent(
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack)) }
         Text(group.name, style = MaterialTheme.typography.titleLarge)
     }
 

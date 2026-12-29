@@ -55,6 +55,7 @@ import com.programmersbox.kmpuiviews.utils.HeatMapWrapper
 import com.programmersbox.kmpuiviews.utils.KmpHeat
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
+import com.programmersbox.kmpuiviews.utils.hasHeatMap
 import com.programmersbox.supabaseintegration.auth.SupabaseUser
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -370,26 +371,28 @@ private fun HeatMapItem(
             }
         }
 
-        CategoryGroup {
-            item {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .animateContentSize()
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    HeatMapWrapper(
-                        data = state.heatMaps,
-                        onHeatClick = { heatItem = it },
-                    )
-                    heatItem?.let {
-                        Text(
-                            "Read/Watched ${it.data} on ${DateFormatItem.format(it.date)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (hasHeatMap) {
+            CategoryGroup {
+                item {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .animateContentSize()
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        HeatMapWrapper(
+                            data = state.heatMaps,
+                            onHeatClick = { heatItem = it },
                         )
+                        heatItem?.let {
+                            Text(
+                                "Read/Watched ${it.data} on ${DateFormatItem.format(it.date)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

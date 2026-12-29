@@ -26,6 +26,20 @@ subprojects {
             }
         }
     }
+    if (AppInfo.includeIos(project)) {
+        // On iOS kamel-image-default makes an HttpClient while the program loads. The linker orders that
+        // before or after Ktor's engine at random, and before means a crash on launch. The app gives
+        // Kamel its whole configuration anyway (see customKamelConfig), so iOS leaves that part out.
+        configurations.configureEach {
+            if (name.startsWith("iosArm64") || name.startsWith("iosSimulatorArm64")) {
+                resolutionStrategy.eachDependency {
+                    if (requested.group == "media.kamel" && requested.name == "kamel-image-default") {
+                        useTarget("media.kamel:kamel-image:${requested.version}")
+                    }
+                }
+            }
+        }
+    }
     // Compose compiler reports are opt-in: ./gradlew <task> -PcomposeCompilerReports=true
     // Written to <module>/build/compose_metrics, only for modules that apply the Compose compiler plugin.
     if (providers.gradleProperty("composeCompilerReports").orNull?.toBoolean() == true) {

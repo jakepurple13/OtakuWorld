@@ -11,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.CustomList
@@ -190,7 +189,7 @@ private fun ImportScreenPreview() {
         val vm: ImportFullListViewModel = viewModel {
             ImportFullListViewModel(
                 listRepository,
-                createSavedStateHandle()
+                Screen.ImportFullListScreen(uri = "")
             )
         }
         ImportFullListScreen(
@@ -206,7 +205,7 @@ private fun ImportListScreenPreview() {
         val listDao: ListDao = koinInject()
         val listRepository = koinInject<ListRepository>()
         val context: Context = LocalContext.current
-        val vm: ImportListViewModel = viewModel { ImportListViewModel(listRepository, createSavedStateHandle()) }
+        val vm: ImportListViewModel = viewModel { ImportListViewModel(listRepository, Screen.ImportListScreen(uri = "")) }
         ImportListScreen(
             listDao = listRepository,
             vm = vm

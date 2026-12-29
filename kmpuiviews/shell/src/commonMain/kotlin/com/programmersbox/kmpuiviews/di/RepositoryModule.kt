@@ -32,7 +32,7 @@ val repositories = module {
         )
     }
     singleOf(::FavoritesSearchRepository)
-    singleOf(::PrereleaseRepository)
+    single { PrereleaseRepository() }
     singleOf(::SetupRepository)
     singleOf(::DownloadReadMarker)
     includes(platformRepositories())

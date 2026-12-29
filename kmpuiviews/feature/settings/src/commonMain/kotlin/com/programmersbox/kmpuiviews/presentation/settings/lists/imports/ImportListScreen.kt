@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists.imports
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +65,6 @@ import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.import_import_list
 import otakuworld.kmpuiviews.generated.resources.importing_import_list
@@ -76,7 +77,8 @@ import otakuworld.kmpuiviews.generated.resources.something_went_wrong
 @Composable
 fun ImportListScreen(
     listDao: ListRepository = koinInject(),
-    vm: ImportListViewModel = koinViewModel(),
+    vm: ImportListViewModel,
+    features: PlatformFeatures = platformFeatures,
 ) {
     HideNavBarWhileOnScreen()
 
@@ -154,6 +156,10 @@ fun ImportListScreen(
                                     isError = lists.any { it.item.name == name },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+
+                            status.customList?.let {
+                                ImportedLockNote(it.item, features, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                             }
                         }
                     },

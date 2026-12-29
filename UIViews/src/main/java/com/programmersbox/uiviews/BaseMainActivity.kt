@@ -18,21 +18,19 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.programmersbox.datastore.DataStoreHandling
-import com.programmersbox.jsextensionloader.ExtensionDiscovery
-import com.programmersbox.jsextensionloader.JSExtensionLoader
-import com.programmersbox.jsextensionloader.JsExtensionRepository
+import com.programmersbox.jsextensionloader.JsExtensionImporter
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.EXTRA_CANCEL_NOTIFICATION_ID
 import com.programmersbox.kmpuiviews.domain.shouldShowWhatsNew
 import com.programmersbox.kmpuiviews.versionCode
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
-import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.DeepLinks
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import com.programmersbox.uiviews.presentation.navigation.HomeNav
 import com.programmersbox.uiviews.utils.currentDetailsUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -48,11 +46,13 @@ abstract class BaseMainActivity : FragmentActivity() {
     private val dataStoreHandling: DataStoreHandling by inject()
     private val setupRepository by inject<SetupRepository>()
     private val sourceRepository by inject<SourceRepository>()
-    private val jsExtensionLoader by inject<JSExtensionLoader>()
-    private val jsExtensionRepository by inject<JsExtensionRepository>()
-    private val jsExtensionDiscovery by inject<ExtensionDiscovery>()
-    private val jsExtensionSourceBridge by inject<JsExtensionSourceBridge>()
+    private val jsExtensionImporter by inject<JsExtensionImporter>()
     private val deepLinks by inject<DeepLinks>()
+
+    private companion object {
+        @Volatile
+        var examplesLoaded = false
+    }
 
     protected open val showExamples: Boolean = false
     protected open val skipOnboarding: Boolean = false
@@ -69,26 +69,23 @@ abstract class BaseMainActivity : FragmentActivity() {
 
         enableEdgeToEdge()
 
-        // Forces Koin to construct this lazy single now, starting its reactive
-        // JsExtensionRepository -> SourceRepository mirroring for the process lifetime.
-        // by inject<T>() only resolves on first access - it is never referenced elsewhere.
-        jsExtensionSourceBridge.let { }
-
-        if (showExamples) {
+        // Once per process: loading again on a rotation would close the extension that open screens use.
+        // The app loads the saved scripts itself, and those win over this one.
+        if (showExamples && !examplesLoaded) {
             lifecycleScope.launch(Dispatchers.Default) {
-                setUpExampleSources(
-                    sourceType = genericInfo.sourceType,
-                    sourceRepository = sourceRepository,
-                    currentService = dataStoreHandling.currentService,
-                    onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
-                ) { sourceId ->
-                    jsExtensionDiscovery.scanBundledResources()
-                        .firstOrNull { it.sourceId == sourceId }
-                        ?.let { source ->
-                            val extension = jsExtensionLoader.load(source.scriptText, source.fileName, source.companionManifestJson)
-                            jsExtensionRepository.register(extension)
-                        }
+                try {
+                    setUpExampleSources(
+                        sourceType = genericInfo.sourceType,
+                        sourceRepository = sourceRepository,
+                        currentService = dataStoreHandling.currentService,
+                        onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
+                    ) { sourceId -> jsExtensionImporter.loadBundled(sourceId) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("BaseMainActivity", "Failed to set up the example sources", e)
                 }
+                examplesLoaded = true
             }
         }
 

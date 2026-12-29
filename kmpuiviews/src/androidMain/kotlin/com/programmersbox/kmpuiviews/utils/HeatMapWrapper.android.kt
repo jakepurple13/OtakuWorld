@@ -19,6 +19,8 @@ import com.fleeys.heatmap.style.LabelStyle
 import com.fleeys.heatmap.style.MonthsLabelColor
 import com.fleeys.heatmap.style.MonthsLabelStyle
 
+actual val hasHeatMap: Boolean = true
+
 @Composable
 actual fun HeatMapWrapper(
     data: List<KmpHeat<Int>>,

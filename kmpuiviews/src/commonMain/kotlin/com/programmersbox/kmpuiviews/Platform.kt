@@ -58,7 +58,7 @@ expect fun versionCode(): String
 @Composable
 expect fun appVersion(): String
 
-/** Non-composable [appVersion] for code that runs outside composition. */
+/** [appVersion] for code that runs outside composition or compares versions. On iOS it has no suffix, even in a nightly. */
 expect fun currentAppVersion(): String
 
 /** Whether this platform can download and install its own app updates. */

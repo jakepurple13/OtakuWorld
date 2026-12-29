@@ -83,6 +83,9 @@ interface KmpGenericInfo {
         seedColor: Int? = null,
     )
 
+    /** False when [chapterOnClick] can only say that chapters can't be opened here, so a tap isn't a visit. */
+    val opensChapters: Boolean get() = true
+
     fun composeCustomPreferences(): ComposeSettingsDsl.() -> Unit = {}
 
     fun downloadChapter(

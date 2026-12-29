@@ -56,9 +56,8 @@ import com.programmersbox.datastore.DataStoreSettings
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.datastore.createProtobuf
-import com.programmersbox.jsextensionloader.ExtensionDiscovery
-import com.programmersbox.jsextensionloader.JSExtensionLoader
-import com.programmersbox.jsextensionloader.JsExtensionRepository
+import com.programmersbox.jsextensionloader.JsExtensionImporter
+import com.programmersbox.jsextensionloader.loadAtStartup
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.SourceRepository
@@ -356,17 +355,10 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                     .launchIn(this)
             }
 
-            val jsExtensionLoader = koinInject<JSExtensionLoader>()
-            val jsExtensionRepository = koinInject<JsExtensionRepository>()
-            val jsExtensionDiscovery = koinInject<ExtensionDiscovery>()
+            val jsExtensionImporter = koinInject<JsExtensionImporter>()
             val jsExtensionSourceBridge = koinInject<JsExtensionSourceBridge>()
             LaunchedEffect(Unit) {
-                withContext(Dispatchers.IO) {
-                    jsExtensionDiscovery.scanBundledResources().forEach { source ->
-                        val extension = jsExtensionLoader.load(source.scriptText, source.fileName, source.companionManifestJson)
-                        jsExtensionRepository.register(extension)
-                    }
-                }
+                jsExtensionImporter.loadAtStartup(onFailure = { it.printStackTrace() }) { loadBundled() }
             }
 
             val backgroundWorkHandler = koinInject<BackgroundWorkHandler>()

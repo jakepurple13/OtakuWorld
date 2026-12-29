@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Warning
@@ -185,7 +185,11 @@ private fun OtherSourcesSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
-            items(found, key = { it.serviceName }) { row ->
+            itemsIndexed(
+                found,
+                // Two sources can have one name, so the name alone isn't unique.
+                key = { index, row -> "${row.serviceName}:${found.take(index).count { it.serviceName == row.serviceName }}" },
+            ) { _, row ->
                 val item = row.items.first()
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),

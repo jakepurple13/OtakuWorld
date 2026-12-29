@@ -53,6 +53,11 @@ The `animeworld-…` files are for phones and tablets. Don't use them on a TV.
 You can install the file with the Downloader app, a USB drive, or `adb`. See
 [Install it](setup/animeworld-tv.md#install-it) on the AnimeWorld TV page.
 
+## iPhone and iPad
+
+The files ending in `.ipa` are for iPhone and iPad (`<app>-ios-<version>.ipa`). They can't be
+installed by opening them: see [iPhone & iPad](setup/ios.md).
+
 ## Desktop computers
 
 | Your computer                                     | Download                                     |

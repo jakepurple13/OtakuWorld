@@ -24,6 +24,7 @@ val jsExtensionLoaderModule = module {
     single<HostBridge> { KtorHostBridge(get()) }
     single { JSExtensionLoader(get()) }
     single { JsExtensionRepository() }
+    single { JsExtensionImporter(get(), get(), get()) }
     single { ExtensionUpdateChecker(get()) }
     single { JsExtensionUpdateSettings() }
     single {

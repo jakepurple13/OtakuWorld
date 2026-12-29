@@ -2,6 +2,7 @@ package com.programmersbox.manga.shared.reader.bar
 
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.mangasettings.MaxBarItems
 import com.programmersbox.mangasettings.isSeparator
 import com.programmersbox.mangasettings.normalized
@@ -103,23 +104,39 @@ object ReaderBarEditor {
     }
 
     /** [translateToolsSupported]: Compare and Bubbles only render where translate sits in the top bar (desktop). */
-    private fun supported(item: ReaderBarItem, editPageSupported: Boolean, translateToolsSupported: Boolean) = when (item) {
+    private fun supported(
+        item: ReaderBarItem,
+        editPageSupported: Boolean,
+        translateToolsSupported: Boolean,
+        translateSupported: Boolean,
+    ) = when (item) {
+        ReaderBarItem.Translate -> translateSupported
         ReaderBarItem.EditPage -> editPageSupported
         ReaderBarItem.Compare, ReaderBarItem.Bubbles -> translateToolsSupported
         else -> true
     }
 
-    fun available(layout: ReaderBarLayout, editPageSupported: Boolean, translateToolsSupported: Boolean): List<ReaderBarItem> =
+    fun available(
+        layout: ReaderBarLayout,
+        editPageSupported: Boolean,
+        translateToolsSupported: Boolean,
+        translateSupported: Boolean = platformFeatures.translation,
+    ): List<ReaderBarItem> =
         ReaderBarItem.entries.filter { item ->
-            supported(item, editPageSupported, translateToolsSupported) &&
+            supported(item, editPageSupported, translateToolsSupported, translateSupported) &&
                 (item == ReaderBarItem.Divider || !layout.holds(item))
         }
 
     /** [layout] without the items this platform's reader can't show (for presets). */
-    fun supportedOnly(layout: ReaderBarLayout, editPageSupported: Boolean, translateToolsSupported: Boolean): ReaderBarLayout =
+    fun supportedOnly(
+        layout: ReaderBarLayout,
+        editPageSupported: Boolean,
+        translateToolsSupported: Boolean,
+        translateSupported: Boolean = platformFeatures.translation,
+    ): ReaderBarLayout =
         layout.copy(
-            items = layout.items.filter { supported(it, editPageSupported, translateToolsSupported) },
-            more = layout.more.filter { supported(it, editPageSupported, translateToolsSupported) },
+            items = layout.items.filter { supported(it, editPageSupported, translateToolsSupported, translateSupported) },
+            more = layout.more.filter { supported(it, editPageSupported, translateToolsSupported, translateSupported) },
         ).normalized()
 
     fun hiddenFromTopBar(layout: ReaderBarLayout): Set<ReaderBarItem> {

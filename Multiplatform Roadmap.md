@@ -49,4 +49,16 @@ multiplatform this project grows stronger and stronger.
 - [ ] Start removal of gson
 - [x] ViewModels could probably be moved into the kmp module
 
+## iOS status
 
+- [x] MangaWorld, AnimeWorld, and NovelWorld launch on iPhone and iPad simulators
+  - [x] JS/TS extensions, imported from a file or URL
+  - [x] CI builds unsigned IPAs and an AltStore source
+  - [ ] Try it on a real iPhone or iPad
+- [ ] Shared features
+  - [ ] Backup and restore, biometrics, notifications, background checks, account sync
+  - [ ] Firebase
+  - [ ] Libraries Used list (needed before a public release)
+- [ ] Reading: reader polish and manga downloads
+- [ ] AnimeWorld playback: player, episode downloads, AirPlay
+- [ ] Extras: on-device AI, page translation, widgets, casting

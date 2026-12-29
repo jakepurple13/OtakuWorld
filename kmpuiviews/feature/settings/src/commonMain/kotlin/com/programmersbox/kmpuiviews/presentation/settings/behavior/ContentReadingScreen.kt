@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.general.MarkReadOnDownloadSettings
@@ -35,13 +37,14 @@ import otakuworld.kmpuiviews.generated.resources.player_header
 @Composable
 fun ContentReadingScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val dataStoreHandling: DataStoreHandling = koinInject()
     val handling: NewSettingsHandling = koinInject()
     val sourceType = koinInject<KmpGenericInfo>().sourceType
     val showDownload by handling.rememberShowDownload()
     // Novel has no downloads.
-    val hasDownloads = sourceType == "manga" || sourceType == "anime"
+    val hasDownloads = features.downloads && (sourceType == "manga" || sourceType == "anime")
     val motion = MaterialTheme.motionScheme
 
     SettingsScaffold(

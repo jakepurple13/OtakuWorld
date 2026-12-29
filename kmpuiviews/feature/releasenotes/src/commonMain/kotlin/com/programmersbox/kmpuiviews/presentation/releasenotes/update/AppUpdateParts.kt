@@ -86,6 +86,7 @@ import otakuworld.kmpuiviews.generated.resources.app_update_just_now
 import otakuworld.kmpuiviews.generated.resources.app_update_minutes_ago
 import otakuworld.kmpuiviews.generated.resources.app_update_notes_missing
 import otakuworld.kmpuiviews.generated.resources.app_update_open_github
+import otakuworld.kmpuiviews.generated.resources.app_update_open_release
 import otakuworld.kmpuiviews.generated.resources.app_update_releases_behind
 import otakuworld.kmpuiviews.generated.resources.app_update_remind_later
 import otakuworld.kmpuiviews.generated.resources.app_update_retry
@@ -130,7 +131,7 @@ private fun relativeChecked(millis: Long): String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: Modifier = Modifier, showSize: Boolean = true) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -162,7 +163,7 @@ internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: 
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     state.releaseDate?.let { HeroChip(it.releaseDate()) }
-                    state.sizeBytes?.let { HeroChip(it.megabytes()) }
+                    if (showSize) state.sizeBytes?.let { HeroChip(it.megabytes()) }
                     if (state.notes.size > 1) HeroChip(stringResource(Res.string.app_update_releases_behind, state.notes.size))
                     state.lastCheckedMillis?.let { HeroChip(relativeChecked(it)) }
                 }
@@ -403,14 +404,19 @@ internal fun UpdateDock(
     phase: UpdatePhase,
     installPermission: InstallPermission,
     actions: AppUpdateActions,
+    canInstall: Boolean = true,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         when (phase) {
             UpdatePhase.Idle -> {
-                Button(onClick = actions.onDownload, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = if (canInstall) actions.onDownload else actions.onOpenGithub, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        state.sizeBytes?.let { stringResource(Res.string.app_update_download, it.megabytes()) }
-                            ?: stringResource(Res.string.app_update_download_no_size)
+                        if (canInstall) {
+                            state.sizeBytes?.let { stringResource(Res.string.app_update_download, it.megabytes()) }
+                                ?: stringResource(Res.string.app_update_download_no_size)
+                        } else {
+                            stringResource(Res.string.app_update_open_release)
+                        }
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

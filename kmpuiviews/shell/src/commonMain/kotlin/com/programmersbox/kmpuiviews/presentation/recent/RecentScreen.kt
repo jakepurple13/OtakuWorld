@@ -84,7 +84,9 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.browse
 import otakuworld.kmpuiviews.generated.resources.browse_empty_title_read
 import otakuworld.kmpuiviews.generated.resources.browse_empty_title_watch
+import otakuworld.kmpuiviews.generated.resources.chooseASource
 import otakuworld.kmpuiviews.generated.resources.search
+import otakuworld.kmpuiviews.generated.resources.source_search_scroll_to_top
 import otakuworld.kmpuiviews.generated.resources.you_re_offline
 
 /** Stands for the tab name in the title, which otherwise follows the source pager. */
@@ -233,6 +235,9 @@ fun RecentView(
                             ) { Icon(Icons.Default.Search, stringResource(Res.string.search)) }
                         }
                         AnimatedVisibility(visible = !isEmpty) {
+                            // Read here, not in the page: scrolling can compose a page inside an unconfined coroutine,
+                            // where loading a string for the first time never finishes
+                            val chooseASource = stringResource(Res.string.chooseASource)
                             // Bounded height, otherwise each page is screen-tall and short swipes snap back
                             VerticalPager(
                                 state = pagerState,
@@ -242,13 +247,13 @@ fun RecentView(
                                     IconButton(
                                         onClick = { showSourceChooser = true },
                                         modifier = Modifier.align(Alignment.Center)
-                                    ) { Icon(Icons.Default.Source, null) }
+                                    ) { Icon(Icons.Default.Source, chooseASource) }
                                 }
                             }
                         }
                         AnimatedVisibility(visible = showButton && !isEmpty) {
                             IconButton(onClick = { scope.launch { state.animateScrollToItem(0) } }) {
-                                Icon(Icons.Default.ArrowUpward, null)
+                                Icon(Icons.Default.ArrowUpward, stringResource(Res.string.source_search_scroll_to_top))
                             }
                         }
                     },

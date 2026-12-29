@@ -1,5 +1,13 @@
 package com.programmersbox.kmpuiviews.presentation.settings.extensions
 
+import com.programmersbox.jsextensionloader.ExtensionDiscovery
+import com.programmersbox.jsextensionloader.HostBridge
+import com.programmersbox.jsextensionloader.JSExtensionLoader
+import com.programmersbox.jsextensionloader.JsExtensionImporter
+import com.programmersbox.jsextensionloader.JsExtensionRepository
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
 import androidx.lifecycle.ViewModelStore
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.kmpextensionloader.SourceLoader
@@ -88,6 +96,14 @@ class CatalogInstallStateTest {
             extensionShareHandler = ExtensionShareHandler(),
             nativeCatalogs = catalogs,
             sourceInfoRepository = SourceInfoRepository(),
+            jsExtensionImporter = JsExtensionImporter(
+                discovery = ExtensionDiscovery({ extensions }, "js_extensions", HttpClient(MockEngine { error("unused") })),
+                loader = JSExtensionLoader(object : HostBridge {
+                    override suspend fun httpGet(url: String, headersJson: String) = error("unused")
+                }),
+                repository = JsExtensionRepository(),
+            ),
+            notifier = DefaultInAppNotifier(),
         )
         viewModelStore.put("viewModel", viewModel)
     }

@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.components
 
+import com.programmersbox.kmpuiviews.utils.isLocked
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -98,6 +99,7 @@ import otakuworld.kmpuiviews.generated.resources.lists_selected
 import otakuworld.kmpuiviews.generated.resources.lists_suggested
 import otakuworld.kmpuiviews.generated.resources.new_list
 import otakuworld.kmpuiviews.generated.resources.pick_lists_hint
+import otakuworld.kmpuiviews.generated.resources.close
 import otakuworld.kmpuiviews.generated.resources.some_already_here
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -124,7 +126,7 @@ fun ListChoiceScreen(
         val navController = LocalNavActions.current
         IconButton(
             onClick = { navController.popBackStack() }
-        ) { Icon(Icons.Default.Close, null) }
+        ) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
     },
     onConfirm: (List<CustomList>) -> Unit,
 ) {
@@ -164,7 +166,7 @@ fun ListChoiceScreen(
             urls = urls,
             isCurrent = list.item.uuid == currentListUuid,
             checked = list.item.uuid in picked,
-            moods = moodsByList[list.item.uuid]?.takeUnless { it.locked || list.item.useBiometric }?.all.orEmpty(),
+            moods = moodsByList[list.item.uuid]?.takeUnless { it.locked || list.item.isLocked() }?.all.orEmpty(),
             titleMoods = titleMoods,
             lifted = lifted,
             onCheckedChange = { if (it) picked.add(list.item.uuid) else picked.remove(list.item.uuid) },

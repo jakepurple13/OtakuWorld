@@ -82,7 +82,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.painterLogo
+import com.programmersbox.kmpuiviews.platformFeatures
 import otakuworld.kmpuiviews.generated.resources.banner_couldnt_import
 import com.programmersbox.kmpuiviews.notifier.rememberScreenProgressBanner
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
@@ -97,7 +99,6 @@ import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.areYouSureRemove
 import otakuworld.kmpuiviews.generated.resources.cancel
@@ -116,7 +117,8 @@ import otakuworld.kmpuiviews.generated.resources.yes
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImportFullListScreen(
-    vm: ImportFullListViewModel = koinViewModel(),
+    vm: ImportFullListViewModel,
+    features: PlatformFeatures = platformFeatures,
 ) {
     HideNavBarWhileOnScreen()
 
@@ -237,6 +239,7 @@ fun ImportFullListScreen(
                                 onUseBiometricAction = { change ->
                                     vm.importingList[index] = it.copy(item = it.item.copy(useBiometric = change))
                                 },
+                                features = features,
                             )
                         }
 
@@ -253,6 +256,7 @@ fun ImportFullListScreen(
                                             .list
                                             .take(3)
                                             .forEach { item -> Text(item.title) }
+                                        ImportedLockNote(it.item, features)
                                     }
                                 }
                             )
@@ -274,6 +278,7 @@ private fun InfoSheet(
     onDeleteListAction: () -> Unit,
     onRemoveItemsAction: () -> Unit,
     onUseBiometricAction: (Boolean) -> Unit,
+    features: PlatformFeatures,
 ) {
     val scope = rememberCoroutineScope()
 
@@ -337,16 +342,18 @@ private fun InfoSheet(
                 },
                 supportingContent = {
                     Column {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Require Biometrics?")
-                            Checkbox(
-                                checked = customItem.item.useBiometric,
-                                onCheckedChange = onUseBiometricAction
-                            )
+                        if (features.biometrics) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Require Biometrics?")
+                                Checkbox(
+                                    checked = customItem.item.useBiometric,
+                                    onCheckedChange = onUseBiometricAction
+                                )
+                            }
                         }
                     }
                 },

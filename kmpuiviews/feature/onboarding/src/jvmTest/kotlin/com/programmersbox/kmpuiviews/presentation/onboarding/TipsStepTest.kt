@@ -75,7 +75,7 @@ class TipsStepTest {
 
     @Test
     fun shared_hold_demo_instruction_shown_once() = runComposeUiTest {
-        show(list = sharedTips)
+        show(list = sharedTips())
         onAllNodesWithText("Press and hold the cover", substring = true).assertCountEquals(1)
     }
 
