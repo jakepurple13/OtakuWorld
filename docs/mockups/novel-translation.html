@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NovelWorld chapter translation</title>
+<meta name="claude:search" content="Interactive mockup of chapter translation in a novel reader app. Tap or hold the translate button on a working phone screen, step through the flow from first use to the next chapter, and compare layouts, problem states, settings and a desktop side-by-side view. Dark and light Material style with a lemon accent; also a UI prototype or clickable wireframe.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Noto+Sans+JP:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--k:1;
+--bg:light-dark(#fff,#15131a);--ink:light-dark(#1c1a22,#ece7f2);--dim:light-dark(#5d5868,#aaa3b6);--line:light-dark(#d9d4e0,#38343f);
+--band:light-dark(#ece6f6,#211d2b);
+--sf:light-dark(#fdf8ff,#141218);--sc:light-dark(#f2ecf6,#211f26);--sh:light-dark(#e7e0ec,#2f2c36);--os:light-dark(#1d1b20,#e6e0e9);--ov:light-dark(#4d4757,#cac4d0);--pr:light-dark(#65508f,#d0bcff);--er:light-dark(#b3261e,#f2b8b5);
+--lemon:#ffd93b;--onl:#1d1800;--arc:light-dark(#8a6a00,#ffd93b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,'Noto Sans JP',system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:start}
+:focus-visible{outline:3px solid var(--arc);outline-offset:2px}
+h1{font-size:clamp(32px,4.4vw,44px);line-height:1.05;margin:0 0 10px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:28px;line-height:1.15;margin:0 0 8px}
+p{margin:0}.lead{max-width:62ch;color:var(--dim)}
+.band{padding:clamp(28px,4vw,56px) max(16px,calc((100% - 1180px)/2))}
+.tint{background:var(--band)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,384px) minmax(0,1fr);gap:32px;margin-top:28px;align-items:start}
+.steps h3,.side h3{font-size:15px;margin:0 0 6px;color:var(--dim);font-weight:500}
+.steps ol,.steps ul{list-style:none;margin:0 0 20px;padding:0}
+.steps button{width:100%;min-height:44px;padding:9px 14px;border-radius:14px;line-height:1.3}
+.steps button:hover{background:var(--band)}
+.steps button[aria-current=true]{background:var(--lemon);color:var(--onl);font-weight:500}
+.note{background:var(--band);border-radius:18px;padding:16px 18px;margin-bottom:22px;min-height:150px}
+.note b{display:block;font-size:18px;line-height:1.25;margin-bottom:6px}
+.opt{margin-bottom:20px}.opt small{display:block;font-size:14px;color:var(--dim);margin-top:6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:24px;overflow:hidden}
+.seg button{flex:1;min-height:44px;padding:4px 8px;text-align:center;font-size:14px;line-height:1.2}
+.seg button+button{border-inline-start:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--lemon);color:var(--onl);font-weight:500}
+/* phone */
+.phone{position:relative;width:100%;height:780px;border-radius:44px;background:#0b0a0d;padding:9px;box-shadow:0 18px 40px #0003}
+.scr{position:relative;height:100%;border-radius:36px;overflow:hidden;background:var(--sf);color:var(--os);user-select:none;-webkit-user-select:none}
+.view{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;overflow-anchor:none}
+.view::-webkit-scrollbar{display:none}
+.page{padding:84px 16px 130px;touch-action:pan-y}
+.page h4{font-size:22px;line-height:1.35;margin:0;font-weight:500}
+.par{position:relative;padding:2px 4px;margin-bottom:13px;border-radius:8px;font-size:16px;line-height:1.55;transition:background .2s}
+.par.held{background:var(--sh)}
+.par .tr{display:none}
+.on .par.done .tr{display:block}.on .par.done .src{display:none}
+.on.both .par.done .src{display:block;font-size:14px;color:var(--ov);margin-top:4px;font-weight:400}
+.par .again{display:none}
+.on .par.fail .again{display:inline-flex;align-items:center;min-height:44px;color:var(--er);font-size:14px;gap:8px}
+.again u{color:var(--arc);font-weight:700;text-decoration:none}
+.on .par.work::after{content:"";position:absolute;inset:0;border-radius:8px;background:linear-gradient(100deg,transparent 30%,#ffd93b40 50%,transparent 70%) 0 0/250% 100%;animation:sweep calc(1.1s*var(--k)) linear infinite}
+@keyframes sweep{from{background-position:120% 0}to{background-position:-30% 0}}
+.rule{border:0;border-top:1px solid var(--sh);width:40%;margin:22px auto}
+.top{position:absolute;inset:0 0 auto;padding:22px 6px 6px;display:flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--sf) 90%,transparent);transition:transform calc(.3s*var(--k)) cubic-bezier(.2,0,0,1),opacity calc(.3s*var(--k));z-index:3}
+.top span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ic svg,.nb svg,.row svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bar{position:absolute;inset:auto 14px 18px;height:78px;border-radius:28px;background:var(--sc);border:1px solid var(--sh);display:flex;padding:0 6px;transition:transform calc(.3s*var(--k)) cubic-bezier(.2,0,0,1),opacity calc(.3s*var(--k));z-index:3}
+.nb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;color:var(--ov)}
+.nb:disabled{opacity:.38;cursor:default}.nb i{font-style:normal;height:32px;display:grid;place-items:center;font-size:15px}
+.hide .top{transform:translateY(-100%);opacity:0;visibility:hidden}.hide .bar{transform:translateY(130%);opacity:0;visibility:hidden}
+.ta{position:relative;touch-action:none;-webkit-touch-callout:none}
+.ta em{font-style:normal;position:relative;width:52px;height:32px;border-radius:16px;display:grid;place-items:center;font-weight:500;transition:background calc(.25s*var(--k)),color calc(.25s*var(--k))}
+.isOn .ta em{background:var(--lemon);color:var(--onl);font-weight:700}
+.ta em::after{content:"";position:absolute;inset:-4px;border-radius:20px;border:3px solid var(--arc);clip-path:inset(0 100% 0 0);opacity:0}
+.ta.hold em::after{opacity:1;clip-path:inset(0);transition:clip-path .45s linear}
+.top .ta em{width:44px;height:36px}
+.inTop .bar .ta,.scr:not(.inTop) .top .ta{display:none}
+.chip{position:absolute;left:50%;bottom:108px;translate:-50% 0;background:light-dark(#16181d,#3a3742);box-shadow:0 4px 14px #0005;color:#fff;border-radius:18px;padding:8px 14px;font-size:13px;line-height:1.35;z-index:4;opacity:0;transform:translateY(10px);transition:opacity calc(.35s*var(--k)),transform calc(.35s*var(--k)),bottom calc(.3s*var(--k));pointer-events:none;width:max-content;max-width:86%}
+.hide .chip{bottom:26px}.chip.show{opacity:1;transform:none;pointer-events:auto}
+.chip div{height:3px;border-radius:2px;background:#fff3;margin-top:6px;min-width:150px;overflow:hidden}.chip div[hidden]{display:none}
+.chip div i{display:block;height:100%;background:var(--lemon);width:0;transition:width calc(.3s*var(--k))}
+.chip button{color:var(--lemon);font-weight:700;margin-inline-start:10px;min-height:32px}
+.scrim{position:absolute;inset:0;background:#0007;z-index:5;opacity:0;pointer-events:none;transition:opacity calc(.25s*var(--k))}
+.scrim.show{opacity:1;pointer-events:auto}.scrim.clear{background:none}
+.sheet{position:absolute;inset:auto 0 0;background:var(--sc);border-radius:28px 28px 0 0;padding:12px 22px 26px;z-index:6;transform:translateY(105%);visibility:hidden;transition:transform calc(.42s*var(--k)) cubic-bezier(.2,1.1,.3,1),visibility 0s calc(.42s*var(--k));max-height:86%;overflow-y:auto}
+.sheet.show{transform:none;visibility:visible;transition-delay:0s}
+.sheet::before{content:"";display:block;width:32px;height:4px;border-radius:2px;background:var(--ov);opacity:.5;margin:0 auto 14px}
+.sheet h4{font-size:21px;margin:0 0 12px;font-weight:500}
+.fld{display:flex;width:100%;min-height:52px;align-items:center;gap:8px;border:1px solid var(--ov);border-radius:12px;padding:8px 14px;margin:4px 0 12px}.fld span{flex:1}
+.lab{font-size:13px;color:var(--ov)}
+.cta{display:block;width:100%;min-height:48px;border-radius:24px;background:var(--lemon);color:var(--onl);text-align:center;font-weight:500;margin-top:14px}
+.dl{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin:4px 0}
+.pop{position:absolute;right:14px;bottom:104px;width:330px;max-width:calc(100% - 28px);background:var(--sc);border:1px solid var(--sh);border-radius:20px;padding:16px;z-index:6;transform:scale(.85);opacity:0;visibility:hidden;transform-origin:88% 100%;transition:transform calc(.2s*var(--k)),opacity calc(.2s*var(--k)),visibility 0s calc(.2s*var(--k));box-shadow:0 8px 24px #0005}
+.inTop .pop{bottom:auto;top:72px;transform-origin:78% 0}
+.pop.show{transform:none;opacity:1;visibility:visible;transition-delay:0s}
+.pair{display:grid;grid-template-columns:1fr 44px 1fr;gap:4px;align-items:end}
+.pair .fld{margin:0;min-height:48px;padding:6px 10px;font-size:14px}
+.pick{display:none;margin-top:8px}.pick.show{display:block}.pick button{display:block;width:100%;min-height:44px;padding:8px 12px;border-radius:10px}.pick button:hover,.pick [aria-pressed=true]{background:var(--sh)}
+.sw{display:flex;width:100%;align-items:center;gap:12px;min-height:52px;font-size:15px;line-height:1.3}.sw>span{flex:1}.sw small{display:block;font-size:13px;color:var(--ov)}
+.sw i{width:48px;height:28px;border-radius:14px;border:2px solid var(--ov);position:relative;flex:none;transition:background .2s}
+.sw i::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--ov);left:5px;top:5px;transition:.2s}
+.sw[aria-checked=true] i{background:var(--lemon);border-color:var(--lemon)}.sw[aria-checked=true] i::after{left:24px;background:var(--onl)}
+.pop hr{border:0;border-top:1px solid var(--sh);margin:12px 0}
+.scr .seg{border-color:var(--ov)}
+.quote{font-size:15px;line-height:1.5;margin:2px 0 12px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{flex:1 1 90px;min-height:44px;border-radius:22px;border:1px solid var(--ov);text-align:center;font-size:14px;padding:0 10px}
+textarea{width:100%;min-height:110px;font:inherit;background:var(--sf);color:inherit;border:1px solid var(--ov);border-radius:12px;padding:10px}
+.lst{padding:78px 14px 30px}.lst h5{color:var(--pr);font-size:14px;font-weight:500;margin:18px 6px 8px}
+.row{display:flex;width:100%;align-items:center;gap:14px;background:var(--sc);padding:12px 16px;min-height:62px;margin-bottom:2px;border-radius:5px;line-height:1.3}
+.row.f{border-radius:18px 18px 5px 5px}.row.l{border-radius:5px 5px 18px 18px}.row.f.l{border-radius:18px}
+.row>span{flex:1}.row small{display:block;font-size:13px;color:var(--ov);margin-top:2px}.row .sw{min-height:0}
+.badge{background:var(--lemon);color:var(--onl);font-weight:700;font-size:13px;border-radius:10px;padding:3px 9px}
+.toast{position:absolute;left:50%;bottom:168px;translate:-50% 0;background:var(--os);color:var(--sf);border-radius:14px;padding:9px 16px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;width:max-content;max-width:86%}.toast.show{opacity:1}
+/* desktop */
+.win{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--sf);color:var(--os);margin-top:22px}
+.wbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 14px;background:var(--sc)}
+.wbar>b{flex:1 1 180px;font-weight:500}.wbar .seg{flex:0 1 400px}
+.wbar .k{background:var(--lemon);color:var(--onl);font-weight:700;border-radius:16px;padding:4px 14px}
+.cols{height:460px;overflow-y:auto;padding:22px clamp(12px,3vw,40px)}
+.pairrow{display:grid;gap:4px 40px;max-width:720px;margin:0 auto;padding:7px 10px;border-radius:10px;transition:background .15s}
+.pairrow:hover{background:var(--sh)}.pairrow .o{color:var(--ov)}
+.sbs .pairrow{grid-template-columns:1fr 1fr;max-width:1080px}.sbs .o{order:-1}.solo .o{display:none}.stack2 .o{font-size:14px}
+/* motion */
+.mo{margin-top:18px}.mo>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) auto;gap:8px 24px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.mo code{font-size:14px;overflow-wrap:anywhere;color:var(--dim)}.mo button{min-height:44px;padding:0 20px;border-radius:22px;background:var(--lemon);color:var(--onl);font-weight:500}
+@media(max-width:1020px){.stage{grid-template-columns:minmax(0,1fr) minmax(0,384px)}.steps{grid-column:1/-1;grid-row:1}.steps ol,.steps ul{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.steps button{width:auto;background:var(--band)}.side{grid-column:1;grid-row:2}.phone{grid-column:2;grid-row:2}}
+@media(max-width:680px){.stage{grid-template-columns:minmax(0,1fr)}.phone,.side{grid-column:1;grid-row:auto}.phone{height:720px;max-width:390px;margin:auto}.mo>div{grid-template-columns:minmax(0,1fr) auto}.mo code{grid-row:2;grid-column:1/-1}.sbs .pairrow{gap:4px 14px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<section class="band">
+<h1>Chapter translation for NovelWorld</h1>
+<p class="lead">The phone works. Tap 文A to translate, hold 文A for options, hold a paragraph to see its original, tap the page to hide the bars. The story and its translations are sample text.</p>
+<div class="stage">
+<nav class="steps" aria-label="Flow">
+<h3>The flow</h3><ol id="flow"></ol>
+<h3>When something is off</h3><ul id="off"></ul>
+<h3>Around the reader</h3><ul id="around"></ul>
+</nav>
+<div class="phone"><div class="scr" id="scr">
+<div id="reader">
+ <div class="view" id="rv"><div class="page" id="page"></div></div>
+ <div class="top"><button class="ic" data-go="details" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><span id="ttl"></span><button class="ic ta" aria-label="Translate chapter. Hold for options"><em>文A</em></button><button class="ic" data-toast="Reader settings, as today" aria-label="Reader settings"><svg viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
+ <div class="bar"><button class="nb" id="prev"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M16 12H8m3-3-3 3 3 3"/></svg></i>Previous</button><button class="nb" id="next"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8m-3-3 3 3-3 3"/></svg></i>Next</button><button class="nb" data-toast="Chapter list, as today"><i id="num"></i>Chapters</button><button class="nb ta" aria-label="Translate chapter. Hold for options"><i><em>文A</em></i>Translate</button></div>
+ <div class="chip" id="chip" role="status"><span></span><div hidden><i></i></div></div>
+</div>
+<div class="view" id="other" hidden></div>
+<div class="scrim" id="scrim"></div>
+<div class="pop" id="pop"></div><div class="sheet" id="sheet"></div>
+<div class="toast" id="toast" role="status"></div>
+</div></div>
+<aside class="side">
+<div class="note" id="note" aria-live="polite"></div>
+<div class="opt"><h3>Translated text shows as</h3><div class="seg" data-set="show"><button data-v="only">Translation only</button><button data-v="both">Both languages</button></div><small>Also in the hold menu, so the choice here is only the default. My pick: translation only.</small></div>
+<div class="opt"><h3>Where 文A sits</h3><div class="seg" data-set="place"><button data-v="bar">Bottom bar</button><button data-v="top">Top bar</button></div><small>My pick: bottom bar. MangaWorld's default bar has it there.</small></div>
+<div class="opt"><h3>Motion speed</h3><div class="seg" data-set="slow"><button data-v="1">Normal</button><button data-v="4">Slow, 4×</button></div></div>
+</aside></div>
+</section>
+<section class="band tint">
+<h2>Desktop and wide tablets can go side by side</h2>
+<p class="lead">Original on the left, translation on the right, lined up paragraph by paragraph. Move over a paragraph to light up the pair. T turns translation on or off, as in MangaWorld.</p>
+<div class="win"><div class="wbar"><b>第十二章 灯台の手紙</b><div class="seg" id="dseg"><button data-v="sbs">Side by side</button><button data-v="solo">Translation</button><button data-v="stack2">Both</button></div><span class="k">文A</span></div><div class="cols sbs" id="cols" tabindex="0" aria-label="Desktop reader sample"></div></div>
+</section>
+<section class="band">
+<h2>What moves, and how it would be built</h2>
+<div class="mo" id="mo"></div>
+</section>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+// [kind, Japanese, English, Spanish]
+const CH=[{n:12,t:'第十二章 灯台の手紙',b:[
+['h','第十二章　灯台の手紙','Chapter 12: The Lighthouse Letter','Capítulo 12: La carta del faro'],
+['p','雨は三日続いていた。港の船はどれも動かず、町は眠ったように静かだった。','The rain had lasted three days. Not one ship in the harbor moved, and the town was as quiet as if it were asleep.','La lluvia duraba ya tres días. Ningún barco del puerto se movía y el pueblo estaba tan callado como si durmiera.'],
+['p','ミオは古い灯台の階段を、ランプを片手にゆっくりと上った。','Mio slowly climbed the stairs of the old lighthouse, a lamp in one hand.','Mio subió despacio la escalera del viejo faro, con una lámpara en la mano.'],
+['p','「誰かいますか」','"Is anyone there?"','—¿Hay alguien ahí?'],
+['p','返事はない。ただ、風が窓を叩く音だけが聞こえた。','No answer. She heard only the wind knocking at the window.','Nadie respondió. Solo oyó el viento que golpeaba la ventana.'],
+['p','一番上の部屋には、小さな机と、封をされた手紙が一通あった。宛名は、ミオの名前だった。','In the topmost room stood a small desk, and on it a single sealed letter. The name on it was Mio\'s.','En la habitación más alta había un escritorio pequeño y una sola carta sellada. El nombre escrito en ella era el de Mio.'],
+['r'],
+['p','手紙の日付は、五十年前のものだった。','The letter was dated fifty years ago.','La carta llevaba una fecha de hacía cincuenta años.'],
+['p','「そんなはずはない」と彼女はつぶやいた。五十年前、ミオはまだ生まれていなかった。','"That can\'t be," she murmured. Fifty years ago, Mio had not yet been born.','—No puede ser —murmuró. Hace cincuenta años, Mio aún no había nacido.'],
+['p','震える指で封を切ると、中には一行だけ書かれていた。','With trembling fingers she broke the seal. Inside, there was only one line.','Con dedos temblorosos rompió el sello. Dentro había una sola línea.'],
+['p','「明かりを消してはいけない。船はまだ帰ってきていない」','"Do not let the light go out. The ship has not come home yet."','«No dejes que se apague la luz. El barco aún no ha vuelto a casa».'],
+['p','その時、暗い海の向こうで、鐘が一度だけ鳴った。','At that moment, far across the dark sea, a bell rang once.','En ese momento, al otro lado del mar oscuro, una campana sonó una sola vez.']]},
+{n:13,t:'第十三章 帰る船',b:[
+['h','第十三章　帰る船','Chapter 13: The Returning Ship','Capítulo 13: El barco que regresa'],
+['p','ミオは窓に駆け寄った。霧の中に、小さな光が揺れていた。','Mio ran to the window. In the fog, a small light was swaying.','Mio corrió a la ventana. Entre la niebla se mecía una luz pequeña.'],
+['p','灯台の明かりは、もう何年も使われていない。油は残っているだろうか。','The lighthouse lamp had not been used for years. Was there any oil left?','La luz del faro llevaba años sin usarse. ¿Quedaría aceite?'],
+['p','「急がなきゃ」','"I have to hurry."','—Tengo que darme prisa.'],
+['p','棚の奥に、埃をかぶった缶が一つあった。振ると、重い音がした。','At the back of the shelf was one dusty can. When she shook it, it made a heavy sound.','Al fondo del estante había una lata cubierta de polvo. Al agitarla, sonó pesada.'],
+['p','火がともると、部屋じゅうが金色に染まった。','When the flame caught, the whole room turned gold.','Cuando prendió la llama, toda la habitación se tiñó de oro.'],
+['p','そして、鐘がもう一度、今度はすぐ近くで鳴った。','And then the bell rang again, this time very close.','Y entonces la campana volvió a sonar, esta vez muy cerca.']]}];
+const LI={English:2,Spanish:3},CODE={English:'EN',Spanish:'ES'};
+const S={ch:0,on:false,from:'Auto-detect',to:'English',show:'only',place:'bar',slow:1,ahead:true,remember:true,setup:false,saved:{},edits:{},fail:false,run:0};
+const calm=matchMedia('(prefers-reduced-motion:reduce)'),scr=$('#scr'),rv=$('#rv'),page=$('#page'),chip=$('#chip'),sheet=$('#sheet'),pop=$('#pop'),scrim=$('#scrim'),other=$('#other');
+const wait=ms=>new Promise(r=>setTimeout(r,ms*(calm.matches?.4:S.slow)));
+const key=(c=S.ch)=>c+S.to, textOf=i=>S.edits[key()+i]??CH[S.ch].b[i][LI[S.to]];
+const pars=()=>$$('#page .par');
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)};
+let ct;const say=(m,f,act,hide)=>{clearTimeout(ct);const[s,d]=chip.children;s.textContent=m;d.hidden=f==null;if(f!=null)d.firstChild.style.width=f*100+'%';chip.querySelector('button')?.remove();
+ if(act){const b=document.createElement('button');b.textContent=act[0];b.onclick=act[1];chip.append(b)}chip.classList.add('show');if(hide)ct=setTimeout(quiet,3000*S.slow)};
+const quiet=()=>{clearTimeout(ct);chip.classList.remove('show')};
+const close=()=>{sheet.classList.remove('show');pop.classList.remove('show');scrim.className='scrim';pars().forEach(p=>p.classList.remove('held'))};
+const open=(el,clear)=>{close();el.classList.add('show');scrim.className='scrim show'+(clear?' clear':'')};
+scrim.onclick=close;
+const firstSeen=()=>{const t=rv.getBoundingClientRect().top+80;return pars().find(p=>p.getBoundingClientRect().bottom>t)};
+// Changes text without moving the paragraph being read
+const keep=f=>{const a=firstSeen(),y=a?.getBoundingClientRect().top;f();if(a)rv.scrollTop+=a.getBoundingClientRect().top-y};
+const rise=(el,delay=0)=>calm.matches||el.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320*S.slow,delay:delay*S.slow,easing:'cubic-bezier(.2,0,0,1)',fill:'backwards'});
+const flags=()=>{scr.classList.toggle('isOn',S.on);scr.classList.toggle('inTop',S.place==='top');page.classList.toggle('on',S.on);page.classList.toggle('both',S.show==='both');document.documentElement.style.setProperty('--k',S.slow);
+ $$('[data-set] button').forEach(b=>b.setAttribute('aria-pressed',String(S[b.parentNode.dataset.set])===b.dataset.v))};
+function draw(){const c=CH[S.ch];page.innerHTML=c.b.map((b,i)=>b[0]==='r'?'<hr class="rule">':`<div class="par" data-i="${i}">${b[0]==='h'?'<h4 class="tr"></h4><h4 class="src"></h4>':'<p class="tr"></p><p class="src" lang="ja"></p>'}<span class="again">Couldn't translate <u role="button" tabindex="0">Retry</u></span></div>`).join('');
+ pars().forEach(p=>{const i=+p.dataset.i;p.querySelector('.src').textContent=c.b[i][1];p.querySelector('.tr').textContent=textOf(i);if(S.saved[key()])p.classList.add('done')});
+ $('#ttl').textContent=S.on&&S.saved[key()]?c.b[0][LI[S.to]]:c.t;$('#num').textContent=`#${c.n}/48`;$('#prev').disabled=S.ch===0;$('#next').disabled=S.ch===1;rv.scrollTop=0;flags()}
+function stagger(){const h=rv.getBoundingClientRect();let n=0;pars().forEach(p=>{const r=p.getBoundingClientRect();if(r.bottom>h.top&&r.top<h.bottom)rise(p,n++*30)})}
+async function translate(){const id=++S.run,k=key(),live=()=>id===S.run&&S.on;
+ if(S.saved[k]){done(true);return}
+ if(!S.setup){for(const f of[.1,.4,.7,1]){say('Downloading Japanese pack',f);await wait(420);if(!live())return}S.setup=true}
+ const all=pars(),at=Math.max(0,all.indexOf(firstSeen())),order=[...all.slice(at),...all.slice(0,at)];let bad=0;
+ for(let j=0;j<order.length;j++){const p=order[j];if(p.classList.contains('done'))continue;p.classList.remove('fail');p.classList.add('work');say(`Translating ${j+1} of ${order.length}`,j/order.length);await wait(430);if(!live()){p.classList.remove('work');return}
+  const f=S.fail&&+p.dataset.i===4;if(f)bad++;
+  keep(()=>{p.classList.remove('work');p.classList.add(f?'fail':'done')});rise(p)}
+ if(bad){say('1 paragraph was not translated',null,['Retry',retry]);return}
+ S.saved[k]=1;$('#ttl').textContent=CH[S.ch].b[0][LI[S.to]];done()}
+async function retry(){S.fail=false;await translate()}
+async function done(was){const id=S.run;if(S.ahead&&S.ch===0){if(!S.saved[key(1)]){say('Translated · getting the next chapter ready');await wait(1500);if(id!==S.run||!S.on)return;S.saved[key(1)]=1}say('Translated · next chapter ready',null,null,true)}else say(was?'Translated':'Translated',null,null,true)}
+function turn(on){S.on=on;S.run++;if(!on)quiet();pars().forEach(p=>p.classList.remove('work','fail'));keep(flags);$('#ttl').textContent=on&&S.saved[key()]?CH[S.ch].b[0][LI[S.to]]:CH[S.ch].t;stagger();if(on)translate()}
+function tap(){if(S.on)turn(false);else if(!S.setup)setup();else turn(true)}
+const field=(id,v)=>`<button class="fld" id="${id}"><span>${v}</span><span style="flex:none">▾</span></button>`;
+const list=(id,o,cur)=>`<div class="pick" id="${id}">${o.map(x=>`<button aria-pressed="${x===cur}" data-v="${x}">${x}</button>`).join('')}</div>`;
+const picks=(el,redo)=>{for(const[f,l,k]of[['#ff','#fl','from'],['#tf','#tl','to']]){el.querySelector(f).onclick=()=>el.querySelector(l).classList.toggle('show');el.querySelector(l).onclick=e=>{const v=e.target.dataset.v;if(v){const c=S[k]!==v;S[k]=v;redo(k,c)}}}};
+const FROM=['Auto-detect','Japanese'],TO=['English','Spanish'];
+function setup(){sheet.innerHTML=`<h4>Translate this novel</h4><div class="lab">From</div>${field('ff',S.from==='Auto-detect'?'Auto-detect · Japanese found':S.from)}${list('fl',FROM,S.from)}<div class="lab">To</div>${field('tf',S.to)}${list('tl',TO,S.to)}<div class="lab">Downloads once</div><div class="dl"><span>Japanese language pack</span><span class="lab">about 30 MB</span></div><p class="lab">Text is translated on this device. Later chapters start with one tap.</p><button class="cta">Start</button>`;
+ picks(sheet,setup);sheet.querySelector('.cta').onclick=()=>{close();draw();turn(true)};open(sheet)}
+const sw=(k,t,s)=>`<button class="sw" role="switch" aria-checked="${S[k]}" data-k="${k}"><span>${t}<small>${s}</small></span><i></i></button>`;
+const bindSw=el=>el.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{S[b.dataset.k]=!S[b.dataset.k];b.setAttribute('aria-checked',S[b.dataset.k])});
+const SEG=`<div class="seg" data-set="show"><button data-v="only">Translation</button><button data-v="both">Both</button></div>`;
+function options(){pop.innerHTML=`<div class="pair"><div><span class="lab">From</span>${field('ff',S.from)}</div><button class="ic" data-toast="Swaps From and To" aria-label="Swap languages">⇄</button><div><span class="lab">To</span>${field('tf',S.to)}</div></div>${list('fl',FROM,S.from)}${list('tl',TO,S.to)}<hr><div class="lab" style="margin-bottom:6px">Show</div>${SEG}<hr>${sw('ahead','Translate the next chapter','Gets it ready while you read')}${sw('remember','Remember for this title','Keeps these languages here')}<button class="sw" id="re"><span>Retranslate chapter<small>Edits in it are lost</small></span></button>`;
+ picks(pop,(k,c)=>{options();if(k==='to'&&c){const y=rv.scrollTop,on=S.on;draw();rv.scrollTop=y;if(on)turn(true)}});bindSw(pop);
+ $('#re').onclick=()=>{close();delete S.saved[key()];for(const k in S.edits)if(k.startsWith(key()))delete S.edits[k];const y=rv.scrollTop;draw();rv.scrollTop=y;S.setup=true;turn(true)};open(pop,true);flags()}
+function para(p){const i=+p.dataset.i,ed=()=>{sheet.innerHTML='<h4>Edit translation</h4><textarea id="ta" aria-label="Translation"></textarea><button class="cta">Save</button>';const t=sheet.querySelector('textarea');t.value=textOf(i);sheet.querySelector('.cta').onclick=()=>{S.edits[key()+i]=t.value;keep(()=>p.querySelector('.tr').textContent=t.value);close();rise(p)}};
+ sheet.innerHTML='<h4>Paragraph</h4><div class="lab">Original · Japanese</div><p class="quote"></p><div class="lab"></div><p class="quote"></p><div class="acts"><button>Copy</button><button>Edit</button><button>Retranslate</button></div>';
+ const q=sheet.querySelectorAll('.quote'),a=sheet.querySelectorAll('.acts button');q[0].textContent=CH[S.ch].b[i][1];sheet.querySelectorAll('.lab')[1].textContent='Translation · '+S.to;q[1].textContent=textOf(i);
+ a[0].onclick=()=>{navigator.clipboard?.writeText(CH[S.ch].b[i][1]+'\n'+textOf(i)).then(()=>toast('Copied'),()=>toast('Copy is blocked here'))};a[1].onclick=ed;
+ a[2].onclick=async()=>{close();const id=S.run;delete S.edits[key()+i];p.classList.add('work');await wait(900);p.classList.remove('work');if(id!==S.run)return;p.querySelector('.tr').textContent=textOf(i);rise(p)};
+ open(sheet);p.classList.add('held')}
+// Tap or hold
+function press(el,onTap,onHold,cls){let t,held,sx,sy;el.addEventListener('pointerdown',e=>{held=false;sx=e.clientX;sy=e.clientY;const x=e.target;if(cls)el.classList.add(cls);t=setTimeout(()=>{held=true;el.classList.remove(cls||'_');onHold(x)},450)});
+ const stop=()=>{clearTimeout(t);if(cls)el.classList.remove(cls)};el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>9)stop()});for(const n of['pointerup','pointercancel','pointerleave'])el.addEventListener(n,stop);
+ el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('click',e=>{if(held){held=false;return}onTap(e)})}
+$$('.ta').forEach(b=>press(b,tap,options,'hold'));
+press(page,e=>{if(e.target.closest('u'))retry();else scr.classList.toggle('hide')},x=>{const p=x.closest('.par');if(p&&S.on&&p.classList.contains('done'))para(p)});
+page.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('u'))retry()});
+function chapter(n){S.run++;quiet();close();const d=n>S.ch?1:-1;S.ch=n;draw();if(!calm.matches)page.animate([{opacity:0,transform:`translateX(${d*48}px)`},{opacity:1,transform:'none'}],{duration:380*S.slow,easing:'ease-out'});if(S.on)translate()}
+$('#prev').onclick=()=>chapter(0);$('#next').onclick=()=>chapter(1);
+scr.addEventListener('click',e=>{const g=e.target.closest('[data-go]'),t=e.target.closest('[data-toast]'),s=e.target.closest('[data-set] button');if(g)go(g.dataset.go);else if(t)toast(t.dataset.toast);else if(s)set(s)});
+function set(b){const k=b.parentNode.dataset.set,v=k==='slow'?+b.dataset.v:b.dataset.v;if(S[k]===v)return;if(k==='place')close();S[k]=v;keep(flags);if(k==='show'&&S.on)stagger()}
+$('.side').addEventListener('click',e=>{const b=e.target.closest('[data-set] button');if(b)set(b)});
+const back=g=>`<div class="top"><button class="ic" data-go="${g}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><span style="font-size:20px">`;
+const HUB=()=>back('open')+`Translation</span></div><div class="lst"><h5>Languages</h5><button class="row f l" data-toast="Language list, as today"><span>Translate to<small>Default language for chapters</small></span>${S.to}</button><h5>Novel reader</h5><div class="row f"><span>Show${'<div style="margin-top:8px">'+SEG+'</div>'}</span></div><div class="row"><span>${sw('ahead','Translate the next chapter','Gets it ready while you read')}</span></div><button class="row l" data-toast="Asks first, then clears them"><span>Saved translations<small>14 chapters · 1.1 MB</small></span><b style="color:var(--pr);font-weight:500">Clear</b></button><h5>More</h5><button class="row f l" data-toast="Language packs page, as today"><span>Translation models<small>Language packs for translating text</small></span>›</button></div>`;
+const DET=()=>back('open')+`灯台守の娘</span></div><div class="lst"><h5>48 chapters</h5>${[14,13,12,11,10,9,8].map((n,i,a)=>`<button class="row ${i?'':'f'} ${i===a.length-1?'l':''}" ${n===12?'data-go="open"':'data-toast="Opens the chapter"'}><span>第${['八','九','十','十一','十二','十三','十四'][n-8]}章<small>${n>12?'Not read':'Read'}</small></span>${n<14?`<span class="badge" style="flex:none">${CODE[S.to]}</span>`:''}</button>`).join('')}</div>`;
+function showOther(h){other.innerHTML=h;other.hidden=false;$('#reader').hidden=true;other.scrollTop=0;bindSw(other);flags();if(!calm.matches)other.animate([{opacity:0,transform:'translateX(30px)'},{opacity:1,transform:'none'}],{duration:260*S.slow})}
+const STEPS={
+open:['Open an untranslated chapter','The reader is as it is today, plus one new button: 文A.',()=>{}],
+first:['First tap on 文A','Asks once per title. The language is detected from the chapter, and the sheet names what has to download. After this, one tap starts it.',()=>setup()],
+run:['Translating','Starts at the paragraph you are looking at and works down, so you can read right away. The text you are reading does not jump.',()=>{S.setup=true;draw();turn(true)}],
+read:['Read it','文A stays lemon while translation is on. Tap it to go back to the original at the same spot. The translation is saved, so it is instant next time.',()=>{S.setup=true;S.saved[key()]=S.saved[key(1)]=1;draw();turn(true)}],
+para:['Hold a paragraph','See the original next to the translation. Copy it, fix it, or translate it again. Same idea as the bubble sheet in MangaWorld.',()=>{STEPS.read[2]();quiet();para(pars()[5])}],
+hold:['Hold 文A for options','Languages, how the text shows, and whether the next chapter is prepared. Changes apply at once.',()=>{STEPS.read[2]();quiet();options()}],
+next:['Go to the next chapter','Translation stays on. The next chapter was prepared while you read, so it opens already translated.',()=>{STEPS.read[2]();setTimeout(()=>S.on&&S.ch===0&&chapter(1),500)}],
+wifi:['Pack waits for Wi-Fi','Language packs download on Wi-Fi only, as today. The original stays readable while it waits.',()=>{S.on=true;draw();say('Japanese pack is waiting for Wi-Fi',null,['Cancel',()=>turn(false)])}],
+fail:['One paragraph fails','The rest carries on. The failed paragraph keeps its original text with its own Retry.',()=>{S.setup=true;S.fail=true;draw();turn(true)}],
+same:['Already in your language','Nothing changes, and 文A turns itself off again.',()=>{say('This chapter is already in '+S.to,null,null,true)}],
+none:['No translator set up','Desktop only: it needs the built-in translator, Ollama or a custom server. Same sheet as MangaWorld.',()=>{sheet.innerHTML='<h4>Translate this novel</h4><p><b style="font-weight:500">No translator set up</b></p><p class="lab">Pick a translator in Translation models. With Ollama or a custom server, chapter text is sent there.</p><button class="cta" data-toast="Opens Translation models">Open Translation models</button>';open(sheet)}],
+hub:['Settings › Translation','The existing Translation page gains a Novel reader section.',()=>showOther(HUB())],
+details:['Chapter list','Chapters with a saved translation carry the same language badge as in MangaWorld.',()=>showOther(DET())]};
+function go(k){const s=STEPS[k];S.run++;Object.assign(S,{ch:0,on:false,setup:false,fail:false,saved:{},edits:{},from:'Auto-detect'});quiet();close();scr.classList.remove('hide');other.hidden=true;$('#reader').hidden=false;draw();s[2]();
+ $('#note').innerHTML=`<b>${s[0]}</b>${s[1]}`;$$('.steps button').forEach(b=>b.setAttribute('aria-current',b.dataset.s===k))}
+const li=a=>a.map(k=>`<li><button data-s="${k}">${STEPS[k][0]}</button></li>`).join('');
+$('#flow').innerHTML=li(['open','first','run','read','para','hold','next']);$('#off').innerHTML=li(['wifi','fail','same','none']);$('#around').innerHTML=li(['hub','details']);
+$('.steps').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.s)});
+$('#cols').innerHTML=CH[0].b.map(b=>b[0]==='r'?'<hr class="rule">':`<div class="pairrow"${b[0]==='h'?' style="font-size:20px;font-weight:500"':''}><div>${b[2]}</div><div class="o" lang="ja">${b[1]}</div></div>`).join('');
+const dset=v=>{$('#cols').className='cols '+v;$$('#dseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));if(!calm.matches)$('#cols').animate([{opacity:.2},{opacity:1}],{duration:280*S.slow})};
+$('#dseg').onclick=e=>{if(e.target.dataset.v)dset(e.target.dataset.v)};dset('sbs');
+$('#mo').innerHTML=[['Paragraph being translated: lemon sweep','rememberInfiniteTransition, drawn in drawWithContent','run'],['Paragraph arrives: fades in and rises 8 dp','AnimatedContent, tween(320)','run'],['文A on or off: visible paragraphs change in a short cascade','Animatable per paragraph, 30 ms apart; scroll offset corrected in the same frame','read'],['Hold 文A: ring fills, options grow from the button','The ring and popover MangaWorld already uses, tween(200)','hold'],['Paragraph sheet springs up','ModalBottomSheet, skipPartiallyExpanded','para'],['Next chapter slides in, already translated','The reader\'s existing chapter AnimatedContent, tween(380)','next']].map(([a,b,k])=>`<div><span>${a}</span><code>${b}</code><button data-p="${k}">Play</button></div>`).join('');
+$('#mo').onclick=e=>{const k=e.target.dataset.p;if(k){$('.phone').scrollIntoView({block:'center',behavior:calm.matches?'auto':'smooth'});setTimeout(()=>go(k),calm.matches?0:600)}};
+go('open');
+}
+</script></body></html>
