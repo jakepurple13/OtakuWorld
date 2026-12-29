@@ -69,7 +69,7 @@ What doesn't work:
 - A few chapters, because their plugin needs a feature that the app's JavaScript engine blocks
 
 If a plugin update moves to a new website address, its novels show up as new. Favorites you already
-have still open, but chapters you already read there can show as unread.
+have still open, but chapters you already read there show as unread.
 
 Removing a repo link keeps the plugins you installed from it, and the app still trusts that repo.
 
