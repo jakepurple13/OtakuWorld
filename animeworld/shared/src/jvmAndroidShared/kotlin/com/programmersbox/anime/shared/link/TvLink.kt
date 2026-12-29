@@ -109,7 +109,7 @@ class LinkException(override val message: String, val why: LinkRefusal? = null) 
  * @param takesBackups whether this device knows what to do with a backup of the TV
  * @param localAddress null for an address that must not be connected to; only tests need another one
  */
-class TvLink(
+open class TvLink(
     private val tvs: LinkedTvs,
     private val finder: TvFinder,
     scope: CoroutineScope,
@@ -261,7 +261,7 @@ class TvLink(
     }
 
     /** False if no TV is connected. True only says that the message is on its way. */
-    suspend fun send(message: LinkMessage): Boolean = connection?.channel?.send(message) ?: false
+    open suspend fun send(message: LinkMessage): Boolean = connection?.channel?.send(message) ?: false
 
     /** As above, but only while [to] is still the [status]. So it can't get to another TV, or to the same one after a break. */
     suspend fun send(message: LinkMessage, to: LinkStatus.Connected): Boolean =
@@ -376,19 +376,21 @@ class TvLink(
         // Only where they can be linked again: a phone can't, and still lists them
         val movedTvs = combine(forgotten, _newTvs.subscriptionCount) { tvs, lookers -> if (lookers > 0) tvs else emptySet() }
         launch {
-            combine(linked, found, foundBefore, _status) { tvs, found, before, status ->
-                val connected = (status as? LinkStatus.Connected)?.tv?.deviceId
-                tvs.filter { tv -> tv.deviceId == connected || (found + before).any { it.deviceId == tv.deviceId } }
+            combine(linked, found, foundBefore, _status) { tvs, _, _, _ ->
+                val open = allFound()
+                // Read last: the search ends because a TV is connected
+                val connected = (_status.value as? LinkStatus.Connected)?.tv?.deviceId
+                tvs.filter { tv -> tv.deviceId == connected || open.any { it.deviceId == tv.deviceId } }
             }.combine(movedTvs) { open, moved -> open to open.filter { it.deviceId !in moved } }.collect { (known, open) ->
                 _openTvs.value = open
                 _knownTvs.value = known
             }
         }
         launch {
-            combine(linked, found, foundBefore, forgotten) { tvs, found, before, forgotten ->
+            combine(linked, found, foundBefore, forgotten) { tvs, _, _, forgotten ->
                 val known = tvs.map { it.deviceId } - forgotten
                 // Of several entries of one TV, the last one is the newest
-                (before + found).filter { tv -> tv.isWellFormed() && tv.deviceId !in known }
+                allFound().filter { tv -> tv.isWellFormed() && tv.deviceId !in known }
                     .associateBy { it.deviceId }.values.take(MAX_NEW_TVS).map { it.copy(name = cleanTvName(it.name)) }
             }.collect { _newTvs.value = it }
         }
@@ -465,6 +467,15 @@ class TvLink(
             searches.update { it + 1 }
             if (refusal == null) pause()
         }
+    }
+
+    /**
+     * What this search and the one before it found. A new search moves it from [found] to [foundBefore], so in this order nothing
+     * is missed. The values that [combine] passes on can be from before and after that move.
+     */
+    private fun allFound(): List<OpenTv> {
+        val now = found.value
+        return foundBefore.value + now
     }
 
     private suspend fun search(linked: StateFlow<List<LinkedTv>>) {
