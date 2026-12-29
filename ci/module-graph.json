@@ -224,6 +224,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry",
                 ":telemetry:android"
             ]
@@ -258,6 +259,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry"
             ]
         }
@@ -2458,6 +2460,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -2538,6 +2541,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -2987,6 +2991,78 @@
                         ":showcase:annotations",
                         ":source_utilities:cloudstream",
                         ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":source_utilities:lnreader": {
+            "dir": "source_utilities/lnreader",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidHostTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":source_utilities:lnreader"
+                    ]
+                },
+                "testAndroidHostTest": {
+                    "platform": "android",
+                    "modules": [
+                        ":Models",
+                        ":datastore",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":source_utilities:lnreader"
                     ]
                 }
             }

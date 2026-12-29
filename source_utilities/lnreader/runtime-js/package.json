@@ -1,0 +1,21 @@
+{
+  "name": "lnreader-runtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "buffer": "6.0.3",
+    "cheerio": "1.0.0-rc.12",
+    "core-js": "3.52.0",
+    "dayjs": "1.11.23",
+    "htmlparser2": "12.0.0",
+    "string_decoder": "1.3.0",
+    "urlencode": "2.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

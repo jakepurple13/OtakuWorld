@@ -33,9 +33,18 @@ kotlin {
             implementation(projects.favoritesdatabase)
             implementation(projects.datastore)
             implementation(projects.kmpmodels)
+            implementation(projects.sourceUtilities.lnreader)
             implementation(commonLibs.bundles.datastoreLibs)
+            implementation(commonLibs.ksoup)
 
             implementation(commonLibs.androidx.navigation3.runtime)
+        }
+
+        androidMain.dependencies {
+            // How the reader decodes a chapter's images
+            implementation(androidLibs.landscapist.bom)
+            implementation(androidLibs.landscapistGlide)
+            implementation(androidLibs.glide)
         }
 
         jvmMain.dependencies {
@@ -47,6 +56,8 @@ kotlin {
             implementation(commonLibs.kotlin.test)
             implementation(commonLibs.cmp.ui.test)
             implementation(commonLibs.material3.window.size)
+            // The version that runs, for ViewModelStore.put
+            implementation(commonLibs.lifecycle.viewmodel.compose)
             // Dispatchers.Main on the Swing thread, like Compose UI tests (see SwingMainDispatcherFactory)
             implementation(projects.kmpuiviews.testing)
         }
