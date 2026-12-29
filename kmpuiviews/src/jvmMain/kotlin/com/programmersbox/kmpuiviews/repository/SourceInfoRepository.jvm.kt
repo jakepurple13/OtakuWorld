@@ -8,7 +8,8 @@ actual class SourceInfoRepository(
     private val stores: List<ApkExtensionStore> = emptyList(),
 ) {
     actual fun versionName(kmpSourceInformation: KmpSourceInformation): String =
-        stores.firstNotNullOfOrNull { it.versionName(kmpSourceInformation.packageName) }
+        kmpSourceInformation.version
+            ?: stores.firstNotNullOfOrNull { it.versionName(kmpSourceInformation.packageName) }
             ?: kmpSourceInformation.name
 
     actual fun uninstall(kmpSourceInformation: KmpSourceInformation) {

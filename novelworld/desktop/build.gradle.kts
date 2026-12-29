@@ -37,6 +37,7 @@ kotlin {
             implementation(projects.datastore)
             implementation(projects.kmpmodels)
             implementation(projects.novelworld.shared)
+            implementation(projects.sourceUtilities.lnreader)
             implementation(commonLibs.bundles.datastoreLibs)
             implementation(commonLibs.coroutinesCore)
             implementation(desktopLibs.kotlinx.coroutines.swing)
@@ -86,7 +87,8 @@ nucleus.application {
         // electron-builder needs a maintainer email for DEB packages
         vendor = "jakepurple13 <jakepurple13@users.noreply.github.com>"
 
-        modules("jdk.unsupported")
+        // LNReader plugins read pages in Japanese, Korean and Big5 charsets, which are in jdk.charsets.
+        modules("jdk.unsupported", "jdk.charsets")
 
         appResourcesRootDir.set(layout.buildDirectory.dir("appResources"))
 

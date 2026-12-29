@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
@@ -96,6 +97,8 @@ object CoreTabKeyProvider : TabKeyProvider {
         )
 
         Screen.RecentScreen -> TabLabel(text = "Browse", imageUrl = null, icon = Icons.Default.Explore)
+
+        is Screen.SourcePreferences -> TabLabel(text = "Source settings", imageUrl = null, icon = Icons.Default.Settings)
 
         NewTabRoute -> TabLabel(text = "New tab", imageUrl = null, icon = Icons.Default.Tab)
 

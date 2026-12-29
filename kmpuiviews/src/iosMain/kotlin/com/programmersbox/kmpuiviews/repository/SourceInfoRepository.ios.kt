@@ -9,9 +9,9 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 actual class SourceInfoRepository(
     private val jsExtensionRepository: JsExtensionRepository,
 ) {
-    /** The script's own version, or empty when the source isn't a loaded script. */
+    /** The version from the catalog or the script itself, or empty when the source isn't a loaded script. */
     actual fun versionName(kmpSourceInformation: KmpSourceInformation): String =
-        jsExtensionRepository.extensions.value
+        kmpSourceInformation.version ?: jsExtensionRepository.extensions.value
             .find { "js.${it.manifest.id}" == kmpSourceInformation.packageName }
             ?.manifest
             ?.version

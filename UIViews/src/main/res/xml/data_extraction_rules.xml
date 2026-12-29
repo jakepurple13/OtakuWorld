@@ -4,6 +4,8 @@
     <cloud-backup>
         <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
         <exclude domain="file" path="models/" />
+        <!-- NovelWorld plugins: they can save logins as plain text. A transfer to a new phone keeps them. -->
+        <exclude domain="file" path="lnreader/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="models/" />

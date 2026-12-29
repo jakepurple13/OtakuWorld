@@ -63,6 +63,7 @@ Only import scripts from people you trust. A script chooses which web addresses 
 | **Mihon / Tachiyomi**         | MangaWorld     | ✅       | ✅ ¹     | ❌             | Extension APK from a repo |
 | **Aniyomi**                   | AnimeWorld     | ✅       | ✅ ¹     | ❌             | Extension APK from a repo |
 | **CloudStream**               | AnimeWorld     | ✅       | ✅ ¹     | ❌             | `.cs3` plugin from a repo |
+| **LNReader**                  | NovelWorld     | ✅       | ✅       | ❌             | `.js` plugin from a repo  |
 | **JavaScript / TypeScript**   | All apps       | ✅       | ✅       | ✅             | `.js` or `.ts` file       |
 
 ¹ On desktop, sources that need a Cloudflare check, an Android web view, or their own settings
@@ -71,3 +72,35 @@ to do anything.
 
 On Android, extension APKs install like any other app, so you may see an install prompt for each
 one. That's normal.
+
+## LNReader plugins
+
+NovelWorld runs plugins made for LNReader, a novel reader for Android. You don't need LNReader
+itself. They work on Android and desktop, not on iPhone or iPad.
+
+1. Go to **Extensions** › **⋮** menu › **Custom repos**, tap **Add repo**, paste the link to the
+   repo's plugin list, and tap **Add**. The link has to start with `https://`.
+2. Under **Get extensions**, install a plugin.
+3. Tap **Trust** on the plugin, then **Trust** again to confirm.
+
+!!! warning "Trust covers the whole repo"
+    A plugin is code that runs inside NovelWorld. When you trust one plugin, every plugin from that
+    repo can run, including ones you install later and future updates. Only trust repos you know.
+
+Some plugins have settings, such as a server address or a login. Open them with **Settings** on the
+plugin in **Extensions**.
+
+What doesn't work:
+
+- Downloading chapters
+- Sites that show a Cloudflare check, or that need you to log in on their web page
+- Plugins that need a JavaScript feature called `BigInt`. They show **Failed to load**
+- A few chapters, because their plugin needs a feature that the app's JavaScript engine blocks
+
+If a plugin update moves to a new website address, its novels show up as new. Favorites you already
+have still open, but chapters you already read there show as unread.
+
+Removing a repo link keeps the plugins you installed from it, and the app still trusts that repo.
+
+Android's cloud backup leaves out plugins and their settings, because they can hold logins. Install
+your plugins again after you restore a backup.

@@ -74,6 +74,8 @@ message Settings {
   ColorVisionMode colorVisionMode = 55;
   // Search other sources automatically when Details fails to load (first failure only).
   bool detailsErrorAutoSearch = 56;
+  // Keyed by owner and repo for GitHub links, by the full link otherwise.
+  repeated string trustedLnReaderRepos = 57;
 }
 
 message GlobalSearchLanguageOverride {

@@ -7,9 +7,12 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -25,15 +28,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -62,21 +61,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.datastore.asState
 import com.programmersbox.novel.shared.novelTextSize
+import com.programmersbox.novel.shared.reader.html.BLOCK_STEP
+import com.programmersbox.novel.shared.reader.html.ChapterBlocks
+import com.programmersbox.novel.shared.reader.html.chapterTap
 import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshBox
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
@@ -177,6 +186,11 @@ private fun NovelReadViewContent(
         }
     }
 
+    val page = rememberReaderPage(viewModel)
+    val barSpace = rememberSaveable(saver = BarSpace.Saver) { BarSpace() }
+    val windowSize = LocalWindowInfo.current.containerSize
+    var viewportHeight by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(showItems) {
         insetsController = showItems
         if (showItems) {
@@ -273,7 +287,7 @@ private fun NovelReadViewContent(
                         nextButtonEnabled = viewModel.currentChapter > 0 && viewModel.list.size > 1,
                         modifier = Modifier
                             .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                            .padding(FloatingBarMargin)
+                            .padding(16.dp)
                             .clip(MaterialTheme.shapes.extraLarge)
                             .setBlurKind(blurKindState)
                     )
@@ -281,125 +295,185 @@ private fun NovelReadViewContent(
                 }
             }
         ) { p ->
-            val barPadding = barPadding()
+            barSpace.update(p, showItems, windowSize)
             Box(
-                modifier = Modifier.setBlurKindSource(blurKindState),
+                modifier = Modifier
+                    .setBlurKindSource(blurKindState)
+                    .onSizeChanged { viewportHeight = it.height },
             ) {
                 OtakuPullToRefreshBox(
-                    isRefreshing = viewModel.isLoadingPages,
+                    // The page shows its own loading indicator then
+                    isRefreshing = viewModel.isLoadingPages && page !is ReaderPage.Loading,
                     onRefresh = viewModel::refresh,
                     paddingValues = p
                 ) {
-                    AnimatedContent(
-                        targetState = viewModel.currentChapter,
-                        transitionSpec = {
-                            // Next lowers the index (newest-first list), Previous raises it
-                            val dir = if (targetState < initialState) 1 else -1
-                            (slideInHorizontally(tween(380)) { dir * it / 8 } + fadeIn(tween(380))) togetherWith
-                                    (slideOutHorizontally(tween(220)) { -dir * it / 8 } + fadeOut(tween(220))) using
-                                    SizeTransform(clip = false)
-                        },
-                        label = "chapterPage",
-                    ) { chapter ->
-                        // The outgoing page keeps its own text; only the current chapter follows pageList
-                        var pageText by remember { mutableStateOf(if (chapter == viewModel.currentChapter) viewModel.pageList else "") }
-                        // Read in composition so the current page recomposes when its text arrives;
-                        // the outgoing page is not current in the same pass, so it stays frozen
-                        val livePageText = viewModel.pageList
-                        if (chapter == viewModel.currentChapter) pageText = livePageText
-                        val chapterScroll = rememberScrollState()
-                        if (chapter == viewModel.currentChapter) {
-                            LaunchedEffect(chapter) { viewModel.chapterShown(chapter) }
-                            // Reaching the bottom of a chapter with text counts as reaching the end
-                            LaunchedEffect(chapter, chapterScroll) {
-                                snapshotFlow { pageText.isNotEmpty() && chapterScroll.maxValue > 0 && !chapterScroll.canScrollForward }
-                                    .first { it }
-                                viewModel.chapterEndReached()
-                            }
-                        }
-                        ChapterPage(
-                            text = pageText,//AnnotatedString.fromHtml(viewModel.pageList),
-                            textSize = bodyTextSize.sp,
-                            barPadding = barPadding,
-                            scrollState = chapterScroll,
-                            isLastChapter = chapter <= 0,
-                            onClick = { viewModel.showInfo = !viewModel.showInfo },
-                        ) { ChapterRecapBar(viewModel, chapter) }
-                    }
+                    ReaderChapters(
+                        viewModel = viewModel,
+                        livePage = page,
+                        textSize = bodyTextSize,
+                        viewportHeight = with(LocalDensity.current) { viewportHeight.toDp() },
+                        topSpace = barSpace.top,
+                        bottomSpace = barSpace.bottom,
+                    )
                 }
             }
         }
     }
 }
 
-/** One chapter's text. A tap anywhere on it calls [onClick], also where the bars were. */
+/**
+ * The chapters, with the change from one to the next. [livePage] belongs to the current one. The bars cover [topSpace] and
+ * [bottomSpace] while they show. A tap anywhere on the page, also there, shows or hides them.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ChapterPage(
-    text: String,
-    textSize: TextUnit,
-    barPadding: PaddingValues,
-    scrollState: ScrollState,
-    isLastChapter: Boolean,
-    onClick: () -> Unit,
-    recap: @Composable () -> Unit,
+internal fun ReaderChapters(
+    viewModel: ReadViewModel,
+    livePage: ReaderPage,
+    textSize: Int,
+    viewportHeight: Dp,
+    topSpace: Dp,
+    bottomSpace: Dp,
+    modifier: Modifier = Modifier,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            // Outside the padding, so the strips where the bars were react too
-            .clickable(
-                indication = null,
-                interactionSource = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 4.dp)
-            .verticalScroll(scrollState)
-            // Inside the scroll, so the text starts clear of the bars and still scrolls under them
-            .padding(barPadding)
-    ) {
-        recap()
-
-        //FIXME: Fix this
-        Text(
-            text,
-            fontSize = textSize,
-            // 1.5x keeps the default 24sp line height at the default 16sp size
-            lineHeight = textSize * 1.5f,
+    AnimatedContent(
+        targetState = viewModel.currentChapter,
+        transitionSpec = {
+            // Next lowers the index (newest-first list), Previous raises it
+            val dir = if (targetState < initialState) 1 else -1
+            (slideInHorizontally(tween(380)) { dir * it / 8 } + fadeIn(tween(380))) togetherWith
+                    (slideOutHorizontally(tween(220)) { -dir * it / 8 } + fadeOut(tween(220))) using
+                    SizeTransform(clip = false)
+        },
+        label = "chapterPage",
+        modifier = modifier,
+    ) { chapter ->
+        // The outgoing page keeps its own content; only the current chapter follows livePage
+        var page by remember { mutableStateOf(if (chapter == viewModel.currentChapter) livePage else ReaderPage.Plain("")) }
+        // Set in composition so the current page recomposes when its content arrives;
+        // the outgoing page is not current in the same pass, so it stays frozen
+        if (chapter == viewModel.currentChapter) page = livePage
+        val chapterScroll = rememberScrollState()
+        // Until the content has a size, and while the page before still fades out below it, the scroll range is not its own
+        var laidOutPage by remember { mutableStateOf<ReaderPage?>(null) }
+        var laidOutHeight by remember { mutableIntStateOf(0) }
+        // Of an HTML chapter
+        var blockLimit by rememberSaveable { mutableIntStateOf(BLOCK_STEP) }
+        var laidOutLimit by remember { mutableIntStateOf(0) }
+        var shownHeight by remember { mutableIntStateOf(0) }
+        val contentTransition = updateTransition(page, label = "chapterContent")
+        if (chapter == viewModel.currentChapter) {
+            LaunchedEffect(chapter) { viewModel.chapterShown(chapter) }
+            // Reaching the bottom of a chapter with text counts as reaching the end
+            LaunchedEffect(chapter, chapterScroll) {
+                snapshotFlow {
+                    val shown = page
+                    val hasContent = (shown is ReaderPage.Blocks && shown.blocks.size <= laidOutLimit) ||
+                            (shown is ReaderPage.Plain && shown.text.isNotEmpty())
+                    val isSettled = laidOutPage === shown && laidOutHeight == shownHeight && !contentTransition.isRunning
+                    hasContent && isSettled && chapterScroll.maxValue > 0 && !chapterScroll.canScrollForward
+                }
+                    .first { it }
+                viewModel.chapterEndReached()
+            }
+        }
+        val chapterTransition = transition
+        val rise = with(LocalDensity.current) { 10.dp.roundToPx() }
+        val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val riseSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+        val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        val toggleBars = { viewModel.showInfo = !viewModel.showInfo }
+        val onLaidOut = { shown: ReaderPage, size: IntSize ->
+            laidOutPage = shown
+            laidOutHeight = size.height
+        }
+        val animateImages = remember(chapterTransition) { { !chapterTransition.isRunning } }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-        )
+                .fillMaxSize()
+                // Outside the padding, so the space for the bars and the space below a short chapter react too
+                .chapterTap(toggleBars)
+                .padding(horizontal = 4.dp)
+                .verticalScroll(chapterScroll)
+                // Inside the scroll, so the text starts clear of the bars and still scrolls under them
+                .padding(top = topSpace, bottom = bottomSpace)
+        ) {
+            ChapterRecapBar(viewModel, chapter)
 
-        if (isLastChapter) {
-            Text(
-                "Last Chapter Reached",
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface,
+            contentTransition.AnimatedContent(
+                contentKey = { it::class },
+                transitionSpec = {
+                    // The page is already moving while the chapter changes
+                    if (chapterTransition.isRunning) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        fadeIn(fadeInSpec) + slideInVertically(riseSpec) { rise } togetherWith fadeOut(fadeOutSpec)
+                    } using null
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(Alignment.CenterHorizontally)
-            )
+                    .onSizeChanged { shownHeight = it.height },
+            ) { shown ->
+                when (shown) {
+                    is ReaderPage.Plain -> Text(
+                        shown.text,
+                        fontSize = textSize.sp,
+                        // 1.5x keeps the default 24sp line height at the default 16sp size
+                        lineHeight = (textSize * 1.5f).sp,
+                        modifier = Modifier
+                            .onSizeChanged { onLaidOut(shown, it) }
+                            .fillMaxWidth()
+                            .padding(4.dp)
+                            .clickable(
+                                indication = null,
+                                interactionSource = null,
+                                onClick = toggleBars
+                            ),
+                    )
+
+                    is ReaderPage.Blocks -> {
+                        // What this composition lays out, even if the limit is raised before that is done
+                        val limit = blockLimit
+                        ChapterBlocks(
+                            blocks = shown.blocks,
+                            textSize = textSize.toFloat(),
+                            headers = shown.headers,
+                            onTap = toggleBars,
+                            modifier = Modifier.onSizeChanged {
+                                onLaidOut(shown, it)
+                                laidOutLimit = limit
+                            },
+                            animateImages = animateImages,
+                            limit = limit,
+                            onShowMore = { blockLimit += BLOCK_STEP },
+                        )
+                    }
+
+                    else -> ReaderPageState(
+                        page = shown,
+                        height = (viewportHeight - topSpace - bottomSpace).coerceAtLeast(0.dp),
+                        onRetry = viewModel::refresh,
+                        onTap = toggleBars,
+                    )
+                }
+            }
+
+            val shownPage = page
+            if (chapter <= 0 && (shownPage is ReaderPage.Plain || (shownPage is ReaderPage.Blocks && shownPage.blocks.size <= blockLimit))) {
+                Text(
+                    "Last Chapter Reached",
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                )
+            }
         }
     }
 }
-
-/** The room the reader's bars take while they show. It stays the same when they hide, so the text doesn't jump. */
-@Composable
-internal fun barPadding(insets: WindowInsets = barInsets()): PaddingValues {
-    val system = insets.asPaddingValues()
-    return PaddingValues(
-        top = system.calculateTopPadding() + TopAppBarDefaults.TopAppBarExpandedHeight,
-        bottom = system.calculateBottomPadding() + FloatingBarHeight + FloatingBarMargin * 2,
-    )
-}
-
-internal val FloatingBarMargin = 16.dp
-
-/** The system bars' insets, the same whether the reader shows or hides those bars. */
-@Composable
-internal expect fun barInsets(): WindowInsets
 
 @Composable
 expect fun insetsController(defaultValue: Boolean): MutableState<Boolean>

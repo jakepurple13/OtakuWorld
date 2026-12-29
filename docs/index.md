@@ -43,6 +43,7 @@ On phones, tablets, and computers, all three share the same layout: **Browse** (
 
 - Read chapters in a built-in reader with adjustable text size
 - Optional "Previously, in…" recap at the top of each chapter (needs on-device AI)
+- Works with LNReader plugins on Android and desktop
 
 ## Where to next
 

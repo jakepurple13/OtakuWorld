@@ -14,7 +14,7 @@ actual class SourceInfoRepository(
     private val context: Context,
 ) {
     actual fun versionName(kmpSourceInformation: KmpSourceInformation): String {
-        return runCatching {
+        return kmpSourceInformation.version ?: runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(
                     kmpSourceInformation.packageName,

@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpTrustQuestion
 import com.programmersbox.kmpuiviews.IconLoader
 import com.programmersbox.kmpuiviews.SourceIcon
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
@@ -320,6 +324,9 @@ internal fun InstalledRow(
         ConfirmUninstallDialog(item.info.name, onConfirm = onUninstall, onDismiss = { confirmUninstall = false })
     }
     val untrusted = item.untrusted
+    // Another extension can take this row while the question is open. It must not get the answer.
+    var trustQuestion by remember(item.info.packageName, untrusted?.trustQuestion) { mutableStateOf<KmpTrustQuestion?>(null) }
+    trustQuestion?.let { ConfirmTrustDialog(it, onConfirm = onTrust, onDismiss = { trustQuestion = null }) }
     val update = item.update
     val installing = item.installing
     val trustAction = untrusted?.canTrust == true
@@ -333,7 +340,7 @@ internal fun InstalledRow(
                 when {
                     untrusted != null -> Text(
                         untrusted.reason,
-                        color = MaterialTheme.colorScheme.error,
+                        color = if (untrusted.isChecking) Color.Unspecified else MaterialTheme.colorScheme.error,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -349,7 +356,10 @@ internal fun InstalledRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when {
                     trustAction -> FilledTonalButton(
-                        onClick = onTrust,
+                        onClick = {
+                            val question = untrusted.trustQuestion
+                            if (question == null) onTrust() else trustQuestion = question
+                        },
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -419,6 +429,25 @@ internal fun ConfirmUninstallDialog(name: String, onConfirm: () -> Unit, onDismi
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) { Text("Uninstall") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ConfirmTrustDialog(question: KmpTrustQuestion, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        // Names a repo, which can be a very long link.
+        title = { Text(question.title, modifier = Modifier.heightIn(max = 128.dp).verticalScroll(rememberScrollState())) },
+        text = { Text(question.text, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm()
+                    onDismiss()
+                }
+            ) { Text("Trust") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

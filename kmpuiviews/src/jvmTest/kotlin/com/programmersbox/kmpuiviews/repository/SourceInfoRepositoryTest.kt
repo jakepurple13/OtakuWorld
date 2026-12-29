@@ -55,6 +55,13 @@ class SourceInfoRepositoryTest {
         assertEquals("Name", repo.versionName(sourceInfo("Name", "pkg")))
     }
 
+    @Test fun `a source's own version comes first`() {
+        val repo = SourceInfoRepository(listOf(FakeStore(mapOf("pkg" to "1.0"))))
+
+        assertEquals("1.2.3", repo.versionName(sourceInfo("Name", "pkg").copy(version = "1.2.3")))
+        assertEquals("1.0", repo.versionName(sourceInfo("Name", "pkg").copy(version = null)))
+    }
+
     @Test fun `uninstall does nothing and does not throw on JVM`() {
         val info = sourceInfo("Example Source")
 

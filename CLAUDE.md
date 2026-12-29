@@ -106,6 +106,7 @@ Flavor-specific Firebase utility implementations live in
 | `datastore:mangasettings` | Manga-specific protobuf settings                                                                                                |
 | `sharedutils`             | Firebase utilities with flavor-specific implementations                                                                         |
 | `source_utilities`        | `NetworkHelper` for HTTP source plugins                                                                                         |
+| `source_utilities:lnreader` | LNReader plugin runtime for NovelWorld (bundled JS on Zipline's QuickJS), repo client, plugin store, catalog, mapper to `Kmp*` models (KMP; repo client and models are common, the rest is Android and JVM only; JS sources in `runtime-js/`) |
 | `mihonsupport`            | Native Mihon extension runtime (vendored `eu.kanade.tachiyomi.*`), loader, repo client, mapper to `Kmp*` models (KMP; Android implementation only) |
 | `mangaworld`              | MangaWorld Android app, `GenericManga` implementation                                                                           |
 | `mangaworld:shared`       | Shared manga reader UI (KMP)                                                                                                    |
@@ -146,7 +147,8 @@ plugins at runtime.
 - `KmpExternalApiServicesCatalog` / `KmpSources` — catalog abstraction for extension marketplace
 
 Sources compatible with Mihon (Tachiyomi forks) work with MangaWorld after the bridge is installed.
-Aniyomi-compatible sources work with AnimeWorld similarly.
+Aniyomi-compatible sources work with AnimeWorld similarly. NovelWorld runs LNReader plugins natively
+(`source_utilities:lnreader`), with no bridge.
 
 ## GenericInfo pattern
 

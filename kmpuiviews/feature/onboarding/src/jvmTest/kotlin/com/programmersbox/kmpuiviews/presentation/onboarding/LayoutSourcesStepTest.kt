@@ -144,6 +144,9 @@ class LayoutSourcesStepTest {
         val novel = onboardingCatalogs(emptyList(), hasCustomBridge = false)
         assertEquals(listOf("OtakuWorld catalog"), novel.map { it.title })
         assertEquals(true, novel.single().builtIn)
+        val plugins = onboardingCatalogs(listOf("LNReader"), hasCustomBridge = true)
+        assertEquals(listOf("OtakuWorld catalog", "LNReader", "Custom repos"), plugins.map { it.title })
+        assertEquals("Novel plugins", plugins[1].subtitle)
         val unknown = onboardingCatalogs(listOf("Fancy"), hasCustomBridge = false)
         assertEquals(listOf("OtakuWorld catalog", "Fancy"), unknown.map { it.title })
     }

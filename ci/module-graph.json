@@ -292,6 +292,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry",
                 ":telemetry:android"
             ]
@@ -326,6 +327,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry"
             ]
         },
@@ -359,6 +361,7 @@
                 ":sharedutils:jsextensionloader",
                 ":sharedutils:kmpextensionloader",
                 ":showcase:annotations",
+                ":source_utilities:lnreader",
                 ":telemetry"
             ]
         }
@@ -4763,6 +4766,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -4878,6 +4882,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -5019,6 +5024,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 },
@@ -5051,6 +5057,7 @@
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
                         ":showcase:annotations",
+                        ":source_utilities:lnreader",
                         ":telemetry"
                     ]
                 }
@@ -6011,6 +6018,164 @@
                         ":showcase:annotations",
                         ":source_utilities:cloudstream",
                         ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":source_utilities:lnreader": {
+            "dir": "source_utilities/lnreader",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidHostTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "appleMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "appleTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop",
+                        "ios"
+                    ]
+                },
+                "iosArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Main": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosSimulatorArm64Test": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "iosTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "jvmAndroidShared": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "jvmAndroidSharedTest": {
+                    "role": "test",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "nativeMain": {
+                    "role": "main",
+                    "platforms": [
+                        "ios"
+                    ]
+                },
+                "nativeTest": {
+                    "role": "test",
+                    "platforms": [
+                        "ios"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "iosSimulatorArm64Test": {
+                    "platform": "ios",
+                    "modules": [
+                        ":datastore",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":source_utilities:lnreader"
+                    ]
+                },
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":source_utilities:lnreader"
+                    ]
+                },
+                "testAndroidHostTest": {
+                    "platform": "android",
+                    "modules": [
+                        ":Models",
+                        ":datastore",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":source_utilities:lnreader"
                     ]
                 }
             }
