@@ -10,7 +10,7 @@ import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 data class TranslatorPack(val id: String, val label: String, val bytes: Long? = null)
 
 /**
- * The translator's offline downloads (ML Kit packs on Android, Bergamot on desktop). [PagePipeline]
+ * The translator's offline downloads (ML Kit packs on Android, Bergamot on desktop). The page translator
  * downloads missing packs as their own step before translating. Engines without packs (desktop
  * Ollama and Custom) report none, or use [NoLanguagePacks].
  */

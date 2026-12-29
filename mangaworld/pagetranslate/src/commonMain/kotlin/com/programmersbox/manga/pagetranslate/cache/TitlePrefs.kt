@@ -1,12 +1,12 @@
 package com.programmersbox.manga.pagetranslate.cache
 
+import com.programmersbox.kmpuiviews.translation.TitleMapFile
+import com.programmersbox.kmpuiviews.translation.files.readFileBytes
+import com.programmersbox.kmpuiviews.translation.files.writeFileAtomically
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -33,39 +33,22 @@ data class TitleTranslation(
  * languages picked in the reader (all titles) in [recentFile]. Blocking file IO; call from Dispatchers.IO.
  */
 class TitlePrefs(
-    private val file: String,
-    private val recentFile: String = file.removeSuffix(".json") + "-recent-targets.json",
+    file: String,
+    recentFile: String = file.removeSuffix(".json") + "-recent-targets.json",
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
-    private val serializer = MapSerializer(String.serializer(), TitleTranslation.serializer())
-    private val lock = Mutex()
+    private val titles = TitleMapFile(file, TitleTranslation.serializer(), recentFile)
 
-    private fun read(): Map<String, TitleTranslation> = runCatching {
-        json.decodeFromString(serializer, readFileBytes(file)?.decodeToString() ?: return emptyMap())
-    }.getOrDefault(emptyMap())
+    suspend fun get(itemUrl: String): TitleTranslation? = titles.get(itemUrl)
 
-    suspend fun get(itemUrl: String): TitleTranslation? = lock.withLock { read()[itemUrl] }
-
-    suspend fun set(itemUrl: String, value: TitleTranslation) = lock.withLock {
-        writeFileAtomically(file, json.encodeToString(serializer, read() + (itemUrl to value)).encodeToByteArray())
-    }
+    suspend fun set(itemUrl: String, value: TitleTranslation) = titles.set(itemUrl, value)
 
     /** Target languages picked in the reader, most recent first. */
-    suspend fun recentTargets(): List<String> = lock.withLock { readRecent() }
+    suspend fun recentTargets(): List<String> = titles.recentTargets()
 
-    suspend fun addRecentTarget(code: String) = lock.withLock {
-        val recent = (listOf(code) + readRecent().filter { it != code }).take(MAX_RECENT)
-        writeFileAtomically(recentFile, json.encodeToString(recentSerializer, recent).encodeToByteArray())
-    }
-
-    private val recentSerializer = ListSerializer(String.serializer())
-
-    private fun readRecent(): List<String> = runCatching {
-        json.decodeFromString(recentSerializer, readFileBytes(recentFile)?.decodeToString() ?: return emptyList())
-    }.getOrDefault(emptyList())
+    suspend fun addRecentTarget(code: String) = titles.addRecentTarget(code)
 
     companion object {
-        const val MAX_RECENT = 5
+        const val MAX_RECENT = TitleMapFile.MAX_RECENT
     }
 }
 
