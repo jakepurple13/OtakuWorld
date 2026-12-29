@@ -59,6 +59,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val REPO_A = "https://a.test/plugins.json"
@@ -139,7 +141,7 @@ class LnReaderCatalogTest {
     )
 
     /** A new catalog on the same files, like after the app was closed. */
-    private fun restart() {
+    private fun restart(reloadWait: Duration = 1.seconds) {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val url = request.url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()
@@ -165,6 +167,7 @@ class LnReaderCatalogTest {
                 new.initialize()
             },
             newRuntime = { plugin, code, storage -> FakeRuntime(plugin, code, storage).also { runtimes += it } },
+            reloadWait = reloadWait,
         )
         catalog = new
     }
@@ -366,8 +369,12 @@ class LnReaderCatalogTest {
         val ids = (1..20).map { "p$it" }
         ids.forEach { install(it) }
         trusted += REPO_A
-        restart()
+        // Longer than the checks take on a slow machine.
+        restart(reloadWait = 1.minutes)
+        val allStarted = CompletableDeferred<Unit>()
+        ids.forEach { id -> infos[id] = { allStarted.await(); info(id) } }
         catalog.initialize()
+        allStarted.complete(Unit)
         waitFor { catalog.getSources().all { it.apiService is LnReaderApiService } }
         delay(200)
         assertEquals(1, reloads)

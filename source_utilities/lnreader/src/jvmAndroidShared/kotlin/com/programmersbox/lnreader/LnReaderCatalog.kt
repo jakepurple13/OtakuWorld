@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -94,6 +95,7 @@ class LnReaderCatalog internal constructor(
     /** Makes the app call [initialize] and read [getSources] again. */
     private val reloadSources: suspend () -> Unit,
     private val newRuntime: (plugin: InstalledLnPlugin, code: String, storage: LnStorage) -> LnRuntime,
+    private val reloadWait: Duration = RELOAD_WAIT,
 ) : KmpExternalCustomApiServicesCatalog, LnSettingsAccess {
 
     /** @param client for the requests of the plugins */
@@ -191,7 +193,7 @@ class LnReaderCatalog internal constructor(
     init {
         scope.launch {
             for (request in reloadRequests) {
-                withTimeoutOrNull(RELOAD_WAIT) { checks.values.map { it.job }.joinAll() }
+                withTimeoutOrNull(reloadWait) { checks.values.map { it.job }.joinAll() }
                 reloadRequests.tryReceive()
                 try {
                     reloadSources()
