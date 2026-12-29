@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -150,6 +151,13 @@ class PluginSettingsScreenTest {
         onNodeWithText("Genres to include").performClick()
         onNodeWithText("Mystery").performClick()
         assertSaved(access, "genres" to JsonArray(listOf("old", "f", "m").map(::JsonPrimitive)))
+    }
+
+    @Test
+    fun `a select without a value has no empty line`() = runComposeUiTest {
+        show(sort.copy(value = ""))
+        onNodeWithText("Sort by").assertExists()
+        onAllNodesWithText("", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

@@ -99,6 +99,38 @@ class PluginSettingsViewModelTest {
     }
 
     @Test
+    fun `an Error during a save counts as a failed save`() = test {
+        fixture.load()
+        access.onSave = { throw LinkageError("no class") }
+        val viewModel = open()
+        viewModel.change(adult.copy(value = false))
+        waitUntilSaved()
+        waitFor { viewModel.value("adult") == true }
+        assertEquals("Couldn't save Hide adult novels", fixture.notifier.banners.value.single().title)
+        // The setting can be changed again
+        access.onSave = {}
+        viewModel.change(adult.copy(value = false))
+        waitUntilSaved()
+        assertEquals(false, viewModel.value("adult"))
+    }
+
+    @Test
+    fun `a save that fails because the plugin or the setting is gone says nothing`() = test {
+        fixture.load()
+        listOf(emptyMap(), mapOf(SERVICE to listOf(url))).forEach { left ->
+            access.installed = mapOf(SERVICE to listOf(url, adult))
+            access.onSave = {
+                access.installed = left
+                throw IllegalArgumentException("gone")
+            }
+            fixture.store.change(SERVICE, adult.copy(value = false))
+            waitUntilSaved()
+            delay(50)
+            assertEquals(emptyList(), fixture.notifier.banners.value)
+        }
+    }
+
+    @Test
     fun `nothing is saved when nothing changed`() = test {
         fixture.load()
         val viewModel = open()

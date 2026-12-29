@@ -182,12 +182,13 @@ private fun TextSetting(setting: LnPluginSetting.Text, onSave: (String) -> Unit)
 @Composable
 private fun SelectSetting(setting: LnPluginSetting.Select, onChange: (LnPluginSetting) -> Unit) {
     val current = setting.options.find { it.value == setting.value }
+    val summary = current?.shownLabel ?: setting.value
     ListSetting<LnOption?>(
         value = current,
         options = setting.options,
         updateValue = { option, _ -> option?.let { onChange(setting.copy(value = it.value)) } },
         settingTitle = { Text(setting.shownLabel) },
-        summaryValue = { Text(current?.shownLabel ?: setting.value) },
+        summaryValue = if (summary.isBlank()) null else ({ Text(summary) }),
         dialogTitle = { DialogTitle(setting.shownLabel) },
         confirmText = { TextButton(onClick = { it.value = false }) { Text("Done") } },
         viewText = { it?.shownLabel.orEmpty() },

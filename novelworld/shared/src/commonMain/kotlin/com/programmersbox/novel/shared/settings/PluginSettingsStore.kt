@@ -60,13 +60,16 @@ class PluginSettingsStore(
             val saved = try {
                 access?.save(id.serviceName, id.key, setting.jsonValue())
                 true
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
+                // An Error too, or the change would stay in unsaved for good.
                 currentCoroutineContext().ensureActive()
                 false
             }
             val changedAgain = id in _unsaved.updateAndGet { if (it[id] == setting) it - id else it }
+            // Nothing comes back when the plugin or its setting is gone.
+            val isGone = settings(id.serviceName).orEmpty().none { it.key == id.key }
             // Without the reason, because an error of the plugin could contain a password.
-            if (!saved && !changedAgain) notifier.error("Couldn't save ${setting.shownLabel}", "The saved value is back")
+            if (!saved && !changedAgain && !isGone) notifier.error("Couldn't save ${setting.shownLabel}", "The saved value is back")
         } while (changedAgain)
     }
 }
