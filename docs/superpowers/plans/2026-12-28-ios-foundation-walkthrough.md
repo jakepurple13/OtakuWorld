@@ -9,6 +9,11 @@ writes for each app, minus the screens that are hidden on iOS.
 
 - **iPhone:** 134 rows passed, none failed.
 - **iPad:** 103 rows passed, none failed.
+- **Seen on an earlier build:** some states were seen on a build from earlier that day and not again on
+  the final one. Their rows say so.
+- **After the full walk:** a last round of fixes changed the novel reader's taps, some labels and one
+  back button. The novel reader, one statistic, Exceptions, the reader bar editor and the Release
+  import were checked again after it. The other screens were not.
 - **Not checked:** listed at the end of each table and under "What is left".
 
 The titles, covers and chapters came from small test scripts, and one real run used
@@ -32,12 +37,12 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | History | light, dark | iPhone | pass |  |
 | Bookmarks | light, dark | iPhone | pass |  |
 | Notes, and one note | light, dark | iPhone | pass |  |
-| Dictionary, one entry, and the form | light, dark | iPhone | pass |  |
+| Dictionary, one entry, and the form | light, dark | iPhone | pass | The list and the form: final build. A saved entry: seen on an earlier build that day, not on the final one. |
 | Lists, one list, and a new list | light, dark | iPhone | pass | Export wrote a folder instead of a file. Fixed here, then checked again. |
 | Import lists | light, dark | iPhone | pass | Fixed here, then checked again. It crashed as soon as a file was picked. |
-| Saved notifications, and Catch up | light, dark | iPhone | pass |  |
+| Saved notifications, and Catch up | light, dark | iPhone | pass | A full list and Catch up: seen on an earlier build that day, not on the final one. |
 | URL Opener | light, dark | iPhone | pass |  |
-| Tips & Gestures | light, dark | iPhone | pass | The Try pages work. |
+| Tips & Gestures | light, dark | iPhone | pass | The list: final build. The Try pages work: seen on an earlier build that day, not on the final one. |
 | Settings, and settings search | light, dark | iPhone | pass |  |
 | Library | light, dark | iPhone | pass |  |
 | Discover | light, dark | iPhone | pass |  |
@@ -62,8 +67,8 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | Developer | light, dark | iPhone | pass | Debug Menu is hidden. It crashed. |
 | Color Helper | light, dark | iPhone | pass |  |
 | Manga reader, list | light, dark | iPhone | pass | The status bar hides with the bars now. |
-| Manga reader, pager, flip and curl | light, dark | iPhone | pass |  |
-| Reader chapters, page grid, reader type and settings | light, dark | iPhone | pass |  |
+| Manga reader, pager, flip and curl | light, dark | iPhone | pass | Seen on an earlier build that day, not on the final one. |
+| Reader chapters, page grid, reader type and settings | light, dark | iPhone | pass | Seen on an earlier build that day, not on the final one. |
 | Reader bar editor | light, dark | iPhone | pass | Translate is left out, because the reader can't translate here. |
 | Browse | light, dark | iPad, portrait and landscape | pass | |
 | Details | light, dark | iPad, portrait and landscape | pass | |
@@ -99,7 +104,7 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | Developer | light, dark | iPad, portrait | pass | |
 | Reader | light, dark | iPad, portrait and landscape | pass | |
 | Exceptions | light, dark | iPad, portrait | pass | |
-| Share sheet | light, dark | iPad, portrait and landscape | pass | |
+| Share sheet | light, dark | iPad, portrait and landscape | pass | Landscape: seen on an earlier build that day, not on the final one. |
 | Global Search | light, dark | iPad, landscape | pass | |
 | The other settings pages | | iPad, landscape | not checked | Their layout is the portrait one, wider. |
 | Screens in the iPhone list that aren't named for iPad | | iPad | not checked | Outside what this step asked for on iPad. |
@@ -122,10 +127,10 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | History | light, dark | iPhone | pass |  |
 | Bookmarks | light, dark | iPhone | pass |  |
 | Notes, and one note | light, dark | iPhone | pass |  |
-| Dictionary, one entry, and the form | light, dark | iPhone | pass |  |
+| Dictionary, one entry, and the form | light, dark | iPhone | pass | The list and the form: final build. A saved entry: seen on an earlier build that day, not on the final one. |
 | Lists, one list, and a new list | light, dark | iPhone | pass | Export wrote a folder instead of a file. Fixed here, then checked again. |
 | Import lists | light, dark | iPhone | pass | Fixed here, then checked again. It crashed as soon as a file was picked. |
-| Saved notifications, and Catch up | light, dark | iPhone | pass |  |
+| Saved notifications, and Catch up | light, dark | iPhone | pass | A full list and Catch up: seen on an earlier build that day, not on the final one. |
 | URL Opener | light, dark | iPhone | pass |  |
 | Tips & Gestures | light, dark | iPhone | pass |  |
 | Settings, and settings search | light, dark | iPhone | pass |  |
@@ -144,14 +149,14 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | Data Management | light, dark | iPhone | pass |  |
 | Account, and one statistic | light, dark | iPhone | pass |  |
 | About | light, dark | iPhone | pass | Libraries Used is hidden. See what is left. |
-| App Info | light, dark | iPhone | pass |  |
+| App Info | light, dark | iPhone | pass | Seen on an earlier build that day, not on the final one. |
 | Update | light, dark | iPhone | pass |  |
 | Release notes, and one release | light, dark | iPhone | pass |  |
 | Diagnostics | light, dark | iPhone | pass |  |
 | Exceptions | light, dark | iPhone | pass | Opened empty. The filled list and one error were checked in MangaWorld. |
 | Developer | light, dark | iPhone | pass | Debug Menu is hidden. It crashed. |
 | Color Helper | light, dark | iPhone | pass |  |
-| Novel reader | light, dark | iPhone | pass | The text starts below the top bar, the status bar hides with the bars, and the settings button is gone because it opened nothing. |
+| Novel reader | light, dark | iPhone | pass | The text starts below the top bar, the status bar hides with the bars, a tap where a hidden bar was brings the bars back, and the settings button is gone because it opened nothing. |
 | Browse | light, dark | iPad, portrait and landscape | pass | |
 | Details | light, dark | iPad, portrait and landscape | pass | |
 | Favorites | light, dark | iPad, portrait and landscape | pass | |
@@ -207,10 +212,10 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | History | light, dark | iPhone | pass |  |
 | Bookmarks | light, dark | iPhone | pass |  |
 | Notes, and one note | light, dark | iPhone | pass |  |
-| Dictionary, one entry, and the form | light, dark | iPhone | pass |  |
+| Dictionary, one entry, and the form | light, dark | iPhone | pass | The list and the form: final build. A saved entry: seen on an earlier build that day, not on the final one. |
 | Lists, one list, and a new list | light, dark | iPhone | pass | Export wrote a folder instead of a file. Fixed here, then checked again. |
 | Import lists | light, dark | iPhone | pass | Fixed here, then checked again. It crashed as soon as a file was picked. |
-| Saved notifications, and Catch up | light, dark | iPhone | pass |  |
+| Saved notifications, and Catch up | light, dark | iPhone | pass | A full list and Catch up: seen on an earlier build that day, not on the final one. |
 | URL Opener | light, dark | iPhone | pass |  |
 | Tips & Gestures | light, dark | iPhone | pass |  |
 | Settings, and settings search | light, dark | iPhone | pass |  |
@@ -229,7 +234,7 @@ The titles, covers and chapters came from small test scripts, and one real run u
 | Data Management | light, dark | iPhone | pass |  |
 | Account, and one statistic | light, dark | iPhone | pass |  |
 | About | light, dark | iPhone | pass | Libraries Used is hidden. See what is left. |
-| App Info | light, dark | iPhone | pass |  |
+| App Info | light, dark | iPhone | pass | Seen on an earlier build that day, not on the final one. |
 | Update | light, dark | iPhone | pass |  |
 | Release notes, and one release | light, dark | iPhone | pass |  |
 | Diagnostics | light, dark | iPhone | pass |  |
@@ -274,7 +279,7 @@ The titles, covers and chapters came from small test scripts, and one real run u
 
 ## The Release build
 
-Done with MangaWorld on the iPhone simulator.
+Done with MangaWorld on the iPhone simulator, with the final code.
 
 | Step | Result |
 |---|---|
@@ -295,13 +300,13 @@ the button there.
 | Check | Result | Note |
 |---|---|---|
 | Launch with no network | pass | Tested with a source whose address can't be reached, so the Mac's own network stayed on. The error shows within 3 seconds and the app stays usable. |
-| Launch with a server that never answers | pass after a fix | It kept loading for more than 35 seconds. It now gives up after 15 seconds of silence. |
+| Launch with a server that never answers | pass after a fix | It kept loading for more than 35 seconds. It now gives up after 15 seconds of silence. Seen on an earlier build that day, not on the final one. |
 | Swipe back from the reader to Details | pass | |
 | The keyboard never covers a search field | pass | |
-| Largest text size | pass | Titles in the grid are cut off sooner. |
-| Turning the device in the reader | pass | |
+| Largest text size | pass | Titles in the grid are cut off sooner. Seen on an earlier build that day, not on the final one. |
+| Turning the device in the reader | pass | iPad: final build. iPhone: seen on an earlier build that day, not on the final one. |
 | The status bar follows the app's own theme | pass | |
-| Share sheet on iPhone and iPad | pass | A link, a picture, and saving to Files. |
+| Share sheet on iPhone and iPad | pass | The sheet: final build. Sending a link, a picture, and saving to Files: seen on an earlier build that day, not on the final one. |
 | Copying a link, opening a link | pass | |
 | 24-hour clock | pass | Except in Exceptions, see below. |
 | Reading a QR code from a picture | fails | On the iOS 26.5 simulator it no longer crashes, but it finds no code. Scanning stays hidden. Try it on a real device. |
@@ -344,8 +349,8 @@ the button there.
 
 - A real iPhone or iPad. Everything here ran in simulators.
 - The Save button in Exceptions. The page itself was checked.
-- The Release build with the last four fixes: the 15-second limit, the error wording, and importing and
-  exporting lists. Those were checked in Debug builds.
+- In the Release build: the 15-second limit, the error wording, and importing and exporting lists.
+  Those were checked in Debug builds.
 - iPad: the settings pages in landscape, and the screens each table names.
 - "What's new after an update": only Android opens it.
 - The import page for a single list: nothing opens it on any platform.
