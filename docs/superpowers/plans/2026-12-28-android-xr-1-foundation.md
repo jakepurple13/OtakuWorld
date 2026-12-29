@@ -6,7 +6,7 @@
 
 **Architecture:** Shared code registers floating bars and side panels in a `SpatialSlots` registry through `LocalSpatialLayout`, which is null everywhere except Full Space. A new Android-only module, `:kmpuiviews:xr`, draws the registry with XR Compose around the app. Only the three phone apps depend on it.
 
-**Tech Stack:** Kotlin 2.5, Compose Multiplatform 1.14.0-alpha01, XR Compose 1.1.0-alpha01, SceneCore 1.1.0-alpha03, Navigation3, Koin, DataStore.
+**Tech Stack:** Kotlin 2.5, Compose Multiplatform 1.13.0, XR Compose 1.1.0-alpha01, SceneCore 1.1.0-alpha03, Navigation3, Koin, DataStore.
 
 **Spec:** `docs/superpowers/specs/2026-12-28-android-xr-design.md`. Visual references are linked there.
 
@@ -393,6 +393,9 @@ Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore
 **Plans 3 and 4 (readers)**
 
 - Each reader has to hide the rail when it floats a start bar of its own.
+- The wait for the resized window only compares sizes, so it can match an old one. When screens change from A to B and
+  quickly back to A, the window can still have A's size from before while the system is about to resize it to B. A's side
+  panels then come out before the window has settled. The readers change the window size more often, so check it there.
 
 **Only testable on a headset**
 
@@ -404,4 +407,4 @@ Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore
 
 - The XR libraries add native code for all four CPU types. Leaving out the 32-bit ones would make the APK smaller.
 - In the system's small floating window, the system's own overlay takes every press, so our Full Space button can't be reached there. The system's expand button brings back a normal window.
-- `./gradlew test` never finishes, with or without this work: `importCount` in `sharedutils` waits for `git ls-files` before reading its output, which no longer fits in the pipe. `dependencyInfo` next to it fails because it reads `build.gradle` files that no longer exist.
+- `./gradlew test` hangs in `sharedutils`, with or without this work: `importCount`, `letterCountTest` and `fileInfoTest` each wait for `git ls-files` before reading its output, which no longer fits in the pipe. Turtle, which runs the command, waits up to 60 minutes each time. `dependencyInfo` next to them fails because it reads `build.gradle` files that no longer exist.

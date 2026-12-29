@@ -133,8 +133,8 @@ If the shell and a screen each drew their own, the shell would always win. So sc
 
 - The latest registration wins, for the panels as a whole and for each edge. When a screen leaves, the one below it shows
   again. The shell registers first, so its rail, space switch bar and window size are what every other screen gets.
-- Registered content keeps the composition locals of the screen it came from (theme, navigation, view models), but uses the
-  view, density and configuration of the panel it is drawn in.
+- Registered content keeps the composition locals of the screen it came from (theme, navigation, view models, and also
+  density and configuration). Only the view, the focus manager and the window info are those of the panel it is drawn in.
 - The registry is shared code with no XR types, so it is tested on the JVM.
 
 The first piece of work is a throwaway check of this on the emulator: Browse to a second screen with side panels and back,
