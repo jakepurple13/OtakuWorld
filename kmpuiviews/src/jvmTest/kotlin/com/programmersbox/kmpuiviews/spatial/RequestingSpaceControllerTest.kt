@@ -4,9 +4,13 @@ package com.programmersbox.kmpuiviews.spatial
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.programmersbox.datastore.otakuDataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -65,6 +69,48 @@ class RequestingSpaceControllerTest {
 
         assertEquals(Space.Home, controller.space)
         assertEquals(1, failures)
+        assertFalse(controller.switching)
+    }
+
+    @Test
+    fun a_request_that_throws_is_a_failed_switch() = runTest {
+        val controller = controller { error("no session") }
+
+        controller.enterFullSpace()
+        runCurrent()
+
+        assertEquals(Space.Home, controller.space)
+        assertEquals(1, failures)
+        assertFalse(controller.switching)
+        controller.enterFullSpace()
+        runCurrent()
+        assertEquals(listOf(Space.Full, Space.Full), requests)
+    }
+
+    /** It must not look like the app itself was closed. */
+    @Test
+    fun a_request_that_cancels_itself_is_a_failed_switch() = runTest {
+        val controller = controller { throw CancellationException("gave up") }
+
+        controller.enterFullSpace()
+        runCurrent()
+
+        assertEquals(1, failures)
+        assertFalse(controller.switching)
+    }
+
+    @Test
+    fun closing_the_app_while_switching_reports_nothing() = runTest {
+        val app = CoroutineScope(coroutineContext + Job())
+        val controller = RequestingSpaceController(app, { awaitCancellation() }, { failures++ })
+        controller.onResumed(true)
+        controller.enterFullSpace()
+        runCurrent()
+
+        app.cancel()
+        runCurrent()
+
+        assertEquals(0, failures)
         assertFalse(controller.switching)
     }
 

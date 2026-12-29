@@ -15,6 +15,7 @@ import androidx.xr.scenecore.scene
 import com.programmersbox.kmpuiviews.spatial.SurroundingsEnvironment
 import com.programmersbox.kmpuiviews.spatial.applySurroundings
 import com.programmersbox.kmpuiviews.spatial.xrSurroundings
+import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlin.io.path.Path
 
 /** Each app has its own scene here, in its assets. `scripts/xr/make_scenes.py` writes them. */
@@ -35,7 +36,8 @@ private class SceneCoreEnvironment(
     private val session: Session,
     private val activity: ComponentActivity,
 ) : SurroundingsEnvironment<GltfModel> {
-    private val environment = session.scene.spatialEnvironment
+    // Read for each call, because it can throw too and only the calls are guarded.
+    private val environment get() = session.scene.spatialEnvironment
 
     // SceneCore has to be called on the main thread, and reads the file on its own.
     override suspend fun load(): GltfModel = GltfModel.create(session, Path(ScenePath))
@@ -62,7 +64,12 @@ private class SceneCoreEnvironment(
         // SceneCore puts a new scene up in a later message, and crashes if the model is closed before that.
         Handler(Looper.getMainLooper()).post {
             // A destroyed activity has already freed everything.
-            if (!activity.isDestroyed) scene.close()
+            if (activity.isDestroyed) return@post
+            try {
+                scene.close()
+            } catch (e: Exception) {
+                OtakuLogger.w("Surroundings", "Can't close the scene", e)
+            }
         }
     }
 }

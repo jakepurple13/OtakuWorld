@@ -16,29 +16,27 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApplySurroundingsTest {
 
-    /** Says in [calls] what it was told. A load waits for [loaded]. */
+    /** Says in [calls] what it was told. A load waits for [loaded], and a call named in [broken] throws. */
     private class FakeEnvironment : SurroundingsEnvironment<String> {
         val calls = mutableListOf<String>()
+        val broken = mutableSetOf<String>()
         val loaded = CompletableDeferred<String>()
         override suspend fun load(): String {
             calls += "load"
             return loaded.await()
         }
 
-        override fun showRoom() {
-            calls += "room"
-        }
+        override fun showRoom() = call("room")
 
-        override fun showScene(scene: String?) {
-            calls += "scene $scene"
-        }
+        override fun showScene(scene: String?) = call("scene $scene")
 
-        override fun clear() {
-            calls += "clear"
-        }
+        override fun clear() = call("clear")
 
-        override fun release(scene: String) {
-            calls += "release $scene"
+        override fun release(scene: String) = call("release $scene")
+
+        private fun call(name: String) {
+            calls += name
+            check(name !in broken) { "$name is broken" }
         }
     }
 
@@ -203,5 +201,49 @@ class ApplySurroundingsTest {
         runCurrent()
         assertEquals(listOf("room", "load", "scene lake"), environment.calls)
         job.cancel()
+    }
+
+    @Test
+    fun a_room_that_cannot_be_shown_does_not_stop_the_next_choice() = runTest {
+        val choices = MutableStateFlow(Surroundings.MyRoom)
+        environment.broken += "room"
+        environment.loaded.complete("lake")
+        val job = launch { applySurroundings(choices, environment) }
+        runCurrent()
+        assertEquals(listOf("room"), environment.calls)
+
+        choices.value = Surroundings.Virtual
+        advanceUntilIdle()
+        assertEquals(listOf("room", "load", "scene lake"), environment.calls)
+        job.cancel()
+    }
+
+    /** The failed call may have changed something, so the room is asked for again. */
+    @Test
+    fun going_back_after_a_scene_that_cannot_be_shown_shows_the_room_again() = runTest {
+        val choices = MutableStateFlow(Surroundings.MyRoom)
+        environment.broken += "scene lake"
+        environment.loaded.complete("lake")
+        val job = launch { applySurroundings(choices, environment) }
+        runCurrent()
+        choices.value = Surroundings.Virtual
+        advanceUntilIdle()
+        choices.value = Surroundings.MyRoom
+        advanceUntilIdle()
+
+        assertEquals(listOf("room", "load", "scene lake", "room"), environment.calls)
+        job.cancel()
+    }
+
+    @Test
+    fun a_scene_that_may_still_be_up_is_not_released() = runTest {
+        environment.broken += "clear"
+        environment.loaded.complete("lake")
+        val job = launch { applySurroundings(MutableStateFlow(Surroundings.Virtual), environment) }
+        runCurrent()
+        job.cancel()
+        runCurrent()
+
+        assertEquals(listOf("load", "scene lake", "clear"), environment.calls)
     }
 }

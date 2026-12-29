@@ -4,9 +4,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -79,10 +82,19 @@ class RequestingSpaceController(
     }
 
     private suspend fun arrive(target: Space): Boolean {
-        if (request(target) != SpaceResult.Success) return false
+        if (requestOrError(target) != SpaceResult.Success) return false
         // Success can come while the app is still leaving the other space.
         systemSpace.first { it == target }
         return true
+    }
+
+    private suspend fun requestOrError(target: Space): SpaceResult = try {
+        request(target)
+    } catch (e: Exception) {
+        // Only our own cancellation goes on. The system's request may also throw one when it gives up by itself.
+        currentCoroutineContext().ensureActive()
+        OtakuLogger.w("SpaceController", "Can't switch to $target", e)
+        SpaceResult.Error
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

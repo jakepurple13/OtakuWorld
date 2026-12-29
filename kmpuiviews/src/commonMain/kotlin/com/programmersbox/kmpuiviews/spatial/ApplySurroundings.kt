@@ -13,9 +13,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
-/** What the headset can show around the app. Everything it is asked to show is a preference the system may ignore. */
+/**
+ * What the headset can show around the app. Everything it is asked to show is a preference the system may ignore, and
+ * every call may throw.
+ */
 interface SurroundingsEnvironment<Scene : Any> {
-    /** Throws if the scene can't be loaded. */
     suspend fun load(): Scene
 
     /** A scene that was shown may stay behind the room until [clear]. */
@@ -27,7 +29,7 @@ interface SurroundingsEnvironment<Scene : Any> {
     /** Leaves the choice to the system, as it was before the app asked for anything. */
     fun clear()
 
-    /** Called after [clear]. */
+    /** Called after [clear], unless that failed: the scene may still be up then. */
     fun release(scene: Scene)
 }
 
@@ -43,31 +45,38 @@ suspend fun <Scene : Any> applySurroundings(choices: Flow<Surroundings>, environ
     try {
         coroutineScope {
             // Outside collectLatest, so that a new choice doesn't start the loading over.
-            val scene = async(start = CoroutineStart.LAZY) { environment.loadOrNull().also { loaded = it } }
+            val scene = async(start = CoroutineStart.LAZY) { orNull("load the scene") { environment.load() }.also { loaded = it } }
             var shown: Surroundings? = null
             var fade: Job? = null
             choices.collectLatest { choice ->
                 fade?.join()
                 if (choice == shown) return@collectLatest
-                when (choice) {
-                    Surroundings.MyRoom -> environment.showRoom()
-                    Surroundings.Virtual -> environment.showScene(scene.await())
+                // Null after a failure: part of the choice may show, so any choice is worth asking for again.
+                shown = orNull("show $choice") {
+                    when (choice) {
+                        Surroundings.MyRoom -> environment.showRoom()
+                        Surroundings.Virtual -> environment.showScene(scene.await())
+                    }
+                    choice
                 }
-                shown = choice
                 fade = launch { delay(SystemFade) }
             }
         }
     } finally {
-        environment.clear()
-        loaded?.let(environment::release)
+        try {
+            environment.clear()
+            loaded?.let(environment::release)
+        } catch (e: Exception) {
+            OtakuLogger.w("Surroundings", "Can't clear the surroundings", e)
+        }
     }
 }
 
-private suspend fun <Scene : Any> SurroundingsEnvironment<Scene>.loadOrNull(): Scene? = try {
-    load()
+private suspend fun <T : Any> orNull(what: String, block: suspend () -> T): T? = try {
+    block()
 } catch (e: Exception) {
     // SceneCore also throws a CancellationException when it gives up by itself.
     currentCoroutineContext().ensureActive()
-    OtakuLogger.w("Surroundings", "Can't load the scene, showing the system's environment", e)
+    OtakuLogger.w("Surroundings", "Can't $what", e)
     null
 }
