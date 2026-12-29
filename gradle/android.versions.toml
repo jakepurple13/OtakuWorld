@@ -85,7 +85,7 @@ androidx-credentials = { module = "androidx.credentials:credentials", version = 
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version = "1.6.0" }
 
 # AnimeWorld
-castFramework = "com.google.android.gms:play-services-cast-framework:22.3.1"
+castFramework = "com.google.android.gms:play-services-cast-framework:23.0.0"
 mediaRouter = "androidx.mediarouter:mediarouter:1.9.1"
 slideToAct = "com.ncorti:slidetoact:0.11.0"
 superForwardView = "com.github.ertugrulkaragoz:SuperForwardView:0.2"
