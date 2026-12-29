@@ -10,10 +10,12 @@ import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.io.IOException
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -193,6 +195,76 @@ class NovelTranslationStoreTest {
     }
 
     private fun chapterFiles() = File(dir, "chapters").walk().filter { it.isFile && it.name != "index.json" }.toList()
+
+    @Test
+    fun `loading a complete chapter the index misses lists it again`() = runBlocking {
+        DiskNovelTranslationStore(dir).run {
+            save(chapter("c1"))
+            save(chapter("c2"))
+        }
+        // As left by a process killed between c1's write and the index's
+        index().writeText("""{"c2":["en"]}""")
+        val store = DiskNovelTranslationStore(dir)
+        coroutineScope {
+            val targets = store.completeTargets("item").produceIn(this)
+            assertEquals(setOf("c2"), targets.next().keys)
+
+            store.load("item", "c1", "en")
+
+            assertEquals(setOf("c1", "c2"), targets.next().keys)
+            coroutineContext.cancelChildren()
+        }
+        assertEquals(setOf("c1", "c2"), DiskNovelTranslationStore(dir).completeTargets("item").first().keys)
+    }
+
+    @Test
+    fun `a load is remembered by a later store`() = runBlocking {
+        DiskNovelTranslationStore(dir).run {
+            save(chapter("c1"))
+            save(chapter("c2"))
+            save(chapter("c3"))
+        }
+        touch(file("c1").path, 1_000)
+        touch(file("c2").path, 2_000)
+        touch(file("c3").path, 3_000)
+
+        DiskNovelTranslationStore(dir).load("item", "c1", "en")
+        DiskNovelTranslationStore(dir, maxBytes = file("c1").length() * 3).save(chapter("c4"))
+
+        assertTrue(file("c1").exists())
+        assertFalse(file("c2").exists())
+    }
+
+    @Test
+    fun `leftover temporary files are deleted when the folders are walked`() = runBlocking {
+        DiskNovelTranslationStore(dir).save(chapter())
+        val leftover = File(file("c1").parentFile, "${file("c1").name}123.tmp").apply { writeText("half") }
+
+        assertEquals(StoreUsage(1, file("c1").length()), DiskNovelTranslationStore(dir).usage.first())
+
+        assertFalse(leftover.exists())
+        assertTrue(file("c1").exists())
+    }
+
+    @Test
+    fun `an index that can't be written fails a save but not the flows`() = runBlocking {
+        val store = DiskNovelTranslationStore(dir)
+        store.save(chapter("c1"))
+        // A folder with something in it can't be replaced by a file
+        index().delete()
+        File(index(), "in-the-way").mkdirs()
+
+        coroutineScope {
+            val usage = store.usage.produceIn(this)
+            assertEquals(1, usage.next().chapters)
+            assertFailsWith<IOException> { store.save(chapter("c2")) }
+            // The chapter itself was written
+            assertEquals(2, usage.next().chapters)
+            coroutineContext.cancelChildren()
+        }
+
+        assertEquals(setOf("c1", "c2"), DiskNovelTranslationStore(dir).completeTargets("item").first().keys)
+    }
 
     @Test
     fun `clear removes text but not title languages`() = runBlocking {

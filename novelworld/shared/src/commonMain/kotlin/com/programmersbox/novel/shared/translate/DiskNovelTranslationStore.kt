@@ -25,6 +25,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val INDEX = "index.json"
 
@@ -63,10 +64,12 @@ class DiskNovelTranslationStore(
         val chapter = read(path(key))
         if (chapter == null) {
             // A damaged or lost file isn't translated any more
-            if (unindex(key)) changed()
+            bestEffort { if (unindex(key, chapterUrl)) changed() }
         } else {
             touch(path(key))
             sizes?.let { files -> files.remove(key)?.let { files[key] = it } }
+            // A process killed, or a write that failed, after the chapter's write left it unlisted
+            if (chapter.complete) bestEffort { if (addToIndex(key, chapterUrl)) changed() }
         }
         chapter
     }
@@ -75,28 +78,28 @@ class DiskNovelTranslationStore(
         val files = files()
         val key = key(chapter.itemUrl, chapter.chapterUrl, chapter.target)
         val bytes = json.encodeToString(SavedChapter.serializer(), chapter).encodeToByteArray()
-        // The index never lists more than is on disk: out before the write, in after it.
-        if (!chapter.complete) unindex(key)
-        writeFileAtomically(path(key), bytes)
-        total += bytes.size - (files.remove(key) ?: 0)
-        files[key] = bytes.size.toLong()
-        if (chapter.complete) {
-            val index = index(key.title)
-            val targets = index[chapter.chapterUrl].orEmpty()
-            if (chapter.target !in targets) writeIndex(key.title, index + (chapter.chapterUrl to targets + chapter.target))
+        try {
+            // The index never lists more than is on disk: out before the write, in after it.
+            if (!chapter.complete) unindex(key, chapter.chapterUrl)
+            writeFileAtomically(path(key), bytes)
+            total += bytes.size - (files.remove(key) ?: 0)
+            files[key] = bytes.size.toLong()
+            if (chapter.complete) addToIndex(key, chapter.chapterUrl)
+            while (total > maxBytes) {
+                val oldest = files.keys.first()
+                // The one just written is last, so it is only first when nothing else is left
+                if (oldest == key) break
+                remove(oldest)
+            }
+        } finally {
+            // A write that failed may have followed one that didn't
+            changed()
         }
-        while (total > maxBytes) {
-            val oldest = files.keys.first()
-            // The one just written is last, so it is only first when nothing else is left
-            if (oldest == key) break
-            remove(oldest)
-        }
-        changed()
     }
 
     override suspend fun delete(itemUrl: String, chapterUrl: String, target: String) = locked {
         files()
-        remove(key(itemUrl, chapterUrl, target))
+        remove(key(itemUrl, chapterUrl, target), chapterUrl)
         changed()
     }
 
@@ -131,7 +134,12 @@ class DiskNovelTranslationStore(
     }.getOrNull()
 
     private fun files(): LinkedHashMap<Key, Long> = sizes ?: LinkedHashMap<Key, Long>().also { files ->
-        listDirNames(root)
+        val titles = listDirNames(root)
+        // Left by a write that was cut short: never read, and not part of the total
+        titles.forEach { title ->
+            listFileNames("$root/$title").filter { it.endsWith(".tmp") }.forEach { deleteRecursively("$root/$title/$it") }
+        }
+        titles
             .flatMap { title -> chapterNames(title).map { Key(title, it) } }
             .sortedBy { lastModified(path(it)) }
             .forEach { files[it] = totalBytes(path(it)) }
@@ -139,8 +147,8 @@ class DiskNovelTranslationStore(
         sizes = files
     }
 
-    private fun remove(key: Key) {
-        unindex(key)
+    private fun remove(key: Key, chapterUrl: String? = null) {
+        unindex(key, chapterUrl)
         deleteRecursively(path(key))
         total -= sizes?.remove(key) ?: 0
     }
@@ -160,7 +168,9 @@ class DiskNovelTranslationStore(
             .groupBy({ it.chapterUrl }, { it.target })
             .mapValues { it.value.toSet() }
         // A title with nothing saved gets no folder
-        if (names.isNotEmpty() || fileExists("$root/$title/$INDEX")) writeIndex(title, index) else indexes[title] = index
+        indexes[title] = index
+        // Read by the flows, which a failed write mustn't end: it is made again next time
+        if (names.isNotEmpty() || fileExists("$root/$title/$INDEX")) bestEffort { writeIndex(title, index) }
         return index
     }
 
@@ -169,16 +179,39 @@ class DiskNovelTranslationStore(
         indexes[title] = index
     }
 
-    /** Takes [key]'s target off its chapter in the title's index; false when it wasn't listed. */
-    private fun unindex(key: Key): Boolean {
-        val hash = key.name.substringBefore('.')
-        val target = key.name.substringAfter('.').removeSuffix(".json")
+    private fun Key.target() = name.substringAfter('.').removeSuffix(".json")
+
+    /** Lists [key]'s target under [chapterUrl] in the title's index; false when it already was. */
+    private fun addToIndex(key: Key, chapterUrl: String): Boolean {
         val index = index(key.title)
-        val chapterUrl = index.keys.firstOrNull { sha1Hex(it) == hash } ?: return false
-        val targets = index.getValue(chapterUrl)
-        if (target !in targets) return false
-        val left = targets - target
-        writeIndex(key.title, if (left.isEmpty()) index - chapterUrl else index + (chapterUrl to left))
+        val targets = index[chapterUrl].orEmpty()
+        if (key.target() in targets) return false
+        writeIndex(key.title, index + (chapterUrl to targets + key.target()))
         return true
+    }
+
+    /**
+     * Takes [key]'s target off its chapter in the title's index; false when it wasn't listed.
+     * Without [chapterUrl] (trimming only has the file) every listed URL is hashed to find it.
+     */
+    private fun unindex(key: Key, chapterUrl: String?): Boolean {
+        val index = index(key.title)
+        val url = chapterUrl ?: key.name.substringBefore('.').let { hash -> index.keys.firstOrNull { sha1Hex(it) == hash } }
+            ?: return false
+        val targets = index[url] ?: return false
+        if (key.target() !in targets) return false
+        val left = targets - key.target()
+        writeIndex(key.title, if (left.isEmpty()) index - url else index + (url to left))
+        return true
+    }
+
+    private fun bestEffort(write: () -> Unit) {
+        try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("novel translations: index not written: $e")
+        }
     }
 }
