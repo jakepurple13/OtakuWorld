@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-29-novel-chapter-translation-design.md`. Mockup: `docs/mockups/novel-translation.html`. The spec wins over the mockup.
 
-**Needs:** Plan 1 (`2026-12-29-novel-translation-1-shared-parts.md`) merged.
+**Needs:** Plan 1 (`2026-12-29-novel-translation-1-shared-parts.md`). Both plans go into `feature/novel-translation`, not `develop`.
 
 ## Global Constraints
 
@@ -276,6 +276,7 @@ fun novelTranslationModule(dir: Scope.() -> String, available: Scope.() -> Boole
 @Test fun `an incognito title leaves no files`()                    // directory listing is empty after a full run
 @Test fun `the chapter title is translated`()
 @Test fun `retry runs only failed blocks`()
+@Test fun `the module's language packs are the ones bound for the app`() // get<LanguagePacks>() resolves from the Koin module under test
 ```
 
 - [ ] **Step 2: Write the failing view-model tests** in `ReadViewModelTest`: `translation is null without a factory`; `the next chapter loaded for translation is not marked read` (favorites repository has no watched row for it); `leaving the reader cancels translation`; `the recap still gets the original text`.
@@ -410,9 +411,9 @@ Exact chip copy: "Downloading Japanese pack", "Japanese pack is waiting for Wi-F
 ### Task 9: Whole-branch check
 
 - [ ] **Step 1:** Run `./gradlew :novelworld:shared:jvmTest :novelworld:desktop:jvmTest :novelworld:testNoFirebaseDebugUnitTest :kmpuiviews:feature:details:jvmTest :kmpuiviews:feature:settings:jvmTest`. Expected: PASS.
-- [ ] **Step 2:** Run `./gradlew :novelworld:assembleNoFirebaseDebug :novelworld:assembleNoFirebaseRelease :novelworld:assembleFullDebug`. Expected: BUILD SUCCESSFUL. If `google-services.json` is missing here, say that `full` wasn't built.
+- [ ] **Step 2:** Run `./gradlew :novelworld:assembleNoFirebaseDebug :novelworld:assembleNoFirebaseRelease :novelworld:assembleFullRelease -x :novelworld:uploadCrashlyticsMappingFileFullRelease`. Expected: BUILD SUCCESSFUL. `full` debug can't be built, because the Firebase file has no `.debug` package. Without the `-x`, the build uploads a mapping file to Firebase.
 - [ ] **Step 3:** Run `./gradlew -Potaku.includeIos=true :novelworld:ios:compileKotlinIosSimulatorArm64`. Expected: BUILD SUCCESSFUL.
 - [ ] **Step 4:** If any module dependency changed, run `CI=true ./gradlew -Potaku.includeIos=true ciModuleGraph` and commit `ci/module-graph.json`.
 - [ ] **Step 5:** Add NovelWorld chapter translation to `CHANGELOG.md` under `[Unreleased]`, Highlights, in the style of the entries there.
 - [ ] **Step 6:** Ask the user before testing on a device or opening the desktop app. Then check on Android `full`: first run with a pack download, reading while it translates, toggle mid-chapter, next chapter ready, edit, airplane mode with a saved chapter, incognito. On desktop: side by side, `T`, right-click, no engine. On `noFirebase`: no 文A.
-- [ ] **Step 7:** Ask the user before pushing and opening the pull request.
+- [ ] **Step 7:** Ask the user before pushing and opening the pull request into `feature/novel-translation`.
