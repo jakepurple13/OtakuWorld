@@ -76,6 +76,9 @@ class LockedListUiTest {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // The notifier keeps its timers without a lock, so its scope has to run one thing at a time, as Main does.
+    private val notifierScope = CoroutineScope(scope.coroutineContext + Dispatchers.Default.limitedParallelism(1))
     private val viewModelStore = ViewModelStore()
     private val itemDatabase = createTestItemDatabase()
     private val dbFile = File.createTempFile("locked-list-ui-test", ".db")
@@ -99,7 +102,7 @@ class LockedListUiTest {
             val ai = FakeAiText()
             ListMoodRepository(itemDatabase.itemDao(), database.listDao(), ai, MoodRepository(itemDatabase.itemDao(), ai))
         }
-        single<InAppNotifier> { DefaultInAppNotifier(scope) }
+        single<InAppNotifier> { DefaultInAppNotifier(notifierScope) }
         single { ChangingSettingsRepository() }
         single { settings }
         single { JvmAppLogo(DrawableResource("drawable:test_logo", setOf(ResourceItem(emptySet(), "test_logo.xml", -1, -1)))) }
