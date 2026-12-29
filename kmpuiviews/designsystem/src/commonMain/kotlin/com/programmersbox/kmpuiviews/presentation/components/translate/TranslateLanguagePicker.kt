@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.kmpuiviews.translation.AUTO_DETECT
 import com.programmersbox.kmpuiviews.translation.languageName
 
 const val TRANSLATE_FROM_TAG = "translateFrom"
@@ -41,7 +42,7 @@ const val TRANSLATE_SWAP_TAG = "translateSwap"
 const val TRANSLATE_SEARCH_TAG = "translateSearch"
 const val FROM_OPTION_TAG = "fromOption:"
 const val TO_OPTION_TAG = "toOption:"
-const val AUTO_DETECT_KEY = "auto"
+const val AUTO_DETECT_KEY = AUTO_DETECT
 const val FROM_LIST_TAG = "fromList"
 
 /** From ⇄ To: [from] and [to] are the names shown. Tapping one calls [onFrom] or [onTo]. */
@@ -100,6 +101,7 @@ data class LanguageSection(val title: String?, val rows: List<LanguageRow>)
  * Auto-detect first ([selected] null), then each section with rows under its title, then [footer].
  * [footer] puts the modifier it is given on its root. Without [enabled] no row can be picked.
  * [headerColor] is the surface behind the list, so the sticky headers hide the rows passing under them.
+ * A code appears in one section only: rows are keyed by it.
  */
 @Composable
 fun FromLanguageList(
@@ -166,7 +168,11 @@ fun FromLanguageList(
     }
 }
 
-/** Search, recent targets, then every language the translator supports; "pack needed" where it must download one. */
+/**
+ * Search, recent targets, then every language the translator supports; "pack needed" where it must
+ * download one. [recentTargets] and [packsNeeded] must be stable references: a new instance loads
+ * the lists again.
+ */
 @Composable
 fun ToLanguageList(
     selected: String?,

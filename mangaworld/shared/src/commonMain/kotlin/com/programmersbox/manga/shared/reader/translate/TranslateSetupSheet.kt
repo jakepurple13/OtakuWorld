@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.fileSize
 import com.programmersbox.kmpuiviews.translation.languageName
 import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
@@ -344,10 +345,3 @@ internal fun Flow<ModelDownload>.throttled(): Flow<ModelDownload> =
         old is ModelDownload.Progress && new is ModelDownload.Progress &&
             old.file == new.file && (old.fraction * 100).toInt() == (new.fraction * 100).toInt()
     }.conflate()
-
-/** Decimal size: "10.5 MB", or "49 KB" under 0.1 MB. */
-internal fun fileSize(bytes: Long): String {
-    if (bytes < 100_000) return "${(bytes + 500) / 1000} KB"
-    val tenths = (bytes + 50_000) / 100_000
-    return "${tenths / 10}.${tenths % 10} MB"
-}

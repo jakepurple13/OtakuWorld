@@ -19,10 +19,4 @@ class TranslateGeometryTest {
         val fit = fitRect(100, 200, Size(400f, 400f))
         assertEquals(Rect(120f, 20f, 160f, 60f), Box(10f, 10f, 30f, 30f).toScreen(fit, 100, 200))
     }
-
-    @Test
-    fun fileSize_roundsToOneDecimal_orKilobytes() {
-        assertEquals("10.5 MB", fileSize(10_502_045))
-        assertEquals("49 KB", fileSize(48_538))
-    }
 }

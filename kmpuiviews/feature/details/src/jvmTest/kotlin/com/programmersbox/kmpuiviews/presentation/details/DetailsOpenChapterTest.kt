@@ -82,7 +82,7 @@ import kotlin.test.assertEquals
 
 /**
  * The whole Details screen: tapping a chapter puts the title in History only where the app can open it, and
- * translation badges show for an app that doesn't offer Translate.
+ * translation badges show for an app that shows translation status.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
 class DetailsOpenChapterTest {
@@ -206,7 +206,7 @@ class DetailsOpenChapterTest {
     @Test
     fun `a chapter the app can't open leaves History alone`() = assertEquals(emptyList(), historyAfterTap(canOpen = false))
 
-    /** Phone and wide layouts both get the flag, and the states arrive without Translate being offered. */
+    /** Phone and wide layouts both get the flag, and the states arrive. */
     private fun assertStatusWithoutTranslate(width: Dp) {
         val genericInfo = object : KmpGenericInfo by FakeKmpGenericInfo() {
             override val showsChapterTranslationStatus = flowOf(true)
@@ -226,6 +226,22 @@ class DetailsOpenChapterTest {
 
     @Test
     fun `an app that only shows status gets badges on a wide window`() = assertStatusWithoutTranslate(1200.dp)
+
+    @Test
+    fun `an app that offers Translate gets badges without asking for status`() {
+        // A subclass, not `by` delegation: delegation would skip the default of showsChapterTranslationStatus.
+        val genericInfo = object : FakeKmpGenericInfo() {
+            override val supportsChapterTranslation = flowOf(true)
+
+            override fun observeChapterTranslationStates(chapters: List<KmpChapterModel>, mangaTitle: String) =
+                flowOf(chapters.associate { it.url to ChapterTranslationUiState.Translated("en") })
+        }
+        onDetails(genericInfo) {
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(CHAPTER_TRANSLATE_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
 
     private object NoOpDesktopNotifier : DesktopNotifier {
         override fun notify(title: String, message: String, type: DesktopNotificationType) = Unit

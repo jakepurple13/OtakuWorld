@@ -8,8 +8,8 @@ import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.sharedutils.TranslatorUtils
 
 /**
- * ML Kit's language packs for page translation. English is built in. Languages ML Kit doesn't
- * know are never reported missing: translating them fails with its own message.
+ * ML Kit's language packs. English is built in. Languages ML Kit doesn't know are never reported
+ * missing: translating them fails with its own message.
  */
 class MlKitLanguagePacks(private val models: TranslationModelHandler) : LanguagePacks {
     override suspend fun missing(source: String, target: String): List<TranslatorPack> {

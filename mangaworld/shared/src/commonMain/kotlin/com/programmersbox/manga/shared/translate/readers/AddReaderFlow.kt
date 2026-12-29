@@ -77,11 +77,11 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.plus
+import com.programmersbox.kmpuiviews.translation.fileSize
 import com.programmersbox.kmpuiviews.translation.languageName
 import com.programmersbox.manga.pagetranslate.readers.CheckResult
 import com.programmersbox.manga.pagetranslate.readers.LinkLookup
 import com.programmersbox.manga.pagetranslate.readers.RemoteFile
-import com.programmersbox.manga.shared.reader.translate.fileSize
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher

@@ -9,9 +9,9 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The offline translator's library and models as page translation's pack step. Only while
- * Bergamot is the engine: Ollama and Custom have nothing to download. Not part of the reader's
- * To-list pack check ([missingOf] is empty).
+ * The offline translator's library and models as desktop's language packs. Only while Bergamot is
+ * the engine: Ollama and Custom have nothing to download. Not part of the To list's pack check
+ * ([missingOf] is empty).
  */
 class BergamotLanguagePacks internal constructor(
     private val engineKind: suspend () -> EngineKind,

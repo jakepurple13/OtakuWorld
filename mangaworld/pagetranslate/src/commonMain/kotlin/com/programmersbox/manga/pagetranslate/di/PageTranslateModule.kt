@@ -97,7 +97,8 @@ class PageTranslateAvailability(
  * bound [StageFactory]; called by platforms that have one.
  */
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
-    // Apps whose translator has packs bind LanguagePacks (Android: ML Kit; desktop: Bergamot's library and models).
+    // LanguagePacks is bound once for every app by the shared modules (Android: ML Kit; desktop:
+    // Bergamot's library and models). Don't bind it here or in an app.
     single { PagePipeline(get<StageFactory>(), get(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
     single {
         val loader = get<PageImageLoader>()

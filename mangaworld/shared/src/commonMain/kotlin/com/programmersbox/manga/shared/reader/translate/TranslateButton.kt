@@ -2,7 +2,6 @@ package com.programmersbox.manga.shared.reader.translate
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.programmersbox.kmpuiviews.presentation.components.translate.TranslateIconButton as SharedTranslateIconButton

@@ -64,7 +64,8 @@ internal const val FROM_ADD_READER_TAG = "fromAddReader"
 private const val LIST_MILLIS = 150
 
 /**
- * The 文A options popover, anchored to the button it is placed next to (see [TranslateAnchor]):
+ * The 文A options popover, anchored to the button it is placed next to (see
+ * [TranslateAnchor][com.programmersbox.kmpuiviews.presentation.components.translate.TranslateAnchor]):
  * From ⇄ To, sound effects, lettering size, *Remember for this title*, *Retranslate page* and *Show original*. It grows from the button's corner. Picks apply at
  * once through [ReaderTranslation.setLanguages] and never turn translation on.
  */

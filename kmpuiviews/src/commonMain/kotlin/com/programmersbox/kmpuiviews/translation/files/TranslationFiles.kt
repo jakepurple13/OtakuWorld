@@ -1,6 +1,10 @@
 package com.programmersbox.kmpuiviews.translation.files
 
-/** Minimal file IO for the translation caches and prefs; actuals live in usesJvmMain. */
+/**
+ * Minimal file IO for the translation caches and prefs. Android and desktop share the actuals in
+ * usesJvmMain. On iOS every helper throws [UnsupportedOperationException], so callers must first
+ * check that translation is available.
+ */
 expect fun readFileBytes(path: String): ByteArray?
 expect fun writeFileAtomically(path: String, bytes: ByteArray)
 expect fun fileExists(path: String): Boolean
