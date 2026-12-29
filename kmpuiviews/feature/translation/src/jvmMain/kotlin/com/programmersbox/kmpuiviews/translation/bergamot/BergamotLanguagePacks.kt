@@ -1,15 +1,10 @@
-package com.programmersbox.desktop
+package com.programmersbox.kmpuiviews.translation.bergamot
 
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.kmpuiviews.translation.TranslatorPackUnavailable
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownload
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloadError
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloads
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotInstallDeleted
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotNoRoute
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 

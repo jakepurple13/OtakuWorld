@@ -1,15 +1,8 @@
-package com.programmersbox.desktop
+package com.programmersbox.kmpuiviews.translation.bergamot
 
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.kmpuiviews.translation.TranslatorPackUnavailable
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownload
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloadError
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotFile
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndexUnavailable
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotInstallDeleted
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotNoRoute
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotPair
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException

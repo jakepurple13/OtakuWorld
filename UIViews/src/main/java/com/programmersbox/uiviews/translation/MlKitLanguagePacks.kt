@@ -1,4 +1,4 @@
-package com.programmersbox.mangaworld
+package com.programmersbox.uiviews.translation
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler

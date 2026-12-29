@@ -1,7 +1,6 @@
 package com.programmersbox.desktop
 
 import com.programmersbox.kmpmodels.KmpChapterModel
-import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.manga.shared.ChapterHolder
 import com.programmersbox.kmpuiviews.tabs.TabHandoff
 import androidx.navigation3.runtime.NavKey
@@ -183,8 +182,6 @@ fun main(args: Array<String>) {
 
             includes(mangaSharedModule())
             includes(mihonModule)
-            // The offline translator's library and models download as the page's pack step.
-            single<LanguagePacks> { BergamotLanguagePacks(get(), get()) }
             // 文A always shows on desktop; with no engine set up, setup links to the Translation page.
             includes(
                 pageTranslateModule(

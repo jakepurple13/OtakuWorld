@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import java.io.File
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.createProtobuf
@@ -99,8 +98,6 @@ val appModule = module {
     )
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }
-
-    single<LanguagePacks> { MlKitLanguagePacks(get()) }
 
     includes(
         mangaSharedModule(),
