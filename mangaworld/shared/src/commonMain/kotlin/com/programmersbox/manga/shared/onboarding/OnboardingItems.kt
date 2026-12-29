@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.PageIndicatorStyle
 import com.programmersbox.datastore.mangasettings.ReaderType
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.utils.HeroShape
@@ -120,6 +122,7 @@ internal fun OnboardingScope.readerSetupStep(
     handling: MangaNewSettingsHandling,
     imageLoaders: List<ImageLoaderType>,
     onMessage: ((String) -> Unit)? = null,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val spec = OnboardingStepSpec(
         id = "app",
@@ -136,7 +139,7 @@ internal fun OnboardingScope.readerSetupStep(
     step(spec) {
         val notifier = if (onMessage == null) koinInject<InAppNotifier>() else null
         val notify: (String) -> Unit = onMessage ?: { notifier?.info(it, key = BarFullMessageKey) }
-        ReaderSetupContent(spec, handling, imageLoaders, notify)
+        ReaderSetupContent(spec, handling, imageLoaders, notify, features)
     }
 }
 
@@ -147,6 +150,7 @@ private fun ReaderSetupContent(
     handling: MangaNewSettingsHandling,
     imageLoaders: List<ImageLoaderType>,
     onMessage: (String) -> Unit,
+    features: PlatformFeatures,
 ) {
     val scope = rememberCoroutineScope()
     var readerType by handling.rememberReaderType()
@@ -173,6 +177,7 @@ private fun ReaderSetupContent(
                     barLayout = barLayout,
                     peekTrigger = peekTrigger,
                     includeInsets = includeInsets,
+                    features = features,
                 )
             },
         ) {
@@ -314,6 +319,7 @@ private fun ReaderPreview(
     barLayout: ReaderBarLayout?,
     peekTrigger: Int,
     includeInsets: Boolean,
+    features: PlatformFeatures,
 ) {
     val reduced = onboardingReducedMotion()
     val transition = rememberInfiniteTransition(label = "readerTurn")
@@ -399,7 +405,7 @@ private fun ReaderPreview(
                         previousEnabled = true,
                         nextEnabled = true,
                         // Non-null, so a layout holding Translate shows it.
-                        translateOn = false,
+                        translateOn = false.takeIf { features.translation },
                     ),
                     actions = ReaderBarActions(),
                     showBlur = false,

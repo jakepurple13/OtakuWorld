@@ -32,51 +32,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Picks the targets and test tasks to run, as build_check.yaml does for pull requests.
+  # Manual runs skip it and use the checkboxes instead. iOS has its own workflow, ios_ci.yaml.
+  changes:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mangaworld: ${{ steps.affected.outputs.mangaworld }}
+      mangaworld_desktop: ${{ steps.affected.outputs.mangaworld_desktop }}
+      animeworld: ${{ steps.affected.outputs.animeworld }}
+      animeworld_desktop: ${{ steps.affected.outputs.animeworld_desktop }}
+      animeworldtv: ${{ steps.affected.outputs.animeworldtv }}
+      novelworld: ${{ steps.affected.outputs.novelworld }}
+      novelworld_desktop: ${{ steps.affected.outputs.novelworld_desktop }}
+      test_tasks: ${{ steps.affected.outputs.test_tasks }}
+      run_tests: ${{ steps.affected.outputs.run_tests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Not the commit before this push: a new push cancels the run of the one before it, and a run
+      # can fail. What those runs didn't build has to be built now.
+      - name: Find the last push that passed
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/push_check.yaml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' || true)"
+          echo "sha=${sha:-none}" >> "$GITHUB_OUTPUT"
+
+      # Builds everything when the base is "none" or not in the history.
+      - name: Find affected targets
+        id: affected
+        env:
+          BASE: ${{ steps.last.outputs.sha }}
+        run: python3 scripts/ci/affected_targets.py --base "$BASE" --explain >> "$GITHUB_OUTPUT"
+
   mangaworld:
+    needs: changes
     uses: ./.github/workflows/mangaworld_build.yaml
-    if: github.event.inputs.build_mangaworld == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_mangaworld == 'true' || needs.changes.outputs.mangaworld == 'true') }}
     secrets: inherit # pass all secrets
 
   mangaworld_desktop:
+    needs: changes
     uses: ./.github/workflows/mangaworld_desktop_build.yaml
-    if: github.event.inputs.build_mangaworld == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_mangaworld == 'true' || needs.changes.outputs.mangaworld_desktop == 'true') }}
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
 
   animeworld:
+    needs: changes
     uses: ./.github/workflows/animeworld_build.yaml
-    if: github.event.inputs.build_animeworld == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_animeworld == 'true' || needs.changes.outputs.animeworld == 'true') }}
     secrets: inherit # pass all secrets
 
   animeworld_desktop:
+    needs: changes
     uses: ./.github/workflows/animeworld_desktop_build.yaml
-    if: github.event.inputs.build_animeworld == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_animeworld == 'true' || needs.changes.outputs.animeworld_desktop == 'true') }}
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
 
   animeworldtv:
+    needs: changes
     uses: ./.github/workflows/animeworldtv_build.yaml
-    if: github.event.inputs.build_animeworldtv == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_animeworldtv == 'true' || needs.changes.outputs.animeworldtv == 'true') }}
     secrets: inherit # pass all secrets
 
   novelworld:
+    needs: changes
     uses: ./.github/workflows/novelworld_build.yaml
-    if: github.event.inputs.build_novelworld == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.novelworld == 'true') }}
     secrets: inherit # pass all secrets
 
   novelworld_desktop:
+    needs: changes
     uses: ./.github/workflows/novelworld_desktop_build.yaml
-    if: github.event.inputs.build_novelworld == 'true' || github.event_name == 'push'
+    if: ${{ !cancelled() && (github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.novelworld_desktop == 'true') }}
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
 
   unit_tests:
+    needs: changes
     uses: ./.github/workflows/unit_tests.yaml
-    if: github.event_name == 'push'
+    if: needs.changes.outputs.run_tests == 'true'
     secrets: inherit # pass all secrets
+    with:
+      TASKS: ${{ needs.changes.outputs.test_tasks }}
 
 #  otakuworld:
 #    uses: ./.github/workflows/otakuworld_build.yaml

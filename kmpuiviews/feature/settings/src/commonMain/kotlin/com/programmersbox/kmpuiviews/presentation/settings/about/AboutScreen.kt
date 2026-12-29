@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.about
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -21,13 +23,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.BuildKonfig
-import com.programmersbox.kmpuiviews.appVersion
+import com.programmersbox.kmpuiviews.currentAppVersion
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.selfUpdateSupported
@@ -67,6 +70,7 @@ fun AboutScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
     usedLibraryClick: () -> Unit,
     onViewAccountInfoClick: () -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navActions = LocalNavActions.current
     val uriHandler = LocalUriHandler.current
@@ -79,18 +83,19 @@ fun AboutScreen(
     val isChecking by appUpdateRepository.isChecking.collectAsStateWithLifecycle()
     val lastCheckFailed by appUpdateRepository.lastCheckFailed.collectAsStateWithLifecycle()
     val lastCheckedMillis by appUpdateRepository.lastCheckedMillis.collectAsStateWithLifecycle()
-    val selfUpdate = selfUpdateSupported()
-    val appVersion = appVersion()
+    // Desktop updates from its toolbar. Everyone else uses the Update screen, which links to the release where it can't install.
+    val usesUpdateScreen = selfUpdateSupported() || !features.selfUpdate
+    val installedVersion = remember { currentAppVersion() }
 
     val releaseNotesRepository: ReleaseNotesRepository = koinInject()
     val releaseNotes by releaseNotesRepository.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { releaseNotesRepository.loadSaved() }
     // CategoryGroupListItem caches its content lambda, so read state here: plain values change the lambda.
     val updateVersion = appUpdate?.updateRealVersion
-    val showUpdateRow = AppUpdate.checkForUpdate(appVersion, updateVersion.orEmpty())
+    val showUpdateRow = AppUpdate.checkForUpdate(installedVersion, updateVersion.orEmpty())
     val skipped = updateVersion == skippedVersion
     val checkStatus = when {
-        selfUpdate -> null
+        usesUpdateScreen -> null
         isChecking -> Res.string.app_update_checking
         lastCheckFailed -> Res.string.app_update_check_failed
         lastCheckedMillis != null && appUpdate == null -> Res.string.app_update_up_to_date
@@ -120,7 +125,7 @@ fun AboutScreen(
                     leadingContent = {
                         Icon(Icons.Default.SystemUpdateAlt, null, tint = Color(0xFF00E676))
                     },
-                    onClick = { if (selfUpdate) navActions.appUpdate() else openWhatsNew() },
+                    onClick = { if (usesUpdateScreen) navActions.appUpdate() else openWhatsNew() },
                     trailingContent = { TextButton(onClick = { openWhatsNew() }) { Text(stringResource(Res.string.whats_new)) } },
                 )
             }
@@ -130,7 +135,7 @@ fun AboutScreen(
                 // Desktop checks in place, so the row itself reports the result
                 supportingContent = checkStatus?.let { res -> @Composable { Text(stringResource(res)) } },
                 leadingContent = { Icon(Icons.Default.Refresh, null) },
-                onClick = { if (selfUpdate) navActions.appUpdate() else scope.launch { appUpdateRepository.check() } },
+                onClick = { if (usesUpdateScreen) navActions.appUpdate() else scope.launch { appUpdateRepository.check() } },
             )
 
             segmentedListItem(
@@ -145,11 +150,13 @@ fun AboutScreen(
                 leadingContent = { Icon(Icons.Default.CatchingPokemon, null) },
                 onClick = { navActions.toOnboarding() },
             )
-            segmentedListItem(
-                content = { Text(stringResource(Res.string.view_libraries_used)) },
-                leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
-                onClick = usedLibraryClick,
-            )
+            if (features.libraryCredits) {
+                segmentedListItem(
+                    content = { Text(stringResource(Res.string.view_libraries_used)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
+                    onClick = usedLibraryClick,
+                )
+            }
         }
 
         CategoryGroupListItem {

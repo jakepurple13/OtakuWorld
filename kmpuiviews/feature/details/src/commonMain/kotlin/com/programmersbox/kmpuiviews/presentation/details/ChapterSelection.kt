@@ -68,7 +68,9 @@ import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.isRunning
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.AnimatedSelectedText
 import com.programmersbox.kmpuiviews.presentation.components.SelectionTranslateMode
 import com.programmersbox.kmpuiviews.presentation.components.TranslateActionButton
@@ -269,6 +271,7 @@ fun ChapterSelectionToolbarHost(
     translationStates: Map<String, ChapterTranslationUiState> = emptyMap(),
     canTranslate: Boolean = false,
     notifier: InAppNotifier = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val selection = detailsActions.selection
     val selected = chapters.filter { it.url in selection.selectedUrls }
@@ -280,7 +283,7 @@ fun ChapterSelectionToolbarHost(
         readUrls = readUrls,
         bookmarkedUrls = bookmarkedUrls,
         downloadStates = downloadStates,
-        canDownload = canDownload,
+        canDownload = canDownload && features.downloads,
         supportsBatchDownload = selection.supportsBatchDownload,
         translationStates = translationStates,
         canTranslate = canTranslate,

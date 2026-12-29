@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
@@ -59,13 +61,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.reader_settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @ExperimentalAnimationApi
 @Composable
 fun ReaderTopBar(
     currentChapter: String,
-    onSettingsClick: () -> Unit,
+    /** Null when there is nothing to set. */
+    onSettingsClick: (() -> Unit)?,
     showBlur: Boolean,
     modifier: Modifier = Modifier,
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
@@ -82,9 +88,15 @@ fun ReaderTopBar(
             )
         },
         actions = {
-            IconButton(
-                onClick = onSettingsClick,
-            ) { Icon(Icons.Default.Settings, null) }
+            AnimatedVisibility(
+                visible = onSettingsClick != null,
+                enter = expandHorizontally() + fadeIn(),
+                exit = shrinkHorizontally() + fadeOut(),
+            ) {
+                IconButton(
+                    onClick = { onSettingsClick?.invoke() },
+                ) { Icon(Icons.Default.Settings, stringResource(Res.string.reader_settings)) }
+            }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = if (showBlur) Color.Transparent else Color.Unspecified)
     )

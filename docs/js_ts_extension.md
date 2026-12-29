@@ -45,7 +45,7 @@ These are the object shapes your `xRequest`/`xParse` functions consume and
 return. A full TypeScript declaration file with all of these (usable for
 editor type-checking and autocomplete) ships at
 [
-`sharedutils/jsextensionloader/samples/otaku-extension.d.ts`](../sharedutils/jsextensionloader/samples/otaku-extension.d.ts).
+`sharedutils/jsextensionloader/samples/otaku-extension.d.ts`](https://github.com/jakepurple13/OtakuWorld/blob/develop/sharedutils/jsextensionloader/samples/otaku-extension.d.ts).
 
 ```typescript
 interface ExtensionRequest {
@@ -144,9 +144,9 @@ constructs aren't guaranteed to strip cleanly.
 A complete, working reference extension (stubbed data, no real network
 calls) ships at
 [
-`sharedutils/jsextensionloader/samples/sample-extension.js`](../sharedutils/jsextensionloader/samples/sample-extension.js)
+`sharedutils/jsextensionloader/samples/sample-extension.js`](https://github.com/jakepurple13/OtakuWorld/blob/develop/sharedutils/jsextensionloader/samples/sample-extension.js)
 (and the TypeScript equivalent,
-[`sample-extension.ts`](../sharedutils/jsextensionloader/samples/sample-extension.ts)).
+[`sample-extension.ts`](https://github.com/jakepurple13/OtakuWorld/blob/develop/sharedutils/jsextensionloader/samples/sample-extension.ts)).
 Here's the JavaScript version in full:
 
 ```javascript
@@ -224,13 +224,21 @@ returning fixed stub data. In a real extension, you'd parse `responseBody`
 
 An extension can be loaded from three places:
 
-1. **Bundled with the app** — shipped as an asset (Android) or classpath
-   resource (Desktop) under a `js_extensions/` folder. This is how the
-   sample extension itself is loaded.
-2. **A local directory** — a per-platform extensions folder the app scans
-   for `.js`/`.ts` files (plus optional companion `.manifest.json` files).
-3. **A remote URL** — fetched over HTTP when an app explicitly downloads an
-   extension from a given link.
+1. **Bundled with the app**: a `js_extensions` resource shipped inside the app. Android and iOS
+   debug builds carry one example extension for the app. Their release builds carry none. Desktop
+   loads the sample from the classpath.
+2. **A file the user imports**: see
+   [Import a JavaScript or TypeScript extension](extensions.md#import-a-javascript-or-typescript-extension).
+   The app copies the script, and its companion `.manifest.json` if one was picked too, into its
+   `js_extensions` folder and loads it from there at every start. On iPhone and iPad that folder is
+   visible in the Files app, inside the app's own folder.
+3. **A link the user imports**: the script is downloaded once and saved to the same folder. A
+   companion `.manifest.json` isn't downloaded, so use the comment header for scripts you share by
+   link.
+
+A script must pass the checks above before it is saved. An imported extension with the same id as
+a bundled one takes its place. The app tells sources apart by name, so give your extension its own: it
+replaces an imported one with the same name, and can't be imported if any other source has that name.
 
 ## Auto-updates
 
@@ -250,4 +258,4 @@ outside the plain JavaScript values passed into it. The `xRequest`/`xParse`
 split is not a suggestion — it's the only path in or out of the sandbox, by
 construction. If you need data from the network, describe the request in
 `xRequest` and read the result in `xParse`; there's no other way to reach
-it.
+it. A request can only load `http://` and `https://` links, and at most 16 MB.

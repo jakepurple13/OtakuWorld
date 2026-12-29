@@ -78,6 +78,8 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.NormalOtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
@@ -95,6 +97,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.added_to_list
@@ -102,6 +105,7 @@ import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
 import com.programmersbox.kmpuiviews.motion.navStaggerIn
 import androidx.compose.foundation.lazy.itemsIndexed
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 @ExperimentalComposeUiApi
 @ExperimentalMaterial3Api
@@ -190,7 +194,7 @@ fun DetailsViewLandscape(
                         title = { Text(info.title) },
                         navigationIcon = {
                             IconButton(onClick = { navController.popBackStack() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack))
                             }
                         },
                         actions = {
@@ -305,6 +309,7 @@ private fun DetailsLandscapeContent(
     moods: MoodUi,
     modifier: Modifier = Modifier,
     notificationRepository: NotificationRepository = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val scope = rememberCoroutineScope()
     val readUrls = remember(chapters) { chapters.mapTo(HashSet()) { it.url } }
@@ -432,7 +437,7 @@ private fun DetailsLandscapeContent(
                                                     interactionSource = null,
                                                     indication = ripple(),
                                                     onClick = { descriptionVisibility = !descriptionVisibility },
-                                                    onLongClick = { onTranslateDescription(progress) }
+                                                    onLongClick = { onTranslateDescription(progress) }.takeIf { features.translation }
                                                 )
                                                 .padding(horizontal = 4.dp)
                                                 .fillMaxWidth()

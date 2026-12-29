@@ -92,6 +92,7 @@ fun TipsContent(
     appConfig: AppConfig = koinInject(),
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
 ) {
+    val everywhere = remember { sharedTips() }
     val appTips = remember(composeSettingsDsl) { buildTips(composeSettingsDsl.tips) }
     var practicing by remember { mutableStateOf<Tip?>(null) }
 
@@ -124,7 +125,7 @@ fun TipsContent(
                     .padding(contentPadding)
             ) {
                 header()
-                TipGroup("Everywhere", sharedTips) { practicing = it }
+                TipGroup("Everywhere", everywhere) { practicing = it }
                 if (appTips.isNotEmpty()) {
                     TipGroup(appConfig.appName, appTips) { practicing = it }
                 }

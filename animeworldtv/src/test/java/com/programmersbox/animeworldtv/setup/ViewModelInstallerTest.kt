@@ -43,6 +43,7 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +158,8 @@ class ViewModelInstallerTest {
                 ),
                 nativeCatalogs = NativeCatalogs(listOf(catalog)),
                 sourceInfoRepository = SourceInfoRepository(context),
+                jsExtensionImporter = testJsImporter(context),
+                notifier = DefaultInAppNotifier(),
             )
         },
         downloads = downloads,

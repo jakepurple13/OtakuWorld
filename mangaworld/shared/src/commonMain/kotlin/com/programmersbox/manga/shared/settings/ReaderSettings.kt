@@ -58,6 +58,7 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.ReaderType
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategorySetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
@@ -228,7 +229,7 @@ internal fun ReaderSettings(
                         previousEnabled = true,
                         nextEnabled = true,
                         // Non-null, so a layout holding Translate shows it.
-                        translateOn = false,
+                        translateOn = false.takeIf { platformFeatures.translation },
                     ),
                     actions = ReaderBarActions(),
                     showBlur = false,

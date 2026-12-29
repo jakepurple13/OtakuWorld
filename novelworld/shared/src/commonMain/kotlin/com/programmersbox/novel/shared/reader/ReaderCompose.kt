@@ -247,8 +247,8 @@ private fun NovelReadViewContent(
                             .currentChapterModel
                             ?.name
                             ?: "Ch ${viewModel.list.size - viewModel.currentChapter}",
-                        // The sheet only holds the recap toggle, so with no engine the icon does nothing
-                        onSettingsClick = { if (recapAvailable) showReaderSettings = true },
+                        // The sheet only holds the recap toggle, so with no engine there is nothing to open
+                        onSettingsClick = { showReaderSettings = true }.takeIf { recapAvailable },
                         showBlur = showBlur,
                         windowInsets = TopAppBarDefaults.windowInsets,
                         modifier = Modifier.setBlurKind(
@@ -322,8 +322,8 @@ private fun NovelReadViewContent(
 }
 
 /**
- * The chapters, with the change from one to the next. [livePage] belongs to the current one. HTML chapters get [topSpace] and
- * [bottomSpace], which the bars cover while they show.
+ * The chapters, with the change from one to the next. [livePage] belongs to the current one. The bars cover [topSpace] and
+ * [bottomSpace] while they show. A tap anywhere on the page, also there, shows or hides them.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -388,18 +388,16 @@ internal fun ReaderChapters(
             laidOutHeight = size.height
         }
         val animateImages = remember(chapterTransition) { { !chapterTransition.isRunning } }
-        val spaceModifier = if (page.leavesBarSpace) {
-            Modifier.chapterTap(toggleBars).padding(top = topSpace, bottom = bottomSpace)
-        } else {
-            Modifier
-        }
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
+                .fillMaxSize()
+                // Outside the padding, so the space for the bars and the space below a short chapter react too
+                .chapterTap(toggleBars)
                 .padding(horizontal = 4.dp)
                 .verticalScroll(chapterScroll)
-                .then(spaceModifier)
-                .fillMaxSize()
+                // Inside the scroll, so the text starts clear of the bars and still scrolls under them
+                .padding(top = topSpace, bottom = bottomSpace)
         ) {
             ChapterRecapBar(viewModel, chapter)
 
@@ -454,7 +452,7 @@ internal fun ReaderChapters(
 
                     else -> ReaderPageState(
                         page = shown,
-                        height = if (shown.leavesBarSpace) (viewportHeight - topSpace - bottomSpace).coerceAtLeast(0.dp) else viewportHeight,
+                        height = (viewportHeight - topSpace - bottomSpace).coerceAtLeast(0.dp),
                         onRetry = viewModel::refresh,
                         onTap = toggleBars,
                     )

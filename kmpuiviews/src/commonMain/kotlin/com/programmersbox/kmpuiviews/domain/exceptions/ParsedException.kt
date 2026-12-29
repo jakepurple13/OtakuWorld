@@ -41,8 +41,8 @@ private val libraryPrefixes = listOf(
 )
 private val extensionFrame = Regex("""eu\.kanade\.tachiyomi\.(extension|animeextension)\.([a-z]+)\.([a-z0-9]+)\.""")
 private val httpCodeRegex = Regex("""Status=(\d{3})|HTTP error (\d{3})|HTTP (\d{3})""")
-private val timeoutRegex = Regex("""SocketTimeoutException|InterruptedIOException.*timeout""")
-private val networkRegex = Regex("""SSLException|ConnectException|^java\.net\.""")
+private val timeoutRegex = Regex("""SocketTimeoutException|InterruptedIOException.*timeout|NSURLErrorDomain Code=-1001""")
+private val networkRegex = Regex("""SSLException|ConnectException|^java\.net\.|NSURLErrorDomain""")
 private val parsingRegex = Regex("""SerializationException|JsonDecodingException|JsonSyntaxException|MalformedJsonException|Selector""")
 
 fun parseException(text: String): ParsedException {
@@ -58,8 +58,12 @@ fun parseException(text: String): ParsedException {
         .let { if (!hasTypePrefix && continuation.isEmpty()) "" else it }
 
     val trimmed = rest.map { it.trim() }
-    val frames = trimmed.filter { frameLine.matches(it) }.map { line ->
-        Frame(line, libraryPrefixes.any { line.removePrefix("at ").startsWith(it) })
+    val frames = trimmed.filter { it.isFrame() }.map { line ->
+        Frame(
+            text = line,
+            isLibrary = if (nativeFrameLine.matches(line)) "kfun:com.programmersbox." !in line
+            else libraryPrefixes.any { line.removePrefix("at ").startsWith(it) },
+        )
     }
     val causes = trimmed.filter { it.startsWith("Caused by: ") }
 
@@ -110,9 +114,13 @@ private val ExceptionHeadline.kind: ExceptionKind
 
 // A real frame is "at pkg.Class.method(File.kt:12)"; message text that starts with "at " is not.
 private val frameLine = Regex("""^at [^\s(]+\(.*\)$""")
+// Kotlin/Native: "at 3   MangaWorld   0x11372ac8b   kfun:pkg.Class#method(){} + 175".
+private val nativeFrameLine = Regex("""^at \d+\s+\S+\s+0x[0-9a-f]+\s.*$""")
 private val moreLine = Regex("""^\.\.\. \d+ more$""")
+
+private fun String.isFrame() = frameLine.matches(this) || nativeFrameLine.matches(this)
 
 private fun String.isTraceLine(): Boolean {
     val t = trim()
-    return frameLine.matches(t) || t.startsWith("Caused by: ") || moreLine.matches(t) || t.startsWith("Suppressed: ")
+    return t.isFrame() || t.startsWith("Caused by: ") || moreLine.matches(t) || t.startsWith("Suppressed: ")
 }

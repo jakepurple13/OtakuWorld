@@ -23,6 +23,8 @@ kotlin {
                 implementation(projects.favoritesdatabase)
                 implementation(projects.favoritesdatabase.supabaseIntegration)
                 implementation(projects.sharedutils.kmpextensionloader)
+                implementation(projects.sharedutils.jsextensionloader)
+                implementation(projects.kmpmodels.extensioninterfaces)
                 implementation(commonLibs.bundles.datastoreLibs)
                 implementation(commonLibs.material3.window.size)
                 implementation(commonLibs.material.kolor)

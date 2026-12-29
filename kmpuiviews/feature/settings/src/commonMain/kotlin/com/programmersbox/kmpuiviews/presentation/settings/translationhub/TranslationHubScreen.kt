@@ -32,6 +32,8 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.ChapterLanguageMode
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.LanguagePicker
@@ -53,6 +55,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun TranslationHubScreen(
     vm: TranslationHubViewModel = koinViewModel(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     HideNavBarWhileOnScreen()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -155,13 +158,15 @@ fun TranslationHubScreen(
 
                 SectionLabel("More")
                 CategoryGroupListItem {
-                    segmentedListItem(
-                        content = { Text("Translation models") },
-                        supportingContent = { Text("Language packs for translating text") },
-                        leadingContent = { Icon(Icons.Default.Download, null) },
-                        trailingContent = { Icon(Icons.Default.ChevronRight, null) },
-                        onClick = { navActions.translationModels() },
-                    )
+                    if (features.translation) {
+                        segmentedListItem(
+                            content = { Text("Translation models") },
+                            supportingContent = { Text("Language packs for translating text") },
+                            leadingContent = { Icon(Icons.Default.Download, null) },
+                            trailingContent = { Icon(Icons.Default.ChevronRight, null) },
+                            onClick = { navActions.translationModels() },
+                        )
+                    }
                     options.links.forEach { link ->
                         segmentedListItem(
                             content = { Text(link.title) },

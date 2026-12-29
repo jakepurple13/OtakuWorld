@@ -74,6 +74,7 @@ class ExtensionsScreenTest {
     private val calls = mutableListOf<String>()
     private var canInstallApks = true
     private var hasInstallPage = true
+    private var builtIn = emptySet<String>()
     private var skipped by mutableStateOf(emptySet<String>())
 
     /** For an extension with more than one. */
@@ -82,6 +83,7 @@ class ExtensionsScreenTest {
     private val actions = ExtensionsActions(
         install = { calls += "install ${it.joinToString { remote -> remote.name }}" },
         uninstall = { calls += "uninstall ${it.name}" },
+        canUninstall = { it.name !in builtIn },
         trust = { calls += "trust ${it.name}" },
         retry = { calls += "retry $it" },
         setSkipped = { packageName, skip ->
@@ -651,6 +653,15 @@ class ExtensionsScreenTest {
         hold()
         assertFocused("Skip in update checks")
         control("Update to 2").assertDoesNotExist()
+    }
+
+    @Test
+    fun an_extension_that_comes_with_the_app_has_no_uninstall() {
+        builtIn = setOf("A")
+        show(listOf(installedItem("A"), installedItem("B")))
+        ok()
+        control("Skip in update checks").assertExists()
+        control("Uninstall").assertDoesNotExist()
     }
 
     @Test

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -195,6 +197,7 @@ class ReaderChaptersTest {
         show()
         waitUntil(timeoutMillis = 5_000) { !vm.isLoadingPages }
         onNodeWithText("Last Chapter Reached").performScrollTo()
+        onNodeWithTag("reader").performTouchInput { repeat(3) { swipeUp() } }
         assertTrue(endReached())
     }
 
@@ -237,7 +240,7 @@ class ReaderChaptersTest {
     }
 
     @Test
-    fun `html chapters leave space for the bars and plain ones do not`() = runComposeUiTest {
+    fun `html and plain chapters leave space for the bars`() = runComposeUiTest {
         fixture.onLoad = { flowOf(listOf(html(longText))) }
         show(chapter = 2) // no recap bar
         awaitText("Line 1")
@@ -250,7 +253,36 @@ class ReaderChaptersTest {
         fixture.onLoad = { flowOf(listOf(KmpStorage(link = "plain"))) }
         runOnIdle { vm.refresh() }
         awaitText("plain")
-        assertTrue(onNodeWithText("plain").getUnclippedBoundsInRoot().top < top + 10.dp)
+        assertEquals(top + 84.dp, onNodeWithText("plain").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `a tap where a hidden bar was brings the bars back`() = runComposeUiTest {
+        listOf(html(longText), KmpStorage(link = "line\n".repeat(200))).forEachIndexed { index, content ->
+            fixture.onLoad = { flowOf(listOf(content)) }
+            if (index == 0) show(chapter = 2) else runOnIdle { vm.refresh() }
+            waitUntil(timeoutMillis = 5_000) { !vm.isLoadingPages }
+            waitForIdle()
+            vm.showInfo = false
+            onNodeWithTag("reader").performTouchInput { click(Offset(centerX, 10.dp.toPx())) }
+            assertTrue(vm.showInfo, "The top strip ignored the tap")
+
+            onNodeWithTag("reader").performTouchInput { repeat(40) { swipeUp(durationMillis = 50) } }
+            waitForIdle()
+            vm.showInfo = false
+            onNodeWithTag("reader").performTouchInput { click(Offset(centerX, height - 10.dp.toPx())) }
+            assertTrue(vm.showInfo, "The bottom strip ignored the tap")
+        }
+    }
+
+    @Test
+    fun `a tap below a short chapter brings the bars back`() = runComposeUiTest {
+        fixture.onLoad = { flowOf(listOf(KmpStorage(link = "short"))) }
+        show(chapter = 2)
+        awaitText("short")
+        vm.showInfo = false
+        onNodeWithTag("reader").performTouchInput { click(Offset(centerX, height - 10.dp.toPx())) }
+        assertTrue(vm.showInfo)
     }
 
     @Test

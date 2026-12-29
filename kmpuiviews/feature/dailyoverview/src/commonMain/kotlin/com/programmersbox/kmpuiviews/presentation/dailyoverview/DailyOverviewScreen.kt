@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.dailyoverview
 import androidx.compose.animation.BoundsTransform
 import com.programmersbox.kmpuiviews.motion.DailyOverviewSharedKey
 import com.programmersbox.kmpuiviews.motion.dailyOverviewBoundsTransform
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.DailyOverviewOpened
 import com.programmersbox.telemetry.events.OpenedFrom
 import com.programmersbox.telemetry.Analytics
@@ -106,6 +107,7 @@ import otakuworld.kmpuiviews.generated.resources.do_update_check_failed
 import otakuworld.kmpuiviews.generated.resources.do_updated_overnight
 import otakuworld.kmpuiviews.generated.resources.do_you_read
 import otakuworld.kmpuiviews.generated.resources.do_yesterday
+import otakuworld.kmpuiviews.generated.resources.goBack
 
 private val OverviewDate = LocalDate.Format {
     dayOfWeek(DayOfWeekNames.ENGLISH_FULL)
@@ -179,7 +181,7 @@ fun DailyOverviewScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { navActions.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.goBack))
                     }
                 },
                 actions = {
@@ -227,7 +229,7 @@ fun DailyOverviewScreen(
                     state = state,
                     animateIn = !firstLoadDone,
                     onRegenerate = viewModel::regenerate,
-                    onSetUp = { navActions.navigate(Screen.Settings.Ai) },
+                    onSetUp = { navActions.navigate(Screen.Settings.Ai) }.takeIf { platformFeatures.aiModels },
                     onHistory = { navActions.history() },
                     onAllUpdates = { navActions.notifications() },
                     onOpen = { title, url, imageUrl, source ->
@@ -250,7 +252,7 @@ private fun LazyListScope.overview(
     state: DailyOverviewUiState,
     animateIn: Boolean,
     onRegenerate: () -> Unit,
-    onSetUp: () -> Unit,
+    onSetUp: (() -> Unit)?,
     onHistory: () -> Unit,
     onAllUpdates: () -> Unit,
     onOpen: (title: String, url: String, imageUrl: String, source: String) -> Unit,

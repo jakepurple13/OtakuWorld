@@ -34,6 +34,13 @@ kotlin {
             implementation(commonLibs.datastoreTink)
         }
 
+        if (AppInfo.includeIos(project)) {
+            iosTest.dependencies {
+                implementation(kotlin("test"))
+                implementation(commonLibs.coroutinesTest)
+            }
+        }
+
         jvmMain.dependencies {
             implementation(commonLibs.datastoreTink)
         }

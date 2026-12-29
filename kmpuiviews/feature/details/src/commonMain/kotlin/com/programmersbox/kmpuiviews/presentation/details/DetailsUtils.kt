@@ -77,7 +77,9 @@ import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.moodtags.TitleRef
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
@@ -99,10 +101,14 @@ import otakuworld.kmpuiviews.generated.resources.add_to_for_later_list
 import otakuworld.kmpuiviews.generated.resources.add_to_list
 import otakuworld.kmpuiviews.generated.resources.global_search_by_name
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
+import otakuworld.kmpuiviews.generated.resources.more_options
 import otakuworld.kmpuiviews.generated.resources.removeFromFavorites
 import otakuworld.kmpuiviews.generated.resources.removeNotification
 import otakuworld.kmpuiviews.generated.resources.reverseOrder
 import otakuworld.kmpuiviews.generated.resources.save_for_later
+import otakuworld.kmpuiviews.generated.resources.search
+import otakuworld.kmpuiviews.generated.resources.close
+import otakuworld.kmpuiviews.generated.resources.uc_share
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -148,7 +154,7 @@ internal fun AddToList(
                             scope.launch { sheetState.hide() }
                                 .invokeOnCompletion { showListsChange(false) }
                         }
-                    ) { Icon(Icons.Default.Close, null) }
+                    ) { Icon(Icons.Default.Close, stringResource(Res.string.close)) }
                 },
             )
         }
@@ -173,6 +179,7 @@ internal fun DetailActions(
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     customActions: @Composable () -> Unit = {},
+    features: PlatformFeatures = platformFeatures,
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -257,7 +264,7 @@ internal fun DetailActions(
             )
         }
 
-        if (isFavorite && shouldCheck.shouldRun) {
+        if (isFavorite && shouldCheck.shouldRun && features.chapterNotifications) {
             DropdownMenuItem(
                 onClick = {
                     dropDownDismiss()
@@ -308,7 +315,7 @@ internal fun DetailActions(
     genericInfo.DetailActions(infoModel = info, tint = LocalContentColor.current)
 
     IconButton(onClick = { showDropDown = true }) {
-        Icon(Icons.Default.MoreVert, null)
+        Icon(Icons.Default.MoreVert, stringResource(Res.string.more_options))
     }
 }
 
@@ -329,7 +336,7 @@ internal fun ShareButton(
 
     IconButton(
         onClick = { showQr = true }
-    ) { Icon(Icons.Default.Share, null) }
+    ) { Icon(Icons.Default.Share, stringResource(Res.string.uc_share)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -348,6 +355,7 @@ fun DetailBottomBar(
     onFavoriteClick: (Boolean) -> Unit,
     bottomAppBarScrollBehavior: BottomAppBarScrollBehavior? = null,
     windowInsets: WindowInsets = WindowInsets(0.dp),
+    features: PlatformFeatures = platformFeatures,
 ) {
     BottomAppBar(
         actions = {
@@ -360,7 +368,7 @@ fun DetailBottomBar(
             ) {
                 IconButton(
                     onClick = onShowLists,
-                ) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) }
+                ) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, stringResource(Res.string.add_to_list)) }
             }
 
             ToolTipWrapper(
@@ -368,7 +376,7 @@ fun DetailBottomBar(
             ) {
                 IconButton(
                     onClick = { navController.globalSearch(info.title) },
-                ) { Icon(Icons.Default.Search, null) }
+                ) { Icon(Icons.Default.Search, stringResource(Res.string.search)) }
             }
 
             ToolTipWrapper(
@@ -377,13 +385,13 @@ fun DetailBottomBar(
                 IconButton(onClick = { onFavoriteClick(isFavorite) }) {
                     Icon(
                         if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = null,
+                        contentDescription = stringResource(if (isFavorite) Res.string.removeFromFavorites else Res.string.addToFavorites),
                     )
                 }
             }
 
             AnimatedVisibility(
-                visible = isFavorite && shouldCheck.shouldRun,
+                visible = isFavorite && shouldCheck.shouldRun && features.chapterNotifications,
                 enter = fadeIn() + slideInHorizontally(),
                 exit = slideOutHorizontally() + fadeOut()
             ) {
@@ -438,6 +446,7 @@ fun DetailFloatingActionButtonMenu(
     modifier: Modifier = Modifier,
     isFavorite: Boolean,
     onFavoriteClick: (Boolean) -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     BackHandler(fabMenuExpanded) { onFabMenuExpandedChange(false) }
 
@@ -527,7 +536,7 @@ fun DetailFloatingActionButtonMenu(
             .mediaCheckerSettings
             .rememberPreference()
 
-        if (isFavorite && shouldCheck.shouldRun) {
+        if (isFavorite && shouldCheck.shouldRun && features.chapterNotifications) {
             FloatingActionButtonMenuItem(
                 onClick = notifyAction,
                 icon = {

@@ -140,6 +140,7 @@ import com.programmersbox.animeworldtv.ui.tvThemeColor
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.ColorVisionMode
+import com.programmersbox.animeworldtv.setup.testJsImporter
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
@@ -719,6 +720,8 @@ class TvRootTest {
                 extensionShareHandler = ExtensionShareHandler(compose.activity, unused()),
                 nativeCatalogs = NativeCatalogs(catalogs),
                 sourceInfoRepository = SourceInfoRepository(compose.activity),
+                jsExtensionImporter = testJsImporter(compose.activity),
+                notifier = get(),
             )
         }
         single<BlurHashDao> { unused() }

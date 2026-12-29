@@ -68,7 +68,8 @@ val viewModels: Module = module {
     viewModelOf(::DailyOverviewSettingsViewModel)
     viewModelOf(::CatchUpViewModel)
     viewModelOf(::PrereleaseViewModel)
-    viewModelOf(::ExtensionListViewModel)
+    // Not viewModelOf, here and for the lists: it would look for the platform features in Koin
+    viewModel { ExtensionListViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::IncognitoViewModel)
     viewModelOf(::FavoriteViewModel)
     // Not viewModelOf: it would look for the connectivity flow in Koin
@@ -77,7 +78,7 @@ val viewModels: Module = module {
     viewModelOf(::RecentViewModel)
     viewModelOf(::ImportFullListViewModel)
     viewModelOf(::ImportListViewModel)
-    viewModelOf(::OtakuListViewModel)
+    viewModel { OtakuListViewModel(get(), get()) }
     viewModel { MoreSettingsViewModel(get(), getAll()) }
     viewModel {
         BackupWizardViewModel<PlatformFile>(

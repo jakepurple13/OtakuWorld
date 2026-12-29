@@ -8,6 +8,7 @@ import com.programmersbox.favoritesdatabase.ExceptionDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.toItemModel
+import com.programmersbox.jsextensionloader.JsExtensionImporter
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
@@ -29,6 +30,7 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.classifyFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.mergeRetry
 import com.programmersbox.kmpuiviews.domain.updatecheck.newChapters
 import com.programmersbox.kmpuiviews.domain.updatecheck.updateTitle
+import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.telemetry.TelemetrySourceNamer
 import com.programmersbox.telemetry.CrashReporter
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,9 +50,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class MediaUpdateChecker(
     private val dao: ItemDao,
@@ -60,6 +64,8 @@ class MediaUpdateChecker(
     private val reportStore: UpdateCheckReportStore,
     private val crashReporter: CrashReporter,
     private val sourceNamer: TelemetrySourceNamer,
+    private val jsExtensionImporter: JsExtensionImporter,
+    private val jsExtensionSourceBridge: JsExtensionSourceBridge,
     private val analytics: Analytics = NoOpAnalytics,
 ) {
 
@@ -69,6 +75,9 @@ class MediaUpdateChecker(
     companion object {
         private const val DEFAULT_NETWORK_PARALLELISM = 5
         private const val DEFAULT_TIMEOUT_MS = 15000L // 15 seconds
+
+        /** A script that hangs is stopped after 30 seconds, and the ones after it need some time too. */
+        private val SAVED_SCRIPTS_TIMEOUT = 45.seconds
     }
 
     /**
@@ -241,13 +250,19 @@ class MediaUpdateChecker(
     }
 
     private suspend fun ensureSourcesLoaded() {
-        if (sourceRepository.list.isEmpty()) {
+        // The saved scripts can be in the list before the packages are, so also ask whether those have loaded
+        if (sourceRepository.list.isEmpty() || !sourceRepository.hasLoaded.value) {
             // Consider if blockingLoad is truly necessary or if it can be done asynchronously earlier
             // If it must be blocking here, ensure this function is called from a dispatcher that allows blocking
             withContext(Dispatchers.IO) { // Explicitly switch to IO for blocking operations
                 sourceLoader.blockingLoad()
             }
         }
+        // The app loads the saved scripts when its process starts, so here is only the wait for them
+        withTimeoutOrNull(SAVED_SCRIPTS_TIMEOUT) {
+            jsExtensionImporter.hasLoadedInstalled.first { it }
+            jsExtensionSourceBridge.awaitSynced()
+        } ?: crashReporter.log("update check: saved scripts still loading")
     }
 
     /**

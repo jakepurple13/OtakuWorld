@@ -289,11 +289,12 @@ class DetailsViewModel(
                 .getHash(itemModel?.imageUrl)
                 .onEach { blurHashItem = it }
                 .map { runCatching { it?.blurHash?.let { Base64.decode(it) }?.decodeToImageBitmap() }.getOrNull() }
-                .onEach { blurHash = runCatching { BitmapPainter(it!!) }.getOrNull() },
+                .onEach { blurHash = it?.let(::BitmapPainter) },
             snapshotFlow { imageBitmap }
-        ) { hash, image -> hash to image }
-            .onEach {
-                runCatching { (it.second ?: it.first)?.generatePalette()!! }
+        ) { hash, image -> image ?: hash }
+            .filterNotNull()
+            .onEach { cover ->
+                runCatching { cover.generatePalette() }
                     .onSuccess { p -> palette = p }
                     .onSuccess { printLogs { it } }
                     .onFailure { e -> e.printStackTrace() }

@@ -1,7 +1,7 @@
 # NovelWorld setup
 
-NovelWorld reads chapters with nothing extra, once you have an extension. It also runs plugins made
-for LNReader. See [LNReader plugins](../extensions.md#lnreader-plugins).
+NovelWorld reads chapters with nothing extra, once you have an extension. On Android and
+desktop it also runs plugins made for LNReader. See [LNReader plugins](../extensions.md#lnreader-plugins).
 
 These features need a little setup.
 

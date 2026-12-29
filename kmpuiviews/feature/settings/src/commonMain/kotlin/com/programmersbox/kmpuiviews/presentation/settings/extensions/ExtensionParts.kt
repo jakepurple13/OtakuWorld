@@ -313,13 +313,14 @@ internal fun InstalledRow(
     onAllowed: () -> Unit,
     onSettings: (() -> Unit)?,
     onSetCurrent: () -> Unit,
-    onUninstall: () -> Unit,
+    /** Null for a source that can't be uninstalled. */
+    onUninstall: (() -> Unit)?,
     count: Int,
     index: Int,
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var confirmUninstall by remember { mutableStateOf(false) }
-    if (confirmUninstall) {
+    if (confirmUninstall && onUninstall != null) {
         ConfirmUninstallDialog(item.info.name, onConfirm = onUninstall, onDismiss = { confirmUninstall = false })
     }
     val untrusted = item.untrusted
@@ -394,13 +395,15 @@ internal fun InstalledRow(
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Uninstall", color = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showMenu = false
-                                confirmUninstall = true
-                            }
-                        )
+                        if (onUninstall != null) {
+                            DropdownMenuItem(
+                                text = { Text("Uninstall", color = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    confirmUninstall = true
+                                }
+                            )
+                        }
                     }
                 }
             }

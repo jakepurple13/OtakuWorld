@@ -1,0 +1,122 @@
+name: iOS CI
+
+# iOS is slow to build, so it has its own workflow. Nothing waits for it: no other job needs one of these,
+# and develop doesn't require them to pass.
+on:
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+    branches:
+      - develop
+      - master
+    paths-ignore: # As in build_check.yaml.
+      - '**.md'
+      - 'docs/**'
+      - 'misc/**'
+  push:
+    branches:
+      - develop
+  # Builds and tests everything for the simulator. ios_build.yaml makes an IPA by hand.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new commit on a pull request cancels the run of the old one. On develop a run always finishes, so
+# that it saves its cache, and the newest push waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # See scripts/ci/affected_targets.py.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+      apps_json: ${{ steps.apps.outputs.apps_json }}
+      ios: ${{ steps.affected.outputs.ios }}
+      ios_test_tasks: ${{ steps.affected.outputs.ios_test_tasks }}
+      ios_script_tests: ${{ steps.affected.outputs.ios_script_tests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # On develop it is the last push that passed, for the same reason as in push_check.yaml.
+      - name: Find the commit to compare with
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) sha="$PR_BASE" ;;
+            push) sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ios_ci.yaml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' || true)" ;;
+            *) sha="" ;;
+          esac
+          echo "sha=${sha:-none}" >> "$GITHUB_OUTPUT"
+
+      # Builds everything when the base is "none" or not in the history.
+      - name: Find affected targets
+        id: affected
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: python3 scripts/ci/affected_targets.py --base "$BASE" --explain >> "$GITHUB_OUTPUT"
+
+      - name: List the affected apps
+        id: apps
+        env:
+          mangaworld: ${{ steps.affected.outputs.mangaworld_ios }}
+          animeworld: ${{ steps.affected.outputs.animeworld_ios }}
+          novelworld: ${{ steps.affected.outputs.novelworld_ios }}
+        run: |
+          apps=()
+          for app in mangaworld animeworld novelworld; do
+            if [ "${!app}" = true ]; then apps+=("$app"); fi
+          done
+          echo "apps=${apps[*]}" >> "$GITHUB_OUTPUT"
+          echo "apps_json=$(jq -cn '$ARGS.positional' --args "${apps[@]}")" >> "$GITHUB_OUTPUT"
+
+  # One macOS job for every affected app and test, because they share most of their Kotlin code. The
+  # condition is on the job, so a change that can't affect iOS starts no macOS runner. On develop it
+  # runs only the tests, because the IPA jobs build the apps, and saves the cache that pull requests read.
+  check:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true' && (github.event_name != 'push' || needs.changes.outputs.ios_test_tasks != '')
+    uses: ./.github/workflows/ios_check.yaml
+    with:
+      APPS: ${{ github.event_name != 'push' && needs.changes.outputs.apps || '' }}
+      TEST_TASKS: ${{ needs.changes.outputs.ios_test_tasks }}
+      SCRIPT_TESTS: ${{ needs.changes.outputs.ios_script_tests == 'true' }}
+
+  # The check job runs these tests too, with the ones that need macOS. This is for a change to the
+  # upload script alone.
+  scripts:
+    needs: changes
+    if: needs.changes.outputs.ios_script_tests == 'true' && needs.changes.outputs.ios != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Test the iOS release scripts
+        run: python3 scripts/ios/test_ios_scripts.py
+
+  # One at a time and after the tests: the account can run only a few macOS jobs at once, and the desktop
+  # builds of nightlies and releases need them.
+  ipa:
+    needs: [ changes, check ]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.result == 'success' && needs.changes.outputs.apps_json != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.apps_json) }}
+    uses: ./.github/workflows/ios_build.yaml
+    with:
+      app: ${{ matrix.app }}

@@ -5,9 +5,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.sharedtools.SearchRegistryItem
 import com.programmersbox.sharedtools.SettingSearchItem
+import com.programmersbox.supabaseintegration.ui.SupabaseRoutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.flowOn
@@ -17,9 +20,10 @@ import kotlinx.coroutines.flow.onEach
 
 class SettingsSearchViewModel(
     searchRegistryItems: List<SearchRegistryItem>,
+    features: PlatformFeatures = platformFeatures,
 ) : ViewModel() {
 
-    private val items = searchRegistryItems.flatMap { it.addSearchItems() }
+    private val items = searchRegistryItems.flatMap { it.addSearchItems() }.reachableWith(features)
 
     val textFieldState = TextFieldState("")
 
@@ -40,6 +44,20 @@ class SettingsSearchViewModel(
                 searchResults.addAll(it)
             }
             .launchIn(viewModelScope)
+    }
+}
+
+/** Leaves out the entries whose page or setting is hidden without the feature. */
+internal fun List<SettingSearchItem>.reachableWith(features: PlatformFeatures) = filter { item ->
+    when {
+        item.highlightKey == "show_download" -> features.downloads
+        SupabaseRoutes in item.breadcrumb -> features.cloudSync
+        else -> when (item.targetScreen) {
+            Screen.MoreSettings -> features.backup
+            Screen.SecuritySettings -> features.biometrics
+            Screen.NotificationsSettings, Screen.UpdateSourcesSettings -> features.chapterNotifications
+            else -> true
+        }
     }
 }
 

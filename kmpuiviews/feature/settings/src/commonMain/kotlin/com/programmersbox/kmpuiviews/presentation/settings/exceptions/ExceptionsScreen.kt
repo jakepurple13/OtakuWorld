@@ -80,6 +80,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.clear_all
 import otakuworld.kmpuiviews.generated.resources.exc_cancel
 import otakuworld.kmpuiviews.generated.resources.exc_delete
 import otakuworld.kmpuiviews.generated.resources.exc_delete_all_body
@@ -318,7 +319,7 @@ fun ExceptionsScreen(
                                         navigationIcon = { BackButton() },
                                         actions = {
                                             IconButton(onClick = { showDeleteAll = true }) {
-                                                Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                                                Icon(Icons.Default.DeleteSweep, contentDescription = stringResource(Res.string.clear_all))
                                             }
                                         },
                                     )

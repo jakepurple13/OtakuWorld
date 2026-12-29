@@ -439,6 +439,40 @@ class ReaderBarSettingsScreenTest {
     }
 
     @Test
+    fun translateIsLeftOutWhereTheReaderCannotTranslate() = runComposeUiTest {
+        val file = File.createTempFile("manga-settings-test", ".preferences_pb").also {
+            it.delete()
+            it.deleteOnExit()
+        }
+        val handling = MangaNewSettingsHandling(createProtobuf(serializer = MangaNewSettingsSerializer, fileName = file.absolutePath))
+        fun stored() = runBlocking { handling.readerBarLayout(ReaderBarDevice.Phone).first() }
+        assertTrue(ReaderBarItem.Translate in stored().items)
+        setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionOverride provides true,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                ) {
+                    ReaderBarSettingsHost(
+                        mangaSettingsHandling = handling,
+                        devices = listOf(ReaderBarDevice.Phone),
+                        startDevice = ReaderBarDevice.Phone,
+                        editPageSupported = false,
+                        translateToolsSupported = false,
+                        onMessage = {},
+                        translateSupported = false,
+                    )
+                }
+            }
+        }
+        waitUntil { onAllNodesWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(ReaderBarSettingsTags.Count).assertTextEquals("4 / 6")
+        chip(ReaderBarItem.Bookmark).performClick()
+        waitUntil { ReaderBarItem.Bookmark in stored().items }
+        assertEquals(phoneDefault.items - ReaderBarItem.Translate + ReaderBarItem.Bookmark, stored().items)
+    }
+
+    @Test
     fun emptyBarShowsAPlaceholderThatOpensASlot() = runComposeUiTest {
         val screen = show(initial = ReaderBarLayout(items = emptyList(), moreMenuOff = true))
         onNodeWithText("Drag buttons here").assertExists()

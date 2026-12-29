@@ -39,6 +39,8 @@ import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.HeroShape
 import com.programmersbox.kmpuiviews.utils.OnboardingScope
 import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
@@ -97,18 +99,33 @@ fun rememberOnboardingCatalogs(): List<CatalogInfo> {
     }
 }
 
+private val BrowseRow = "Browse" to "Its titles show up in Browse and Search. Switch sources from the source picker."
+
 private val HowItWorks = listOf(
     "Find" to "Settings › Sources & Extensions › Get extensions lists what's available.",
     "Install" to "Tap Install on one. Android may ask once to allow installs from this app.",
-    "Browse" to "Its titles show up in Browse and Search. Switch sources from the source picker.",
+    BrowseRow,
+)
+
+/** Without catalogs an extension comes from a file or a link. */
+private val HowItWorksWithoutCatalogs = listOf(
+    "Import" to "Settings › Sources & Extensions › View Extensions › + takes a .js or .ts file or its link.",
+    BrowseRow,
 )
 
 /** Step 4: explain only. No buttons; the catalog list is [catalogs]. */
-fun OnboardingScope.sourcesStep(appName: String, catalogs: List<CatalogInfo>) =
-    sourcesStep(appName) { catalogs }
+fun OnboardingScope.sourcesStep(
+    appName: String,
+    catalogs: List<CatalogInfo>,
+    features: PlatformFeatures = platformFeatures,
+) = sourcesStep(appName, { catalogs }, features)
 
 /** Same as above, reading the catalogs while the step is shown so a list that loads later is picked up. */
-fun OnboardingScope.sourcesStep(appName: String, catalogs: @Composable () -> List<CatalogInfo>) {
+fun OnboardingScope.sourcesStep(
+    appName: String,
+    catalogs: @Composable () -> List<CatalogInfo>,
+    features: PlatformFeatures = platformFeatures,
+) {
     val spec = OnboardingStepSpec(
         id = "sources",
         title = "Plug in sources",
@@ -116,18 +133,20 @@ fun OnboardingScope.sourcesStep(appName: String, catalogs: @Composable () -> Lis
         icon = Icons.Default.Power,
         shape = HeroShape.Arch,
     )
-    step(spec) { SourcesContent(spec, catalogs()) }
+    step(spec) { SourcesContent(spec, if (features.packageCatalogs) catalogs() else null) }
 }
 
+/** Null [catalogs] means this platform can't install from one. */
 @Composable
-private fun SourcesContent(spec: OnboardingStepSpec, catalogs: List<CatalogInfo>) {
+private fun SourcesContent(spec: OnboardingStepSpec, catalogs: List<CatalogInfo>?) {
+    val howItWorks = if (catalogs != null) HowItWorks else HowItWorksWithoutCatalogs
     val reduced = onboardingReducedMotion()
     var current by remember { mutableIntStateOf(0) }
     LaunchedEffect(reduced) {
         if (!reduced) {
             while (true) {
                 delay(1800)
-                current = (current + 1) % HowItWorks.size
+                current = (current + 1) % howItWorks.size
             }
         }
     }
@@ -135,18 +154,20 @@ private fun SourcesContent(spec: OnboardingStepSpec, catalogs: List<CatalogInfo>
     Box(Modifier.fillMaxSize().testTag(OnboardingTags.step(spec.id))) {
         StepLayout(spec) {
             SectionLabel("How it works")
-            HowItWorks.forEachIndexed { index, (title, sub) ->
+            howItWorks.forEachIndexed { index, (title, sub) ->
                 HowRow(index + 1, title, sub, active = index == current, reduced = reduced)
             }
 
-            SectionLabel("Where extensions come from")
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    catalogs.forEach { CatalogRow(it) }
+            if (catalogs != null) {
+                SectionLabel("Where extensions come from")
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        catalogs.forEach { CatalogRow(it) }
+                    }
                 }
             }
 

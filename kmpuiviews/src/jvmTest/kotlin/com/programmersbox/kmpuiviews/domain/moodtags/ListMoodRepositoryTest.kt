@@ -7,6 +7,9 @@ import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
@@ -29,9 +32,9 @@ class ListMoodRepositoryTest {
     private lateinit var listDao: ListDao
     private val analytics = FakeAnalytics()
 
-    private fun repo(ai: FakeAiText = FakeAiText()): ListMoodRepository {
+    private fun repo(ai: FakeAiText = FakeAiText(), features: PlatformFeatures = EveryPlatformFeature): ListMoodRepository {
         val dao = itemDb.itemDao()
-        return ListMoodRepository(dao, listDao, ai, MoodRepository(dao, ai, analytics), analytics)
+        return ListMoodRepository(dao, listDao, ai, MoodRepository(dao, ai, analytics), analytics, features)
     }
 
     @BeforeTest
@@ -127,6 +130,8 @@ class ListMoodRepositoryTest {
         val item = listDao.getAllLists().first().single().item
         listDao.updateList(item.copy(useBiometric = true))
         assertTrue(repo().moods(uuid).first()!!.locked)
+        // Nothing asks for the lock there, so the list and its moods can be edited
+        assertFalse(repo(features = NoPlatformFeature).moods(uuid).first()!!.locked)
     }
 
     @Test

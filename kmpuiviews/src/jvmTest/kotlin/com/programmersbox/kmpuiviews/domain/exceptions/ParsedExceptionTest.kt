@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.domain.exceptions
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.asura403
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.backupFailure
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.comickJson
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.darwinCannotConnect
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.mangaDexTimeout
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.unknownHost
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.weebCentral
@@ -24,6 +25,17 @@ class ParsedExceptionTest {
         assertEquals("SocketTimeoutException", p.shortType)
         assertEquals("java.net.SocketTimeoutException", p.type)
         assertEquals("timeout", p.message)
+    }
+
+    @Test
+    fun iosNetworkErrorIsNetwork() {
+        val p = parseException(darwinCannotConnect)
+        assertEquals(ExceptionHeadline.Offline, p.headline)
+        assertEquals("DarwinHttpRequestException", p.shortType)
+        assertEquals(listOf(true, false, true), p.frames.map { it.isLibrary })
+        assertFalse(p.message.contains("kfun:"))
+        assertEquals(ExceptionHeadline.TimedOut, parseException(darwinCannotConnect.replace("-1004", "-1001")).headline)
+        assertEquals(ExceptionHeadline.Network, parseException(darwinCannotConnect.replace("-1004", "-1200")).headline)
     }
 
     @Test

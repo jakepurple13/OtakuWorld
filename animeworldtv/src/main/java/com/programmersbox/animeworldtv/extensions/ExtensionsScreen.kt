@@ -95,6 +95,8 @@ private val ColumnGap = 16.dp
 class ExtensionsActions(
     val install: (List<KmpRemoteSources>) -> Unit,
     val uninstall: (KmpSourceInformation) -> Unit,
+    /** False for what comes with the app. */
+    val canUninstall: (KmpSourceInformation) -> Boolean,
     val trust: (KmpSourceInformation) -> Unit,
     val retry: (catalog: String) -> Unit,
     val setSkipped: (packageName: String, skipped: Boolean) -> Unit,
@@ -116,6 +118,7 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
         ExtensionsActions(
             install = installs::start,
             uninstall = viewModel::uninstall,
+            canUninstall = viewModel::canUninstall,
             trust = viewModel::trust,
             retry = viewModel::retry,
             setSkipped = { packageName, skipped ->

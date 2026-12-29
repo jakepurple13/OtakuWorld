@@ -27,6 +27,9 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalColorSweep
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.syncStep
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
@@ -67,7 +70,7 @@ class OnboardingScreenTest {
 
     private val analytics = FakeAnalytics()
 
-    private fun ComposeUiTest.show(): DataStoreHandling {
+    private fun ComposeUiTest.show(features: PlatformFeatures = EveryPlatformFeature): DataStoreHandling {
         val dataStore = createTestDataStoreHandling()
         val handling = createTestNewSettingsHandling()
         val prefs = ComposeSettingsDsl().apply {
@@ -102,7 +105,8 @@ class OnboardingScreenTest {
                         appName = "TestApp",
                         handling = handling,
                         catalogs = { emptyList() },
-                        sync = { syncStep(nav, false, { { {} } }, { {} }, { false }) },
+                        sync = { syncStep(nav, features, false, { { {} } }, { {} }, { false }) },
+                        features = features,
                         tips = emptyList(),
                         analytics = analytics,
                     )
@@ -194,5 +198,19 @@ class OnboardingScreenTest {
             onNodeWithText(it).assertExists()
         }
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun without_features_sync_and_updates_are_skipped() = runComposeUiTest {
+        show(NoPlatformFeature)
+        listOf("Look", "Layout", "Sources", "Reader").forEach { onNodeWithText(it).assertExists() }
+        listOf("Sync", "Updates").forEach { onNodeWithText(it).assertDoesNotExist() }
+        listOf("welcome", "look", "layout", "sources", "app", "tips").forEach { id ->
+            awaitStep(id)
+            onNodeWithTag(OnboardingTags.Next).performClick()
+            waitForIdle()
+        }
+        awaitStep("done")
+        onNodeWithText("Sync & privacy").assertDoesNotExist()
     }
 }

@@ -7,10 +7,8 @@ import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.Analytics
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.readPlatformFile
@@ -26,13 +24,11 @@ import kotlin.uuid.Uuid
 
 class ImportListViewModel(
     private val listRepository: ListRepository,
-    savedStateHandle: SavedStateHandle,
+    screen: Screen.ImportListScreen,
     private val analytics: Analytics = NoOpAnalytics,
 ) : ViewModel() {
 
-    private val document = savedStateHandle
-        .toRoute<Screen.ImportListScreen>()
-        .uri
+    private val document = screen.uri
 
     var importStatus: ImportListStatus by mutableStateOf(ImportListStatus.Loading)
         private set

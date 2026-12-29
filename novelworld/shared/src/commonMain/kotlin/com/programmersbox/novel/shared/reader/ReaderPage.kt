@@ -48,10 +48,7 @@ internal sealed interface ReaderPage {
     class Blocks(val blocks: List<ChapterBlock>, val headers: Map<String, String>) : ReaderPage
     data object Loading : ReaderPage
     data object Empty : ReaderPage
-    class Failed(val message: String, val html: Boolean) : ReaderPage
-
-    /** A page of an HTML chapter leaves space for the bars. Plain chapters have never done so. */
-    val leavesBarSpace: Boolean get() = if (this is Failed) html else this !is Plain
+    class Failed(val message: String) : ReaderPage
 }
 
 /**
@@ -97,7 +94,7 @@ internal fun rememberReaderPage(viewModel: ReadViewModel): ReaderPage {
     val loading = viewModel.isLoadingPages && html
     return remember(content, error, loading, html) {
         when {
-            error != null -> ReaderPage.Failed(error, html)
+            error != null -> ReaderPage.Failed(error)
             content is ChapterContent.Html ->
                 if (content.blocks.isEmpty()) ReaderPage.Empty else ReaderPage.Blocks(content.blocks, viewModel.headers.toMap())
 
