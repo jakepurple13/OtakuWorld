@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.toDbModel
+import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.datastore.DataStoreHandling
@@ -269,10 +270,12 @@ class ReadViewModel(
         val controller = translationController ?: return
         val source = runCatching { list.getOrNull(currentChapter)?.source }.getOrNull() ?: return
         viewModelScope.launch {
-            val incognito = favoritesRepository.isIncognito(source.serviceName) || favoritesRepository.isIncognito(mangaUrl)
-            controller.open(mangaUrl, runCatching { source.language }.getOrNull(), incognito)
+            controller.open(mangaUrl, runCatching { source.language }.getOrNull(), isIncognito(source))
         }
     }
+
+    private suspend fun isIncognito(source: KmpApiService?): Boolean =
+        source != null && favoritesRepository.isIncognito(source.serviceName) || favoritesRepository.isIncognito(mangaUrl)
 
     private suspend fun showInTranslation(content: ChapterContent, index: Int) {
         val controller = translationController ?: return
@@ -284,8 +287,8 @@ class ReadViewModel(
 
     private fun loadPages(chapter: Flow<LoadedChapter>?) {
         loadPagesJob?.cancel()
-        translationController?.show(null, null)
         val index = currentChapter
+        translationController?.loading { isIncognito(list.getOrNull(index)?.source) }
         isLoadingPages = chapter != null
         if (chapter == null) return
         content = ChapterContent.Plain("")

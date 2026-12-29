@@ -18,6 +18,7 @@ import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
@@ -81,6 +82,9 @@ class NovelTranslationController(
     internal val job: Job = SupervisorJob(scope.coroutineContext[Job])
     private val scope = CoroutineScope(scope.coroutineContext + job)
 
+    /** For loading the next chapter. Not under [job]: a source that doesn't stop mustn't hold up a reader opened after this one. */
+    private val loads = scope
+
     private val _enabled = MutableStateFlow(false)
     private val _setup = MutableStateFlow<NovelSetup?>(null)
     private val _languages = MutableStateFlow<NovelLanguages?>(null)
@@ -97,6 +101,8 @@ class NovelTranslationController(
     // The title
     private var itemUrl: String? = null
     private var stated: String? = null
+    private var incognito = false
+    private var gate = DiskGate()
     private var store = diskStore
     private var prefs = diskPrefs
     private var title: NovelTitleLanguages? = null
@@ -129,6 +135,7 @@ class NovelTranslationController(
     private val actions = childScope()
     private val acting = Mutex()
     private val saving = Mutex()
+    private val editing = Mutex()
     private var turningOn: Job? = null
     private var setupJob: Job? = null
 
@@ -137,6 +144,7 @@ class NovelTranslationController(
 
     /** [work] once it is done with the open chapter. */
     private var ahead: Job? = null
+    private var loadingNext: Job? = null
 
     /** Retranslations of single blocks. They may run beside [work] on the open chapter, never beside the next one's. */
     private val fixes = childScope()
@@ -170,7 +178,9 @@ class NovelTranslationController(
         }
         @OptIn(ExperimentalCoroutinesApi::class)
         this.scope.launch {
-            shown.flatMapLatest { it?.source ?: flowOf(null) }.collect { language ->
+            shown.flatMapLatest { it?.found ?: flowOf(null) }.collect {
+                // Asked again, as what is collected may be from the chapter before
+                val language = shown.value?.found?.value
                 if (language != null && langs?.source == null) found = language
                 publishLanguages()
             }
@@ -194,8 +204,7 @@ class NovelTranslationController(
         }
         this.itemUrl = itemUrl
         stated = statedLanguage(statedLanguage)
-        store = if (incognito) MemoryNovelTranslationStore() else diskStore
-        prefs = if (incognito) MemoryNovelTitlePrefs(diskPrefs) else diskPrefs
+        keepIn(incognito)
         title = null
         choice = null
         remember = true
@@ -209,14 +218,37 @@ class NovelTranslationController(
         _languages.value = null
         dismissSetup()
         act {
-            beforeOpen()
-            title = prefs.get(itemUrl)
-            remember = title?.remember ?: true
-            on = title?.enabled == true && engineReady()
-            _enabled.value = on
-            langs = resolveLanguages()
-            publishLanguages()
+            openTitle()
             openChapter()
+        }
+    }
+
+    /**
+     * Another chapter loads, or this one again; [show] follows once it is there. [incognito] is asked again, and
+     * nothing is written to disk until it has answered. When it changed, chapters and picks go to the other place from
+     * here on. Turned on, it keeps the title's languages and on/off state. Turned off, those are read from disk again.
+     */
+    fun loading(incognito: suspend () -> Boolean) {
+        val url = itemUrl
+        val gate = gate
+        gate.hold()
+        show(null, null)
+        actToEnd {
+            // A failed lookup says nothing new
+            val now = if (url == null) null else orNull("incognito looked up", incognito)
+            if (now == true) gate.close()
+            gate.release()
+            if (now != null && itemUrl == url && now != this.incognito) {
+                keepIn(now)
+                // They save to the old place
+                openRun = null
+                nextRun = null
+                recent.clear()
+                if (!now) {
+                    choice = null
+                    openTitle()
+                }
+            }
         }
     }
 
@@ -245,7 +277,7 @@ class NovelTranslationController(
             val languages = langs
             when {
                 languages == null -> Unit
-                !engineReady() -> _setup.value = NovelSetup.NoEngine
+                !isEngineReady() -> _setup.value = NovelSetup.NoEngine
                 title == null -> ask(languages)
                 else -> turnOn()
             }
@@ -257,7 +289,7 @@ class NovelTranslationController(
         val picked = Languages(statedLanguage(source), pickable(target) ?: return)
         dismissSetup()
         turningOn = act {
-            if (!engineReady()) {
+            if (!isEngineReady()) {
                 _setup.value = NovelSetup.NoEngine
                 return@act
             }
@@ -289,18 +321,16 @@ class NovelTranslationController(
 
     override fun setLanguages(source: String?, target: String, remember: Boolean) {
         val picked = Languages(statedLanguage(source), pickable(target) ?: return)
-        if (itemUrl == null) return
-        act {
+        actOnTitle {
             this.remember = remember
             pick(picked)
-            applyLanguages()
+            if (job.isActive) applyLanguages()
         }
     }
 
     override fun setRemember(remember: Boolean) {
-        if (itemUrl == null) return
-        act {
-            val languages = langs ?: return@act
+        actOnTitle {
+            val languages = langs ?: return@actOnTitle
             this.remember = remember
             choice = if (remember) null else languages
             saveTitle {
@@ -314,8 +344,7 @@ class NovelTranslationController(
     override fun edit(index: Int, text: String) {
         val run = shown.value ?: return
         if (failure.value?.index == index) failure.value = null
-        // Undispatched, so that it is saved even if the reader closes right away
-        ending += scope.launch(start = CoroutineStart.UNDISPATCHED) { run.edit(index, text) }
+        ending += toEnd { editing.withLock { withContext(worker) { run.edit(index, text) } } }
     }
 
     override fun retranslate(index: Int) {
@@ -338,12 +367,9 @@ class NovelTranslationController(
         val store = store
         stopAll()
         val before = ending.toList()
-        // Never cancelled: the saved text must be gone
-        ending += scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) {
-                before.joinAll()
-                orNull("deleted") { store.delete(old.itemUrl, old.chapterUrl, target) }
-            }
+        ending += toEnd {
+            before.joinAll()
+            orNull("deleted") { store.delete(old.itemUrl, old.chapterUrl, target) }
         }
         // The old run holds the old text. The new one reads the store only after the jobs above
         openRun = newRun(old.itemUrl, old.chapterUrl, old.blocks).also(::keep)
@@ -366,7 +392,52 @@ class NovelTranslationController(
         else -> failure?.status ?: status
     }
 
-    private fun act(block: suspend () -> Unit): Job = actions.launch { acting.withLock { block() } }
+    // These start undispatched, so they queue up in the order they were called
+
+    private fun act(block: suspend () -> Unit): Job =
+        actions.launch(start = CoroutineStart.UNDISPATCHED) { acting.withLock { block() } }
+
+    /** Runs all of [block], also when the reader closes right away. */
+    private fun toEnd(block: suspend () -> Unit): Job =
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { block() } }
+
+    private fun actToEnd(block: suspend () -> Unit): Job = toEnd { acting.withLock { block() } }
+
+    /** [actToEnd] with the title's languages there, unless another title was opened meanwhile. */
+    private fun actOnTitle(block: suspend () -> Unit) {
+        val url = itemUrl ?: return
+        actToEnd {
+            if (itemUrl != url) return@actToEnd
+            // The reader closed before they were read
+            if (langs == null) readTitle(url)
+            block()
+        }
+    }
+
+    private suspend fun isEngineReady(): Boolean = orNull("engine checked") { engineReady() } ?: false
+
+    // Title
+
+    private fun keepIn(incognito: Boolean) {
+        this.incognito = incognito
+        gate = DiskGate()
+        store = if (incognito) MemoryNovelTranslationStore() else GatedNovelTranslationStore(diskStore, gate)
+        prefs = if (incognito) MemoryNovelTitlePrefs(diskPrefs) else GatedNovelTitlePrefs(diskPrefs, gate)
+    }
+
+    private suspend fun readTitle(url: String) {
+        beforeOpen()
+        title = prefs.get(url)
+        remember = title?.remember ?: true
+        langs = resolveLanguages()
+    }
+
+    private suspend fun openTitle() {
+        readTitle(itemUrl ?: return)
+        on = title?.enabled == true && isEngineReady()
+        _enabled.value = on
+        publishLanguages()
+    }
 
     // Languages
 
@@ -381,14 +452,15 @@ class NovelTranslationController(
         )
     }
 
-    private suspend fun pick(picked: Languages) {
+    private fun pick(picked: Languages) {
         if (remember) {
             choice = null
             saveTitle { it.copy(source = picked.source ?: AUTO_DETECT, target = picked.target, remember = true) }
         } else {
             choice = picked
         }
-        orNull("languages saved") { prefs.addRecentTarget(picked.target) }
+        val prefs = prefs
+        saveInOrder { prefs.addRecentTarget(picked.target) }
     }
 
     private suspend fun applyLanguages() {
@@ -414,15 +486,17 @@ class NovelTranslationController(
         )
     }
 
-    /** Saves the title's changed entry. Saves land in order, also when the reader closes right away. */
+    /** Saves the title's changed entry. */
     private fun saveTitle(change: (NovelTitleLanguages) -> NovelTitleLanguages) {
         val url = itemUrl ?: return
         val prefs = prefs
         val value = change(title ?: NovelTitleLanguages(enabled = on, source = null, target = null, remember = remember))
         title = value
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) { saving.withLock { orNull("languages saved") { prefs.set(url, value) } } }
-        }
+        saveInOrder { prefs.set(url, value) }
+    }
+
+    private fun saveInOrder(save: suspend () -> Unit) {
+        toEnd { saving.withLock { orNull("languages saved", save) } }
     }
 
     // On and off
@@ -438,9 +512,16 @@ class NovelTranslationController(
         val run = openRun
         setupJob = scope.launch {
             if (languages.source == null && found == null && run != null) {
-                found = orNull("language found") {
-                    withContext(worker) { statedLanguage(translator.detectLanguage(detectionSample(run.blocks))) }
+                val before = ending.toList()
+                val detecting = launch {
+                    before.joinAll()
+                    found = orNull("language found") {
+                        withContext(worker) { statedLanguage(translator.detectLanguage(detectionSample(run.blocks))) }
+                    }
                 }
+                // It uses the translator, so work waits for it
+                ending += detecting
+                detecting.join()
                 publishLanguages()
                 show(emptyList())
             }
@@ -549,9 +630,18 @@ class NovelTranslationController(
     private suspend fun translateAhead(languages: Languages) {
         if (!translateNext.first()) return
         val load = loadNext ?: return
-        val run = nextRun ?: prepare(orNull("next one loaded", load) ?: return).also { nextRun = it }
-        withContext(worker) { run.run(languages.source, languages.target) { START } }
-        _nextReady.value = run.status.value == RunStatus.Finished
+        orNull("next one translated") {
+            val run = nextRun ?: prepare(loadedNext(load) ?: return@orNull).also { nextRun = it }
+            withContext(worker) { run.run(languages.source, languages.target) { START } }
+            _nextReady.value = run.status.value == RunStatus.Finished
+        }
+    }
+
+    /** Loads in a job of its own that [stopWork] cancels but nothing waits for: a source may not stop. */
+    private suspend fun loadedNext(load: suspend () -> NovelChapter?): NovelChapter? {
+        val loading = loads.async { orNull("next one loaded", load) }
+        loadingNext = loading
+        return loading.await()
     }
 
     private fun stopWork() {
@@ -560,6 +650,8 @@ class NovelTranslationController(
             ending += it
         }
         work = null
+        loadingNext?.cancel()
+        loadingNext = null
         ending.removeAll { it.isCompleted }
     }
 
@@ -592,13 +684,16 @@ private suspend fun <T> orNull(what: String, block: suspend () -> T): T? = try {
     null
 }
 
-/** [flow] with its current [value], without a coroutine while nobody collects it. */
+/**
+ * A state that changes when [flow] does, without a coroutine while nobody collects it. Collectors get [current] too:
+ * what [flow] has queued may be from the chapter before.
+ */
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-private class DerivedStateFlow<T>(private val flow: Flow<T>, private val current: () -> T) : StateFlow<T> {
+private class DerivedStateFlow<T>(private val flow: Flow<*>, private val current: () -> T) : StateFlow<T> {
     override val value: T get() = current()
     override val replayCache: List<T> get() = listOf(value)
     override suspend fun collect(collector: FlowCollector<T>): Nothing {
-        flow.distinctUntilChanged().collect(collector)
+        flow.map { current() }.distinctUntilChanged().collect(collector)
         awaitCancellation()
     }
 }

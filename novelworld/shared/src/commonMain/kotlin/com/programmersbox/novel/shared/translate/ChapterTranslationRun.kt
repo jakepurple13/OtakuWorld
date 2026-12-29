@@ -9,18 +9,17 @@ import com.programmersbox.kmpuiviews.translation.normalizeLang
 import com.programmersbox.kmpuiviews.translation.packTimeoutMessage
 import com.programmersbox.kmpuiviews.translation.primaryLang
 import com.programmersbox.kmpuiviews.translation.statedLanguage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -90,17 +89,23 @@ class ChapterTranslationRun(
     /** The language detection found; only [run] uses it. */
     private var detected: String? = null
 
+    /** The last language used was stated, not detected, so auto-detect can't trust the texts; only [run] uses it. */
+    private var stated = false
+
+    /** Auto-detect is on for texts of a stated language and hasn't confirmed it yet. */
+    private var unconfirmed = false
+
     private val byIndex = blocks.associateBy { it.index }
     private val states = blocks.associate { it.index to MutableStateFlow<BlockState?>(null) }
     private val noBlock = MutableStateFlow<BlockState?>(null)
     private val _status = MutableStateFlow<RunStatus?>(null)
-    private val _source = MutableStateFlow<String?>(null)
+    private val _found = MutableStateFlow<String?>(null)
 
     /** Null while nothing runs, after a cancel, and while the language is being found. */
     val status: StateFlow<RunStatus?> = _status.asStateFlow()
 
-    /** The chapter's language, once known. */
-    val source: StateFlow<String?> = _source.asStateFlow()
+    /** The chapter's language when it isn't stated: what detection or the saved text says, once known. */
+    val found: StateFlow<String?> = _found.asStateFlow()
 
     /** Null: not translated. */
     fun block(index: Int): StateFlow<BlockState?> = states[index] ?: noBlock
@@ -113,20 +118,22 @@ class ChapterTranslationRun(
         _status.value = null
         var end: RunStatus? = null
         try {
-            end = coroutineScope {
-                val finished = Channel<Unit>(Channel.CONFLATED)
-                // A save rewrites the whole chapter, so blocks that finish quickly share one
-                val saver = launch {
-                    for (block in finished) {
-                        change { }
-                        delay(SAVE_INTERVAL)
+            end = guarded {
+                coroutineScope {
+                    val finished = Channel<Unit>(Channel.CONFLATED)
+                    // A save rewrites the whole chapter, so blocks that finish quickly share one
+                    val saver = launch {
+                        for (block in finished) {
+                            change { }
+                            delay(SAVE_INTERVAL)
+                        }
                     }
+                    translateMissing(statedLanguage(source), target, position) { finished.trySend(Unit) }.also { saver.cancel() }
                 }
-                translateMissing(statedLanguage(source), target, position) { finished.trySend(Unit) }.also { saver.cancel() }
-            }
+            }.getOrElse { it.stopped() }
         } finally {
             change {
-                // Counted here, as an edit or a reset may have come since
+                // Counted here, as an edit may have come since
                 _status.value = if (end == RunStatus.Finished) outcome() else end
             }
         }
@@ -164,16 +171,6 @@ class ChapterTranslationRun(
         }
     }
 
-    /** Drops everything saved, edits included. A run that is going on starts over. */
-    suspend fun reset() = change {
-        val target = target ?: return@change
-        states.values.forEach { it.value = null }
-        bestEffort("deleted") {
-            store.delete(itemUrl, chapterUrl, target)
-            saved = null
-        }
-    }
-
     /** Failed blocks may run again. */
     fun clearFailures() = states.values.forEach { it.compareAndSet(BlockState.Failed, null) }
 
@@ -186,20 +183,37 @@ class ChapterTranslationRun(
     ): RunStatus {
         val targetLang = target.normalizeLang().primaryLang()
         val known = requested ?: detected
-        if (known == targetLang) return sameLanguage(known, target)
-        writing.withLock { open(target, known) }
-        if (pending().isEmpty()) return RunStatus.Finished
+        if (requested != null) {
+            stated = true
+            _found.value = null
+        }
+        if (known == targetLang) return sameLanguage(known, target, requested)
+        val unsure = known == null && stated
+        writing.withLock {
+            unconfirmed = unsure
+            open(target, known)
+            if (requested == null) _found.value = textSource.takeIf { !unsure }
+        }
+        if (pending().isEmpty() && !unsure) return RunStatus.Finished
 
         val language = known
             ?: guarded { translating.withLock { translator.detectLanguage(detectionSample(blocks)) } }
                 .getOrElse { return it.stopped() }
                 .let(::statedLanguage)
-                ?.also { detected = it }
+                ?.also {
+                    detected = it
+                    stated = false
+                }
             // Not recognised this time: the saved text says what it was
             ?: writing.withLock { textSource }
             ?: return RunStatus.UnknownLanguage
-        if (language == targetLang) return sameLanguage(language, target)
-        writing.withLock { use(language) }
+        if (language == targetLang) return sameLanguage(language, target, requested)
+        writing.withLock {
+            unconfirmed = false
+            use(language)
+            if (requested == null) _found.value = language
+        }
+        if (pending().isEmpty()) return RunStatus.Finished
         translating.withLock { preparePacks(language, target) }?.let { return it }
 
         var failures = 0
@@ -214,25 +228,25 @@ class ChapterTranslationRun(
             }
             onBlock()
             if (failure == null) failures = 0
-            else if (failure is TranslatorUnavailable || ++failures == MAX_FAILURES) return failure.stopped()
+            else if (failure.endsRun() || ++failures == MAX_FAILURES) return failure.stopped()
         }
     }
 
     private fun pending(): List<Int> = states.mapNotNull { (index, state) -> index.takeIf { state.value == null } }
 
     /** Nothing to show. What is saved stays as it is: picking another language loads it again. */
-    private suspend fun sameLanguage(language: String, target: String): RunStatus = writing.withLock {
+    private suspend fun sameLanguage(language: String, target: String, requested: String?): RunStatus = writing.withLock {
         this.target = target
         textSource = null
         saved = null
         show(emptyMap())
-        _source.value = language
+        if (requested == null) _found.value = language
         RunStatus.SameLanguage
     }
 
     /**
      * Translates [block], which is [BlockState.Working]; returns the failure. [before] is what it goes back
-     * to when cancelled, when the translator is unavailable, and instead of losing a translation it had.
+     * to when cancelled, when the run ends with it, and instead of losing a translation it had.
      */
     private suspend fun translate(block: TranslatableBlock, before: BlockState?, source: String, target: String): Throwable? {
         var after = before
@@ -241,12 +255,12 @@ class ChapterTranslationRun(
             val failure = result.exceptionOrNull()
             after = when {
                 failure == null -> BlockState.Done(result.getOrThrow(), edited = false)
-                failure is TranslatorUnavailable || before is BlockState.Done -> before
+                failure.endsRun() || before is BlockState.Done -> before
                 else -> BlockState.Failed
             }
             return failure
         } finally {
-            // An edit, a reset or other languages came first: not Working any more, and this result is late
+            // An edit or other languages came first: not Working any more, and this result is late
             states.getValue(block.index).compareAndSet(BlockState.Working, after)
         }
     }
@@ -309,7 +323,7 @@ class ChapterTranslationRun(
             val now = _status.value
             if (now == RunStatus.Finished || now is RunStatus.Incomplete) _status.value = outcome()
             // Only set once a run has ended
-            if (now is RunStatus.Stopped && outcome() == RunStatus.Finished) _status.value = RunStatus.Finished
+            if (now is RunStatus.Stopped && !unconfirmed && outcome() == RunStatus.Finished) _status.value = RunStatus.Finished
         }
     }
 
@@ -326,7 +340,6 @@ class ChapterTranslationRun(
         } else if (source != null) {
             use(source)
         }
-        _source.value = textSource
     }
 
     /** The texts are from [source] from now on. Those from another language go, unless edited. */
@@ -335,7 +348,6 @@ class ChapterTranslationRun(
         val kept = current?.validFor(source)
         if (kept != null && kept !== current) show(kept.blocks)
         textSource = kept?.source ?: source
-        _source.value = textSource
     }
 
     private fun show(texts: Map<String, SavedBlock>) = blocks.forEach { block ->
@@ -397,19 +409,17 @@ class ChapterTranslationRun(
     }
 }
 
-/** Runs [block], turning every exception except cancellation into a failed [Result]. */
+/** Runs [block], turning everything it throws into a failed [Result]. Only our own cancellation goes on. */
 private suspend inline fun <T> guarded(block: () -> T): Result<T> =
     try {
         Result.success(block())
-    } catch (e: TimeoutCancellationException) {
-        // A timeout, not our cancellation. A real cancel still rethrows.
-        if (!currentCoroutineContext().isActive) throw e
-        Result.failure(e)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
+        currentCoroutineContext().ensureActive()
         Result.failure(e)
     }
+
+/** Trying another block won't help: there is no translator, or something like memory is short. */
+private fun Throwable.endsRun() = this is TranslatorUnavailable || this is Error
 
 /** The disk failing mustn't stop a translation. */
 private suspend inline fun bestEffort(what: String, block: () -> Unit) {

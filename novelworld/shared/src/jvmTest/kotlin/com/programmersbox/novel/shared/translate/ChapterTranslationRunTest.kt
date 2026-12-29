@@ -41,6 +41,7 @@ class ChapterTranslationRunTest {
         val calls = mutableListOf<String>()
         val pairs = mutableSetOf<Pair<String, String>>()
         val samples = mutableListOf<String>()
+        var detectionFailure: Throwable? = null
         var reply: suspend (String) -> String = { "$it!" }
 
         override suspend fun translate(text: String, source: String, target: String): String {
@@ -51,6 +52,7 @@ class ChapterTranslationRunTest {
 
         override suspend fun detectLanguage(text: String): String? {
             samples += text
+            detectionFailure?.let { throw it }
             return detected
         }
 
@@ -167,7 +169,7 @@ class ChapterTranslationRunTest {
 
         assertEquals(saved("a" to SavedBlock("a!"), "b" to SavedBlock("b!"), complete = true), store.saved())
         assertEquals(listOf(null, RunStatus.Translating(1, 2), RunStatus.Translating(2, 2), RunStatus.Finished), seen)
-        assertEquals("ja", run.source.value)
+        assertNull(run.found.value)
         assertEquals(setOf("ja" to "en"), translator.pairs)
     }
 
@@ -201,7 +203,7 @@ class ChapterTranslationRunTest {
             run.start(source)
             assertEquals(done("saved a"), run.state(0))
             assertEquals(RunStatus.Finished, run.status.value)
-            assertEquals("ja", run.source.value)
+            assertEquals("ja".takeIf { source == null }, run.found.value)
         }
 
         assertEquals(emptyList(), translator.calls + translator.samples)
@@ -358,7 +360,7 @@ class ChapterTranslationRunTest {
 
         assertEquals(listOf("a\nb"), translator.samples)
         assertEquals(setOf("ja" to "en"), translator.pairs)
-        assertEquals("ja", run.source.value)
+        assertEquals("ja", run.found.value)
     }
 
     @Test
@@ -372,6 +374,74 @@ class ChapterTranslationRunTest {
         assertEquals(listOf("a", "c"), translator.calls)
         assertEquals(done("mine", edited = true), run.state(1))
         assertEquals("zh", store.saved()?.source)
+    }
+
+    @Test
+    fun `auto-detect after a stated language checks a finished chapter`() = runTest {
+        for (reopened in listOf(false, true)) {
+            var run = chapter(blocks("a", "b"))
+            run.start(source = "ko")
+            run.edit(1, "mine")
+            if (reopened) run = chapter(blocks("a", "b")).also { it.start(source = "ko") }
+            translator.calls.clear()
+            translator.samples.clear()
+
+            run.start(source = null)
+
+            assertEquals(1, translator.samples.size)
+            assertEquals(listOf("a"), translator.calls)
+            assertEquals("ja" to "en", translator.pairs.last())
+            assertEquals(done("mine", edited = true), run.state(1))
+            assertEquals("ja", store.saved()?.source)
+            assertEquals(RunStatus.Finished, run.status.value)
+
+            // Known now
+            run.start(source = null)
+            assertEquals(1, translator.samples.size)
+            store.delete("item", "c1", "en")
+        }
+    }
+
+    @Test
+    fun `auto-detect finding the stated language changes nothing`() = runTest {
+        val run = chapter(blocks("a"))
+        run.start(source = "ja")
+        val checks = packs.checks
+        run.start(source = null)
+        assertEquals(1, translator.samples.size)
+        assertEquals(listOf("a"), translator.calls)
+        assertEquals(checks, packs.checks)
+        assertEquals(RunStatus.Finished, run.status.value)
+    }
+
+    @Test
+    fun `auto-detect that fails on a finished chapter says so`() = runTest {
+        val run = chapter(blocks("a"))
+        run.start(source = "ko")
+        translator.detectionFailure = IllegalStateException("no")
+        run.start(source = null)
+        assertIs<RunStatus.Stopped>(run.status.value)
+        assertEquals(done("a!"), run.state(0))
+        translator.detectionFailure = null
+        run.start(source = null)
+        assertEquals(listOf("a", "a"), translator.calls)
+        assertEquals("ja", store.saved()?.source)
+    }
+
+    @Test
+    fun `an Error stops the run with a message`() = runTest {
+        translator.reply = { if (it == "b") throw OutOfMemoryError("no") else "$it!" }
+        val run = chapter(blocks("a", "b", "c"))
+        run.start()
+        assertEquals(true, assertIs<RunStatus.Stopped>(run.status.value).retryable)
+        assertEquals(listOf("a", "b"), translator.calls)
+        assertEquals(done("a!"), run.state(0))
+        assertNull(run.state(1))
+
+        val undetected = chapter(blocks("d"))
+        translator.detectionFailure = OutOfMemoryError("no")
+        undetected.start(source = null)
+        assertIs<RunStatus.Stopped>(undetected.status.value)
     }
 
     @Test
@@ -633,33 +703,6 @@ class ChapterTranslationRunTest {
     }
 
     @Test
-    fun `reset drops everything, a late result included`() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        translator.reply = { if (it == "b") gate.await(); "$it!" }
-        val run = chapter(blocks("a", "b"))
-        val job = launch { run.start() }
-        runCurrent()
-        run.edit(0, "mine")
-
-        run.reset()
-        assertNull(run.state(0))
-        assertNull(run.state(1))
-        assertNull(store.saved())
-
-        // The run going on starts over
-        translator.reply = { "$it?" }
-        gate.complete(Unit)
-        job.join()
-        assertEquals(done("a?"), run.state(0))
-        assertEquals(done("b?"), run.state(1))
-        assertEquals(listOf("a", "b", "a", "b"), translator.calls)
-
-        run.reset()
-        assertNull(run.status.value)
-        assertNull(store.saved())
-    }
-
-    @Test
     fun `a save while a block is retranslated keeps its text`() = runTest {
         val run = chapter(blocks("a", "b"))
         run.start()
@@ -691,7 +734,6 @@ class ChapterTranslationRunTest {
         assertEquals(RunStatus.SameLanguage, run.status.value)
         assertNull(run.state(0))
         run.edit(0, "not shown, so not kept")
-        run.reset()
         assertEquals(english, store.saved("en"))
         assertNull(store.saved("ja"))
 

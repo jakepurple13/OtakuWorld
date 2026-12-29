@@ -7,10 +7,12 @@ import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.novel.shared.novelTranslateNext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
@@ -36,6 +38,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.coroutines.CoroutineContext
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -56,6 +59,7 @@ class NovelTranslationControllerTest {
         val pairs = mutableListOf<Pair<String, String>>()
         var detected: String? = "ja"
         var detections = 0
+        var onDetect: suspend () -> Unit = {}
         var cleared = 0
         private var active = 0
         var mostAtOnce = 0
@@ -75,7 +79,14 @@ class NovelTranslationControllerTest {
 
         override suspend fun detectLanguage(text: String): String? {
             detections++
-            return detected
+            active++
+            mostAtOnce = maxOf(mostAtOnce, active)
+            try {
+                onDetect()
+                return detected
+            } finally {
+                active--
+            }
         }
 
         override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) =
@@ -124,6 +135,7 @@ class NovelTranslationControllerTest {
     private val defaultTarget = MutableStateFlow("en")
     private val nextSwitch = MutableStateFlow(true)
     private var engine = true
+    private var engineFailure: Throwable? = null
     private var wifi: Boolean? = null
 
     @AfterTest
@@ -134,12 +146,14 @@ class NovelTranslationControllerTest {
     /** Long enough for all but a held translator call, and well before that one times out. */
     private fun TestScope.settle() = advanceTimeBy(5.seconds)
 
-    private fun TestScope.reader(): NovelTranslationController {
+    private fun TestScope.reader(
+        worker: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
+    ): NovelTranslationController {
         val main = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext.job) + main)
         return NovelTranslationController(
             translator, packs, store, prefs, defaultTarget, nextSwitch,
-            engineReady = { engine }, onWifi = { wifi }, scope = scope, worker = StandardTestDispatcher(testScheduler),
+            engineReady = { engineFailure?.let { throw it }; engine }, onWifi = { wifi }, scope = scope, worker = worker,
         )
     }
 
@@ -284,6 +298,36 @@ class NovelTranslationControllerTest {
     }
 
     @Test
+    fun `an engine check that fails counts as not ready`() = runTest {
+        remembered()
+        engineFailure = NoClassDefFoundError("gone")
+        val reader = reader().also { it.open() }
+        reader.show(chapter("a", "one"), null)
+        settle()
+        assertFalse(reader.enabled.value)
+        assertEquals("ja", reader.languages.value?.source)
+        reader.toggle()
+        settle()
+        assertEquals(NovelSetup.NoEngine, reader.setup.value)
+
+        engineFailure = null
+        reader.toggle()
+        settle()
+        assertEquals("one!", reader.text(0))
+
+        // From the first-run sheet
+        val other = reader().also { it.open("other", "ja", false) }
+        other.toggle()
+        settle()
+        assertIs<NovelSetup.FirstRun>(other.setup.value)
+        engineFailure = IllegalStateException("no")
+        other.start("ja", "en")
+        settle()
+        assertEquals(NovelSetup.NoEngine, other.setup.value)
+        assertFalse(other.enabled.value)
+    }
+
+    @Test
     fun `off keeps finished blocks and on continues`() = runTest {
         val gate = CompletableDeferred<Unit>()
         translator.reply = { if (it == "two") gate.await(); "$it!" }
@@ -395,6 +439,27 @@ class NovelTranslationControllerTest {
     }
 
     @Test
+    fun `going back to auto-detect translates a finished chapter again`() = runTest {
+        val reader = onReader()
+        reader.setLanguages("ko", "en", remember = true)
+        reader.show(chapter("a", "one", "two"), null)
+        settle()
+        reader.edit(0, "mine")
+        settle()
+        val detected = mutableListOf<String?>()
+        backgroundScope.launch { reader.languages.collect { detected += it?.detected } }
+
+        reader.setLanguages(null, "en", remember = true)
+        settle()
+        assertEquals(BlockState.Done("mine", edited = true), reader.block(0).value)
+        assertEquals("two!", reader.text(1))
+        assertEquals(listOf("one", "two", "two"), translator.calls)
+        assertEquals("ja" to "en", translator.pairs.last())
+        assertEquals("ja", reader.languages.value?.detected)
+        assertTrue(detected.none { it == "ko" })
+    }
+
+    @Test
     fun `the default target follows Settings until a title has its own`() = runTest {
         val reader = reader().also { it.open("ja") }
         reader.show(chapter("a", "one"), null)
@@ -447,6 +512,7 @@ class NovelTranslationControllerTest {
 
         val statuses = mutableListOf<RunStatus?>()
         backgroundScope.launch { reader.status.toList(statuses) }
+        runCurrent()
         gate.complete(Unit)
         settle()
         assertTrue(reader.nextReady.value)
@@ -562,6 +628,86 @@ class NovelTranslationControllerTest {
     }
 
     @Test
+    fun `a next chapter that is still loading doesn't hold up the one opened`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val reader = onReader()
+        reader.show(chapter("a", "a0")) { withContext(NonCancellable) { gate.await() }; chapter("late", "late") }
+        settle()
+        reader.show(chapter("b", "b0"), null)
+        settle()
+        val text = reader.text(0)
+        val status = reader.status.value
+        gate.complete(Unit)
+        settle()
+        assertEquals("b0!", text)
+        assertEquals(RunStatus.Finished, status)
+        // Its result came too late
+        assertEquals(listOf("a0", "b0"), translator.calls)
+        assertFalse(reader.nextReady.value)
+    }
+
+    @Test
+    fun `an Error is silent for the next chapter and shown for the open one`() = runTest {
+        translator.reply = { if (it == "b0") throw OutOfMemoryError("no") else "$it!" }
+        val reader = onReader()
+        reader.show(chapter("a", "a0")) { chapter("b", "b0") }
+        settle()
+        assertEquals(listOf("a0", "b0"), translator.calls)
+        assertEquals(RunStatus.Finished, reader.status.value)
+        assertFalse(reader.nextReady.value)
+
+        reader.show(chapter("b", "b0"), null)
+        settle()
+        assertIs<RunStatus.Stopped>(reader.status.value)
+        translator.reply = { "$it!" }
+        reader.retry()
+        settle()
+        assertEquals("b0!", reader.text(0))
+    }
+
+    @Test
+    fun `nothing of a chapter shows after it is left`() = runTest {
+        remembered(source = null)
+        // Leaves at every step of translating it
+        for (steps in 0..60) {
+            val reader = reader().also { it.open() }
+            settle()
+            val seen = mutableListOf<Any?>()
+            backgroundScope.launch { reader.block(0).collect { seen += it } }
+            backgroundScope.launch { reader.status.collect { seen += it } }
+            backgroundScope.launch { reader.chapterTitle.collect { seen += it } }
+            backgroundScope.launch { reader.languages.collect { seen += it?.detected } }
+            runCurrent()
+            reader.show(chapter("a$steps", "a", name = "Name"), null)
+            repeat(steps) { yield() }
+            reader.show(null, null)
+            seen.clear()
+            settle()
+            assertTrue(seen.all { it == null }, "after $steps steps: $seen")
+            assertNull(reader.languages.value?.detected)
+            reader.job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `the first run's detection ends before translating starts`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        translator.onDetect = { withContext(NonCancellable) { gate.await() } }
+        val reader = reader().also { it.open() }
+        reader.show(chapter("a", "one"), null)
+        reader.toggle()
+        settle()
+        assertEquals(1, translator.detections)
+        reader.start("ja", "en")
+        settle()
+        val calls = translator.calls.toList()
+        gate.complete(Unit)
+        settle()
+        assertEquals(emptyList(), calls)
+        assertEquals("one!", reader.text(0))
+    }
+
+    @Test
     fun `with the switch off the next chapter isn't loaded`() = runTest {
         nextSwitch.value = false
         val reader = onReader()
@@ -606,10 +752,36 @@ class NovelTranslationControllerTest {
             reader.start(offered.source, "es")
             reader.nextReady.first { it }
             reader.edit(0, "mine")
-            assertEquals("mine", reader.text(0))
+            reader.block(0).first { it == BlockState.Done("mine", edited = true) }
             reader.toggle()
             reader.job.cancelAndJoin()
             assertEquals(emptyList(), dir.walk().filter { it.isFile }.toList())
+        }
+    }
+
+    @Test
+    fun `the last save of earlier work waits for the incognito lookup`() = runTest {
+        for (incognito in listOf(true, false, null)) {
+            store.clear()
+            translator.reply = { if (it == "b1") delay(100); if (it == "b2") awaitCancellation(); "$it!" }
+            val reader = onReader()
+            reader.show(chapter("a", "a0")) { chapter("b", "b0", "b1", "b2") }
+            // "b1" came within a second of "b0", so it is only saved when the run ends
+            advanceTimeBy(500)
+            assertEquals(1, saved("b")?.blocks?.size)
+
+            reader.loading {
+                delay(1.seconds)
+                incognito ?: error("no")
+            }
+            advanceTimeBy(500)
+            assertEquals(1, saved("b")?.blocks?.size)
+            translator.reply = { "$it!" }
+            reader.show(chapter("b", "b0", "b1", "b2"), null)
+            settle()
+            assertEquals("b2!", reader.text(2))
+            assertEquals(if (incognito == true) 1 else 3, saved("b")?.blocks?.size)
+            reader.job.cancelAndJoin()
         }
     }
 
@@ -753,7 +925,7 @@ class NovelTranslationControllerTest {
         settle()
         reader.open("other", "ko", false)
         assertFalse(reader.enabled.value)
-        assertNull(reader.languages.value)
+        assertNull(reader.block(0).value)
         settle()
         assertNull(reader.block(0).value)
         assertFalse(reader.enabled.value)
@@ -779,6 +951,52 @@ class NovelTranslationControllerTest {
         assertEquals(false, prefs.get(ITEM)?.enabled)
         assertTrue(reader.job.isCompleted)
         assertEquals(1, translator.cleared)
+    }
+
+    @Test
+    fun `languages picked just before the reader closes are saved`() = runTest {
+        for (opened in listOf(true, false)) {
+            remembered(source = "ja", target = "en")
+            prefs.recent.clear()
+            val reader = reader().also { it.open() }
+            if (opened) settle()
+            reader.setLanguages("ko", "es", remember = true)
+            reader.job.cancel()
+            settle()
+            assertEquals(NovelTitleLanguages(true, "ko", "es"), prefs.get(ITEM), "opened: $opened")
+            assertEquals(listOf("es"), prefs.recent)
+
+            val again = reader().also { it.open() }
+            if (opened) settle()
+            again.setRemember(false)
+            again.job.cancel()
+            settle()
+            assertEquals(NovelTitleLanguages(true, null, null, remember = false), prefs.get(ITEM), "opened: $opened")
+            assertTrue(again.job.isCompleted)
+        }
+    }
+
+    @Test
+    fun `edits of a block are saved in the order they were made`() = runTest {
+        remembered()
+        // Starts the work it is given later in the opposite order
+        var left = 1_000L
+        val worker = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                backgroundScope.launch {
+                    delay(--left)
+                    block.run()
+                }
+            }
+        }
+        val reader = reader(worker).also { it.open() }
+        reader.show(chapter("a", "one"), null)
+        advanceTimeBy(60.seconds)
+        assertEquals("one!", reader.text(0))
+        repeat(20) { reader.edit(0, "edit $it") }
+        reader.job.cancel()
+        advanceTimeBy(60.seconds)
+        assertEquals("edit 19", saved("a")?.blocks?.values?.single()?.text)
     }
 
     @Test

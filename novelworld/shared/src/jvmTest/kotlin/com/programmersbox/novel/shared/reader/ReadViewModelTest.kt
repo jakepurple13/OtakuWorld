@@ -11,12 +11,15 @@ import com.programmersbox.novel.shared.novelSharedModule
 import com.programmersbox.novel.shared.reader.html.ChapterBlock
 import com.programmersbox.novel.shared.reader.html.plainText
 import com.programmersbox.novel.shared.translate.BlockState
+import com.programmersbox.novel.shared.translate.DiskNovelTitlePrefs
+import com.programmersbox.novel.shared.translate.DiskNovelTranslationStore
 import com.programmersbox.novel.shared.translate.MemoryNovelTranslationStore
 import com.programmersbox.novel.shared.translate.NovelTitleLanguages
 import com.programmersbox.novel.shared.translate.NovelTitlePrefs
 import com.programmersbox.novel.shared.translate.NovelTranslation
 import com.programmersbox.novel.shared.translate.NovelTranslationController
 import com.programmersbox.novel.shared.translate.NovelTranslationFactory
+import com.programmersbox.novel.shared.translate.NovelTranslationStore
 import com.programmersbox.novel.shared.translate.RunStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -322,10 +325,10 @@ class ReadViewModelTest {
         override suspend fun addRecentTarget(code: String) = Unit
     }
 
-    private fun translating() {
+    private fun translating(store: NovelTranslationStore = translations, prefs: NovelTitlePrefs = titles) {
         fixture.translationFactory = NovelTranslationFactory { scope ->
             NovelTranslationController(
-                translator, NoLanguagePacks, translations, titles, flowOf("en"), flowOf(true),
+                translator, NoLanguagePacks, store, prefs, flowOf("en"), flowOf(true),
                 engineReady = { true }, onWifi = { null }, scope = scope,
             )
         }
@@ -434,6 +437,52 @@ class ReadViewModelTest {
         vm.requestRecap(0)
         awaitCondition { vm.recaps.stateFor(fixture.chapters[0].url).value is AiTextState.Done }
         assertEquals(listOf<Any?>("text of Chapter 2"), fixture.aiText.inputsFor<AiFeature.Recap>())
+    }
+
+    @Test
+    fun `incognito turned on in an open reader keeps what follows off the disk`() = onMain {
+        val dir = Files.createTempDirectory("novel-incognito-later").toFile()
+        val disk = DiskNovelTranslationStore(dir.path)
+        val prefs = DiskNovelTitlePrefs("${dir.path}/titles.json")
+        prefs.set("https://site.example/novel", NovelTitleLanguages(enabled = true, source = "ja", target = "en"))
+        translating(disk, prefs)
+        fixture.onLoad = { flowOf(listOf(html("<p>text of ${it.name}</p><p>end of ${it.name}</p>"))) }
+        fun files() = dir.walk().filter { it.isFile }.associate { it.path to it.readText() }
+        translator.held += "end of Chapter 3"
+        try {
+            val vm = fixture.viewModel(chapter = 1)
+            val translation = assertNotNull(vm.translation)
+            // The next chapter is half done, and its last save is still to come
+            awaitCondition { "end of Chapter 3" in translator.calls }
+            awaitCondition { files().values.any { "Chapter 3!" in it } }
+            val before = files()
+
+            val incognito = IncognitoSource(source = "Novels", name = "Novels", isIncognito = true)
+            fixture.dao.insertIncognitoSource(incognito)
+            translator.held.clear()
+            vm.addChapterToWatched(0) {}
+            awaitCondition { translation.text(1) == "end of Chapter 3!" && translation.status.value == RunStatus.Finished }
+            translation.edit(0, "mine")
+            translation.setLanguages("ja", "es", remember = true)
+            awaitCondition { translation.languages.value?.target == "es" && translation.status.value == RunStatus.Finished }
+            translation.toggle()
+            delay(100)
+            assertEquals(before, files())
+
+            // And back: what was picked and written in incognito stays there
+            fixture.dao.deleteIncognitoSource("Novels")
+            vm.refresh()
+            awaitCondition { translation.text(1) == "end of Chapter 3!" && translation.status.value == RunStatus.Finished }
+            assertEquals("text of Chapter 3!", translation.text(0))
+            assertEquals("en", translation.languages.value?.target)
+            awaitCondition { files().values.any { "end of Chapter 3!" in it } }
+            withContext(Dispatchers.IO) { fixture.leave() }
+            assertTrue(files().values.none { "mine" in it })
+            assertEquals("en", prefs.get("https://site.example/novel")?.target)
+        } finally {
+            withContext(Dispatchers.IO) { fixture.leave() }
+            dir.deleteRecursively()
+        }
     }
 
     @Test
