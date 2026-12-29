@@ -21,7 +21,7 @@ private const val SAVE_DELAY_MS = 300L
 private const val STRETCH_HOLD = 0.04f
 
 /**
- * Picture size and pan for the Android player. Lives in [VideoViewModel], so it survives rotation;
+ * Picture size and pan for the Android player. Lives in [VideoViewModel], so it survives a recreated activity;
  * a new episode opens a new screen and starts centered. Gestures are no-ops until both the
  * container and the video size are known.
  */

@@ -28,6 +28,7 @@
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:shell",
+                ":kmpuiviews:xr",
                 ":sharedcomponents",
                 ":sharedtools",
                 ":sharedutils",
@@ -140,6 +141,7 @@
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:shell",
+                ":kmpuiviews:xr",
                 ":mangaworld",
                 ":mangaworld:pagetranslate",
                 ":mangaworld:shared",
@@ -216,6 +218,7 @@
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:shell",
+                ":kmpuiviews:xr",
                 ":novelworld",
                 ":novelworld:shared",
                 ":sharedcomponents",
@@ -2015,6 +2018,19 @@
                         ":telemetry"
                     ]
                 }
+            }
+        },
+        ":kmpuiviews:xr": {
+            "dir": "kmpuiviews/xr",
+            "kind": "android",
+            "sourceSets": {
+                
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                
             }
         },
         ":mangaworld": {

@@ -17,6 +17,13 @@
       "matchUpdateTypes": ["minor"],
       "groupName": "all minor dependencies",
       "groupSlug": "all-minor"
+    },
+    {
+      "description": "Last, so that it wins over the rules above. These need a release build on the XR emulator before a merge, see gradle/android.versions.toml",
+      "matchPackageNames": ["androidx.xr**", "com.android.extensions.xr**"],
+      "groupName": "Android XR",
+      "groupSlug": "android-xr",
+      "automerge": false
     }
   ],
   "ignoreDeps": ["app.cash.zipline:zipline-profiler", "app.cash.zipline:zipline-loader"]

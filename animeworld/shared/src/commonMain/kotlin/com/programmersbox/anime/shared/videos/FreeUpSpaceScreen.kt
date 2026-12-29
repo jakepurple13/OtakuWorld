@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.downloads.formatBytes
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
+import com.programmersbox.kmpuiviews.utils.composables.SaveableLayout
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -156,40 +157,42 @@ fun FreeUpSpaceScreen() {
                 }
             }
         ) { padding ->
-            if (twoPane) {
-                Row(modifier = Modifier.padding(padding).fillMaxSize()) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                        modifier = Modifier
-                            .width(300.dp)
-                            .padding(16.dp)
-                    ) {
-                        StorageMeter(items = items, selected = selected)
-                        CleanupBar(selected = selected, onDelete = { showConfirm = true }, stacked = true)
+            SaveableLayout(twoPane) {
+                if (twoPane) {
+                    Row(modifier = Modifier.padding(padding).fillMaxSize()) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            modifier = Modifier
+                                .width(300.dp)
+                                .padding(16.dp)
+                        ) {
+                            StorageMeter(items = items, selected = selected)
+                            CleanupBar(selected = selected, onDelete = { showConfirm = true }, stacked = true)
+                        }
+                        VerticalDivider()
+                        CleanupList(
+                            items = items,
+                            selectedPaths = selectedPaths,
+                            showMeter = false,
+                            groupByFolder = true,
+                            onToggle = ::toggle,
+                            onToggleGroup = ::toggleGroup,
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    VerticalDivider()
+                } else {
                     CleanupList(
                         items = items,
                         selectedPaths = selectedPaths,
-                        showMeter = false,
-                        groupByFolder = true,
+                        showMeter = true,
+                        groupByFolder = false,
                         onToggle = ::toggle,
                         onToggleGroup = ::toggleGroup,
-                        contentPadding = PaddingValues(bottom = 16.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = padding,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-            } else {
-                CleanupList(
-                    items = items,
-                    selectedPaths = selectedPaths,
-                    showMeter = true,
-                    groupByFolder = false,
-                    onToggle = ::toggle,
-                    onToggleGroup = ::toggleGroup,
-                    contentPadding = padding,
-                    modifier = Modifier.fillMaxSize()
-                )
             }
         }
     }

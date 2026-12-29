@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!-- Android XR, optional so phones can still install the app -->
+    <uses-feature
+        android:name="android.software.xr.api.spatial"
+        android:required="false" />
+
     <application
         android:name=".MangaApp"
         android:allowBackup="true"
@@ -40,6 +45,7 @@
         <activity
             android:exported="true"
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

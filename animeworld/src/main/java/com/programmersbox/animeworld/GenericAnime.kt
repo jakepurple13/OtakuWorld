@@ -26,6 +26,7 @@ import android.os.Environment
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -106,6 +107,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
@@ -240,7 +242,14 @@ val appModule = module {
     navigation<VideoScreen>(metadata = ChapterOpenMotion.readerMetadata()) {
         // Library rows record a tap point; streams arrive from the loading overlay and get depth
         val origin = rememberChapterRevealOrigin(it.showPath)
-        Box(Modifier.fillMaxSize().chapterOpenTransition(origin, it)) { VideoPlayerUi(it) }
+        // The system fades to the rotated window, overlay included. Black, so Details doesn't show through meanwhile.
+        val behindOverlay = koinInject<GenericAnime>().episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (behindOverlay) Modifier.background(Color.Black) else Modifier)
+                .chapterOpenTransition(origin, it)
+        ) { VideoPlayerUi(it) }
     }
 
     navigation<CastRemoteRoute> { CastRemoteScreen() }

@@ -47,6 +47,8 @@ fun AppearanceScreen(
             )
         }
 
+        XrSettingsGroup()
+
         composeSettingsDsl.appearanceSettings()
     }
 }

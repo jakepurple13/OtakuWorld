@@ -2,6 +2,8 @@ package com.programmersbox.novelworld
 
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.runtime.Composable
+import com.programmersbox.kmpuiviews.xr.ProvideSpatialLayout
 import com.programmersbox.uiviews.BaseMainActivity
 
 class MainActivity : BaseMainActivity() {
@@ -13,4 +15,7 @@ class MainActivity : BaseMainActivity() {
             window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
+
+    @Composable
+    override fun SpatialHost(content: @Composable () -> Unit) = ProvideSpatialLayout(content)
 }

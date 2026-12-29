@@ -1,6 +1,7 @@
 package com.programmersbox.mangaworld
 
 import androidx.core.content.FileProvider
+import com.programmersbox.kmpuiviews.xr.xrModule
 import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.uiviews.OtakuApp
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +12,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 class MangaApp : OtakuApp() {
-    override val buildModules: Module = module { includes(appModule) }
+    override val buildModules: Module = module { includes(appModule, xrModule) }
 
     override fun onCreate() {
         super.onCreate()

@@ -11,11 +11,6 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.VerticalDragHandle
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
-import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
-import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import com.programmersbox.kmpuiviews.presentation.components.NormalOtakuScaffold
@@ -148,6 +143,7 @@ import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
+import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
 import com.programmersbox.kmpuiviews.utils.LocalHistoryDao
 import com.programmersbox.kmpuiviews.utils.LocalItemDao
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -290,153 +286,155 @@ private fun DetailsScreenInternal(
             dynamicColorScheme
         }
     ) {
-        contentTransition.AnimatedContent(
-            transitionSpec = {
-                when (val state = targetState) {
-                    is DetailState.Success if state.info == (initialState as? DetailState.Success)?.info -> {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    }
-
-                    // Both headers show the same cover; keep the loading one opaque underneath so the
-                    // cover doesn't dip dark halfway through the crossfade
-                    is DetailState.Success if initialState is DetailState.Loading -> {
-                        fadeIn() togetherWith ExitTransition.KeepUntilTransitionsFinished
-                    }
-
-                    else -> fadeIn() togetherWith fadeOut()
-                }
-            },
-            contentKey = {
-                when (it) {
-                    is DetailState.Success -> it.info
-                    else -> it
-                }
-            }
-        ) { target ->
-            when (target) {
-                is DetailState.Error -> {
-                    DetailError(
-                        details = details,
-                        state = target
-                    )
-                }
-
-                DetailState.Loading -> {
-                    DetailLoading(
-                        details = details,
-                        windowSize = windowSize
-                    )
-                }
-
-                is DetailState.Success -> {
-                    val infoModel = target.info
-
-                    suspend fun insertRecent() = historyDao.saveRecentlyViewed(infoModel, favoritesRepository, dataStoreHandling)
-
-                    DetailContent(
-                        dao = dao,
-                        details = details,
-                        state = target,
-                        windowSize = windowSize,
-                        shareChapter = shareChapter,
-                        showDownload = showDownload,
-                        // Remembered so every ChapterItem gets the same instance and can skip recomposition
-                        detailsActions = remember(target) {
-                            DetailsActions(
-                                refresh = details::refresh,
-                                isRefreshing = { details.isRefreshing },
-                                onClick = { model ->
-                                    scope.launch(Dispatchers.IO) {
-                                        genericInfo.chapterOnClick(model, target.info.chapters, infoModel, navActions, currentPaletteSeed?.toArgb())
-                                        insertRecent()
-                                        heatMapDao.upsertHeatMap()
-                                    }
-                                },
-                                onDownload = { model ->
-                                    genericInfo.downloadChapter(model, target.info.chapters, infoModel, navActions)
-                                    scope.launch(Dispatchers.IO) { insertRecent() }
-                                },
-                                onDeleteDownload = { model ->
-                                    genericInfo.deleteDownloadedChapter(model, infoModel)
-                                },
-                                onTranslate = { chapters, pick -> genericInfo.translateChapters(chapters, infoModel, pick) },
-                                onTranslateNext = { from ->
-                                    val next = nextChaptersToTranslate(target.info.chapters, from, details.translationStates)
-                                    if (next.isEmpty()) notifier.info("Those chapters are already translated")
-                                    else genericInfo.translateChapters(next, infoModel)
-                                },
-                                onCancelTranslate = genericInfo::cancelChapterTranslation,
-                                shareChapter = {
-                                    scope.launch {
-                                        shareAnalytics.log(ItemShared(ItemShared.LINK))
-                                        qrCodeRepository.shareUrl(
-                                            url = it.url,
-                                            title = it.name
-                                        )
-                                    }
-                                },
-                                markAsRead = { model, read -> details.markAs(model, read) },
-                                favoriteAction = { details.favoriteAction(target.action) },
-                                notifyChange = { details.toggleNotify() },
-                                globalSearch = { navActions.globalSearch(infoModel.title) },
-                                addToList = { item ->
-                                    listDao.addToList(
-                                        item.item.uuid,
-                                        infoModel.title,
-                                        infoModel.description,
-                                        infoModel.url,
-                                        infoModel.imageUrl,
-                                        infoModel.source.serviceName
-                                    )
-                                },
-                                addToSaved = {
-                                    scope.launch(Dispatchers.IO) {
-                                        dao.insertNotification(
-                                            NotificationItem(
-                                                id = infoModel.hashCode(),
-                                                url = infoModel.url,
-                                                summaryText = getString(
-                                                    Res.string.hadAnUpdate,
-                                                    infoModel.title,
-                                                    infoModel.chapters.firstOrNull()?.name.orEmpty()
-                                                ),
-                                                notiTitle = infoModel.title,
-                                                imageUrl = infoModel.imageUrl,
-                                                source = infoModel.source.serviceName,
-                                                contentTitle = infoModel.title
-                                            )
-                                        )
-                                    }
-                                },
-                                removeFromSaved = {
-                                    scope.launch(Dispatchers.IO) {
-                                        dao.getNotificationItemFlow(infoModel.url)
-                                            .firstOrNull()
-                                            ?.let {
-                                                dao.deleteNotification(it)
-                                                notificationRepository.cancelNotification(it)
-                                            }
-                                    }
-                                },
-                                rereadClick = details::reread,
-                                bookmarkChapter = { details.toggleBookmark(it) },
-                                bookmarkedChapterUrls = details.bookmarkedChapterUrls,
-                                selection = ChapterSelectionActions(
-                                    selectedUrls = details.selectedChapterUrls,
-                                    onToggle = details::toggleSelection,
-                                    onSelectAll = details::selectAllChapters,
-                                    onInvert = details::invertSelection,
-                                    onClear = details::clearSelection,
-                                    onMarkAs = details::markChaptersAs,
-                                    onRestoreRead = details::restoreReadState,
-                                    onSetBookmarked = details::setBookmarked,
-                                    onRestoreBookmarks = details::restoreBookmarkState,
-                                    onBatchDownload = { genericInfo.batchDownloadChapters(it, infoModel) },
-                                    supportsBatchDownload = genericInfo.supportsBatchDownload,
-                                )
-                            )
+        DetailsPanesHost {
+            contentTransition.AnimatedContent(
+                transitionSpec = {
+                    when (val state = targetState) {
+                        is DetailState.Success if state.info == (initialState as? DetailState.Success)?.info -> {
+                            EnterTransition.None togetherWith ExitTransition.None
                         }
-                    )
+
+                        // Both headers show the same cover; keep the loading one opaque underneath so the
+                        // cover doesn't dip dark halfway through the crossfade
+                        is DetailState.Success if initialState is DetailState.Loading -> {
+                            fadeIn() togetherWith ExitTransition.KeepUntilTransitionsFinished
+                        }
+
+                        else -> fadeIn() togetherWith fadeOut()
+                    }
+                },
+                contentKey = {
+                    when (it) {
+                        is DetailState.Success -> it.info
+                        else -> it
+                    }
+                }
+            ) { target ->
+                when (target) {
+                    is DetailState.Error -> {
+                        DetailError(
+                            details = details,
+                            state = target
+                        )
+                    }
+
+                    DetailState.Loading -> {
+                        DetailLoading(
+                            details = details,
+                            windowSize = windowSize
+                        )
+                    }
+
+                    is DetailState.Success -> {
+                        val infoModel = target.info
+
+                        suspend fun insertRecent() = historyDao.saveRecentlyViewed(infoModel, favoritesRepository, dataStoreHandling)
+
+                        DetailContent(
+                            dao = dao,
+                            details = details,
+                            state = target,
+                            windowSize = windowSize,
+                            shareChapter = shareChapter,
+                            showDownload = showDownload,
+                            // Remembered so every ChapterItem gets the same instance and can skip recomposition
+                            detailsActions = remember(target) {
+                                DetailsActions(
+                                    refresh = details::refresh,
+                                    isRefreshing = { details.isRefreshing },
+                                    onClick = { model ->
+                                        scope.launch(Dispatchers.IO) {
+                                            genericInfo.chapterOnClick(model, target.info.chapters, infoModel, navActions, currentPaletteSeed?.toArgb())
+                                            insertRecent()
+                                            heatMapDao.upsertHeatMap()
+                                        }
+                                    },
+                                    onDownload = { model ->
+                                        genericInfo.downloadChapter(model, target.info.chapters, infoModel, navActions)
+                                        scope.launch(Dispatchers.IO) { insertRecent() }
+                                    },
+                                    onDeleteDownload = { model ->
+                                        genericInfo.deleteDownloadedChapter(model, infoModel)
+                                    },
+                                    onTranslate = { chapters, pick -> genericInfo.translateChapters(chapters, infoModel, pick) },
+                                    onTranslateNext = { from ->
+                                        val next = nextChaptersToTranslate(target.info.chapters, from, details.translationStates)
+                                        if (next.isEmpty()) notifier.info("Those chapters are already translated")
+                                        else genericInfo.translateChapters(next, infoModel)
+                                    },
+                                    onCancelTranslate = genericInfo::cancelChapterTranslation,
+                                    shareChapter = {
+                                        scope.launch {
+                                            shareAnalytics.log(ItemShared(ItemShared.LINK))
+                                            qrCodeRepository.shareUrl(
+                                                url = it.url,
+                                                title = it.name
+                                            )
+                                        }
+                                    },
+                                    markAsRead = { model, read -> details.markAs(model, read) },
+                                    favoriteAction = { details.favoriteAction(target.action) },
+                                    notifyChange = { details.toggleNotify() },
+                                    globalSearch = { navActions.globalSearch(infoModel.title) },
+                                    addToList = { item ->
+                                        listDao.addToList(
+                                            item.item.uuid,
+                                            infoModel.title,
+                                            infoModel.description,
+                                            infoModel.url,
+                                            infoModel.imageUrl,
+                                            infoModel.source.serviceName
+                                        )
+                                    },
+                                    addToSaved = {
+                                        scope.launch(Dispatchers.IO) {
+                                            dao.insertNotification(
+                                                NotificationItem(
+                                                    id = infoModel.hashCode(),
+                                                    url = infoModel.url,
+                                                    summaryText = getString(
+                                                        Res.string.hadAnUpdate,
+                                                        infoModel.title,
+                                                        infoModel.chapters.firstOrNull()?.name.orEmpty()
+                                                    ),
+                                                    notiTitle = infoModel.title,
+                                                    imageUrl = infoModel.imageUrl,
+                                                    source = infoModel.source.serviceName,
+                                                    contentTitle = infoModel.title
+                                                )
+                                            )
+                                        }
+                                    },
+                                    removeFromSaved = {
+                                        scope.launch(Dispatchers.IO) {
+                                            dao.getNotificationItemFlow(infoModel.url)
+                                                .firstOrNull()
+                                                ?.let {
+                                                    dao.deleteNotification(it)
+                                                    notificationRepository.cancelNotification(it)
+                                                }
+                                        }
+                                    },
+                                    rereadClick = details::reread,
+                                    bookmarkChapter = { details.toggleBookmark(it) },
+                                    bookmarkedChapterUrls = details.bookmarkedChapterUrls,
+                                    selection = ChapterSelectionActions(
+                                        selectedUrls = details.selectedChapterUrls,
+                                        onToggle = details::toggleSelection,
+                                        onSelectAll = details::selectAllChapters,
+                                        onInvert = details::invertSelection,
+                                        onClear = details::clearSelection,
+                                        onMarkAs = details::markChaptersAs,
+                                        onRestoreRead = details::restoreReadState,
+                                        onSetBookmarked = details::setBookmarked,
+                                        onRestoreBookmarks = details::restoreBookmarkState,
+                                        onBatchDownload = { genericInfo.batchDownloadChapters(it, infoModel) },
+                                        supportsBatchDownload = genericInfo.supportsBatchDownload,
+                                    )
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -531,55 +529,62 @@ private fun DetailContent(
         details.imageBitmap?.let(::BitmapPainter) ?: details.blurHash
     }
 
-    when (windowSize.widthSizeClass) {
-        WindowWidthSizeClass.Expanded -> {
-            DetailsViewLandscape(
-                info = state.info,
-                isSaved = isSaved,
-                shareChapter = shareChapter,
-                isFavorite = state.action is DetailFavoriteAction.Remove,
-                chapters = details.chapters,
-                description = details.description,
-                onTranslateDescription = details::translateDescription,
-                showDownloadButton = { showDownload },
-                canNotify = details.dbModel?.shouldCheckForUpdate == true,
-                onPaletteSet = { details.palette = it },
-                blurHash = coverPlaceholder,
-                // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
-                onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
-                detailsActions = detailsActions,
-                notesVm = notesVm,
-                downloadStates = details.downloadStates,
-                translationStates = details.translationStates,
-                canTranslate = canTranslate,
-                tldr = tldr,
-                moods = moodUi,
-            )
-        }
+    DetailsLayouts(
+        expanded = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded,
+        info = state.info,
+        moods = moodUi,
+        notesVm = notesVm,
+    ) { ui ->
+        when (windowSize.widthSizeClass) {
+            WindowWidthSizeClass.Expanded -> {
+                DetailsViewLandscape(
+                    info = state.info,
+                    ui = ui,
+                    isSaved = isSaved,
+                    shareChapter = shareChapter,
+                    isFavorite = state.action is DetailFavoriteAction.Remove,
+                    chapters = details.chapters,
+                    description = details.description,
+                    onTranslateDescription = details::translateDescription,
+                    showDownloadButton = { showDownload },
+                    canNotify = details.dbModel?.shouldCheckForUpdate == true,
+                    onPaletteSet = { details.palette = it },
+                    blurHash = coverPlaceholder,
+                    // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
+                    onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
+                    detailsActions = detailsActions,
+                    downloadStates = details.downloadStates,
+                    translationStates = details.translationStates,
+                    canTranslate = canTranslate,
+                    tldr = tldr,
+                    moods = moodUi,
+                )
+            }
 
-        else -> {
-            DetailsView(
-                info = state.info,
-                isSaved = isSaved,
-                shareChapter = shareChapter,
-                isFavorite = state.action is DetailFavoriteAction.Remove,
-                chapters = details.chapters,
-                description = details.description,
-                onTranslateDescription = details::translateDescription,
-                showDownloadButton = { showDownload },
-                canNotify = details.dbModel?.shouldCheckForUpdate == true,
-                onPaletteSet = { details.palette = it },
-                // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
-                onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
-                blurHash = coverPlaceholder,
-                detailsActions = detailsActions,
-                notesVm = notesVm,
-                downloadStates = details.downloadStates,
-                translationStates = details.translationStates,
-                canTranslate = canTranslate,
-                tldr = tldr,
-                moods = moodUi,
-            )
+            else -> {
+                DetailsView(
+                    info = state.info,
+                    ui = ui,
+                    isSaved = isSaved,
+                    shareChapter = shareChapter,
+                    isFavorite = state.action is DetailFavoriteAction.Remove,
+                    chapters = details.chapters,
+                    description = details.description,
+                    onTranslateDescription = details::translateDescription,
+                    showDownloadButton = { showDownload },
+                    canNotify = details.dbModel?.shouldCheckForUpdate == true,
+                    onPaletteSet = { details.palette = it },
+                    // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
+                    onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
+                    blurHash = coverPlaceholder,
+                    detailsActions = detailsActions,
+                    downloadStates = details.downloadStates,
+                    translationStates = details.translationStates,
+                    canTranslate = canTranslate,
+                    tldr = tldr,
+                    moods = moodUi,
+                )
+            }
         }
     }
 }
@@ -587,11 +592,10 @@ private fun DetailContent(
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalFoundationApi::class,
-    ExperimentalMaterial3AdaptiveApi::class,
     ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
-private fun DetailLoading(
+internal fun DetailLoading(
     details: DetailsViewModel,
     windowSize: WindowSizeClass,
     uriHandler: UriHandler = LocalUriHandler.current,
@@ -668,13 +672,8 @@ private fun DetailLoading(
         // Same layout split as DetailContent
         when (windowSize.widthSizeClass) {
             WindowWidthSizeClass.Expanded -> {
-                val navigator = rememberListDetailPaneScaffoldNavigator<Int>()
-                ListDetailPaneScaffold(
-                    directive = navigator.scaffoldDirective,
-                    value = navigator.scaffoldValue,
-                    paneExpansionState = rememberPaneExpansionState(keyProvider = navigator.scaffoldValue),
-                    paneExpansionDragHandle = { VerticalDragHandle() },
-                    listPane = {
+                DetailsPanes(
+                    header = {
                         val b = MaterialTheme.colorScheme.surface
                         val c = MaterialTheme.colorScheme.primary
                         NormalOtakuScaffold(
@@ -718,8 +717,9 @@ private fun DetailLoading(
                             }
                         }
                     },
-                    detailPane = { PlaceholderChapterList(modifier = Modifier.fillMaxSize()) },
-                    modifier = Modifier.padding(padding)
+                    chapters = { PlaceholderChapterList(modifier = Modifier.fillMaxSize()) },
+                    modifier = Modifier.padding(padding),
+                    resizable = false,
                 )
             }
 
@@ -849,10 +849,11 @@ fun ChapterItem(
     val updatedAnimated = updateTransition(updatedIsRead)
 
     val revealTap = rememberRevealTapState()
+    val inSidePanel = LocalSpatialLayout.current != null
 
-    // The reader reveals itself from where the row was touched
+    // The reader reveals itself from where the row was touched, unless that is in a panel outside the window
     fun openChapter() {
-        revealTap.lastFraction?.let { ChapterRevealOrigins.record(c.url, it) }
+        revealTap.lastFraction?.takeIf { !inSidePanel }?.let { ChapterRevealOrigins.record(c.url, it) }
         detailsActions.onClick(c)
     }
 

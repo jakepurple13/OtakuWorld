@@ -27,14 +27,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,12 +62,14 @@ import androidx.compose.material3.BottomAppBarState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,7 +92,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,6 +113,7 @@ import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
 import com.programmersbox.kmpuiviews.presentation.components.HazeScaffold
 import com.programmersbox.kmpuiviews.presentation.components.MultipleActions
 import com.programmersbox.kmpuiviews.presentation.components.ScreenBottomItem
+import com.programmersbox.kmpuiviews.presentation.components.SpaceSwitch
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
 import com.programmersbox.kmpuiviews.presentation.components.rememberMultipleBarState
@@ -117,6 +125,10 @@ import com.programmersbox.kmpuiviews.presentation.navigation.Nav3
 import com.programmersbox.kmpuiviews.presentation.navigation.TabAxis
 import com.programmersbox.kmpuiviews.presentation.navigation.TabMotion
 import com.programmersbox.kmpuiviews.presentation.navigation.listTabOrder
+import com.programmersbox.kmpuiviews.spatial.LocalSpaceController
+import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
+import com.programmersbox.kmpuiviews.spatial.SpatialEdge
+import com.programmersbox.kmpuiviews.spatial.SpatialLayout
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
@@ -198,13 +210,11 @@ fun HomeNav(
 
                 SharedTransitionLayout {
                     Box(Modifier.fillMaxSize()) {
-                        Row(Modifier.fillMaxSize()) {
-                            Rail(
-                                navActions = navigationActions,
-                                showNavBar = showNavBar,
-                                navType = navType,
-                            )
-
+                        ShellRow(
+                            navActions = navigationActions,
+                            showNavBar = showNavBar,
+                            navType = navType,
+                        ) {
                             //TODO: Look into the global states again for the navigation stuff
                             // Use the metadata to know whether to show it or not
                             HazeScaffold(
@@ -542,7 +552,44 @@ private fun BottomNav(
     }
 }
 
-/** The keys [Rail] shows, top to bottom. Keep in step with its items. */
+/** The app window while the shell decides its size in Full Space. */
+private val ShellWindowSize = DpSize(840.dp, 700.dp)
+
+/** The rail beside [content]. In Full Space the rail floats outside the window instead. */
+@Composable
+internal fun ShellRow(
+    navActions: NavigationActions,
+    showNavBar: Boolean,
+    navType: NavigationBarType,
+    content: @Composable () -> Unit,
+) {
+    val spatialLayout = LocalSpatialLayout.current
+    // Stays before the content: the latest registration wins, and a screen's has to win over the shell's
+    if (spatialLayout != null) {
+        ShellSpatial(spatialLayout, showNavBar) { FloatingRail(navActions) }
+    }
+    Row(Modifier.fillMaxSize()) {
+        if (spatialLayout == null) {
+            Rail(
+                navActions = navActions,
+                showNavBar = showNavBar,
+                navType = navType,
+            )
+        }
+        content()
+    }
+}
+
+/** What the shell floats around the window in Full Space, for every screen that doesn't bring its own. */
+@Composable
+internal fun ShellSpatial(layout: SpatialLayout, showNavBar: Boolean, rail: @Composable () -> Unit) {
+    layout.Panels(main = ShellWindowSize)
+    // Empty, because whatever holds the top edge gets the space switch
+    layout.FloatingBar(SpatialEdge.Top) {}
+    if (showNavBar) layout.FloatingBar(SpatialEdge.Start, rail)
+}
+
+/** The keys [RailContent] shows, top to bottom. Keep in step with its items. */
 private val railKeys: List<NavKey> = listOf(
     Screen.RecentScreen,
     Screen.NotificationScreen,
@@ -565,71 +612,114 @@ private fun Rail(
         enter = slideInHorizontally { it / 2 } + expandHorizontally() + fadeIn(),
         exit = slideOutHorizontally { it / 2 } + shrinkHorizontally() + fadeOut(),
     ) {
-        NavigationRail(
-            header = {
-                Image(
-                    painterLogo(),
-                    null,
-                    modifier = Modifier.size(64.dp)
-                )
-            },
+        val spaceController = LocalSpaceController.current
+        RailContent(
+            navActions = navActions,
             modifier = Modifier
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
         ) {
-            NavigationRailItem(
-                imageVector = Icons.Default.Explore,
-                label = stringResource(Res.string.browse),
-                screen = Screen.RecentScreen,
-                navigationActions = navActions
-            )
-
-            NavigationRailItem(
-                imageVector = Icons.Default.Notifications,
-                label = stringResource(Res.string.notifications),
-                screen = Screen.NotificationScreen,
-                navigationActions = navActions
-            )
-
-            NavigationRailItem(
-                imageVector = Icons.AutoMirrored.Default.List,
-                label = stringResource(Res.string.custom_lists_title),
-                screen = Screen.CustomListScreen,
-                navigationActions = navActions
-            )
-
-            NavigationRailItem(
-                imageVector = Icons.Default.Search,
-                label = stringResource(Res.string.global_search),
-                screen = Screen.GlobalSearchScreen(),
-                navigationActions = navActions
-            )
-
-            NavigationRailItem(
-                imageVector = Icons.Default.Star,
-                label = stringResource(Res.string.viewFavoritesMenu),
-                screen = Screen.FavoriteScreen,
-                navigationActions = navActions
-            )
-
-            NavigationRailItem(
-                imageVector = Icons.Default.Extension,
-                label = stringResource(Res.string.extensions),
-                screen = Screen.ExtensionListScreen,
-                navigationActions = navActions
-            )
-
-            NavigationRailItem(
-                icon = {
-                    BadgedBox(
-                        badge = { if (updateCheck()) Badge { Text("") } }
-                    ) { Icon(Icons.Default.Settings, null) }
-                },
-                label = { Text(stringResource(Res.string.settings)) },
-                selected = navActions.currentDestination(Screen.Settings),
-                onClick = { navActions.homeScreenNavigate(Screen.Settings) }
-            )
+            if (spaceController != null) {
+                Spacer(Modifier.weight(1f))
+                SpaceSwitch(spaceController, Modifier.padding(bottom = 8.dp), compact = true)
+            }
         }
+    }
+}
+
+/** The rail as a bar of its own: as tall as its items, with the bar's color behind it. */
+@Composable
+private fun FloatingRail(navActions: NavigationActions) {
+    RailContent(
+        navActions = navActions,
+        containerColor = Color.Transparent,
+        // The smallest text that reads well at a headset's distance
+        labelStyle = MaterialTheme.typography.labelLarge,
+        modifier = Modifier
+            .heightIn(max = ShellWindowSize.height)
+            .verticalScroll(rememberScrollState())
+    )
+}
+
+@Composable
+private fun RailContent(
+    navActions: NavigationActions,
+    modifier: Modifier = Modifier,
+    containerColor: Color = NavigationRailDefaults.ContainerColor,
+    labelStyle: TextStyle? = null,
+    footer: @Composable ColumnScope.() -> Unit = {},
+) {
+    NavigationRail(
+        header = {
+            Image(
+                painterLogo(),
+                null,
+                modifier = Modifier.size(64.dp)
+            )
+        },
+        containerColor = containerColor,
+        modifier = modifier
+    ) {
+        NavigationRailItem(
+            imageVector = Icons.Default.Explore,
+            label = stringResource(Res.string.browse),
+            screen = Screen.RecentScreen,
+            navigationActions = navActions,
+            labelStyle = labelStyle,
+        )
+
+        NavigationRailItem(
+            imageVector = Icons.Default.Notifications,
+            label = stringResource(Res.string.notifications),
+            screen = Screen.NotificationScreen,
+            navigationActions = navActions,
+            labelStyle = labelStyle,
+        )
+
+        NavigationRailItem(
+            imageVector = Icons.AutoMirrored.Default.List,
+            label = stringResource(Res.string.custom_lists_title),
+            screen = Screen.CustomListScreen,
+            navigationActions = navActions,
+            labelStyle = labelStyle,
+        )
+
+        NavigationRailItem(
+            imageVector = Icons.Default.Search,
+            label = stringResource(Res.string.global_search),
+            screen = Screen.GlobalSearchScreen(),
+            navigationActions = navActions,
+            labelStyle = labelStyle,
+        )
+
+        NavigationRailItem(
+            imageVector = Icons.Default.Star,
+            label = stringResource(Res.string.viewFavoritesMenu),
+            screen = Screen.FavoriteScreen,
+            navigationActions = navActions,
+            labelStyle = labelStyle,
+        )
+
+        NavigationRailItem(
+            imageVector = Icons.Default.Extension,
+            label = stringResource(Res.string.extensions),
+            screen = Screen.ExtensionListScreen,
+            navigationActions = navActions,
+            labelStyle = labelStyle,
+        )
+
+        NavigationRailItem(
+            icon = {
+                BadgedBox(
+                    badge = { if (updateCheck()) Badge { Text("") } }
+                ) { Icon(Icons.Default.Settings, null) }
+            },
+            label = { Text(stringResource(Res.string.settings), style = labelStyle ?: LocalTextStyle.current) },
+            selected = navActions.currentDestination(Screen.Settings),
+            onClick = { navActions.homeScreenNavigate(Screen.Settings) }
+        )
+
+        footer()
     }
 }
 
@@ -639,11 +729,12 @@ private fun NavigationRailItem(
     label: String,
     screen: Screen,
     navigationActions: NavigationActions,
+    labelStyle: TextStyle? = null,
     onClick: () -> Unit = { navigationActions.homeScreenNavigate(screen) },
 ) {
     NavigationRailItem(
         icon = { Icon(imageVector, null) },
-        label = { Text(label) },
+        label = { Text(label, style = labelStyle ?: LocalTextStyle.current) },
         selected = navigationActions.currentDestination(screen),
         onClick = onClick
     )

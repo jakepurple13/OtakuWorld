@@ -5,7 +5,6 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import org.koin.compose.koinInject
 import kotlinx.coroutines.flow.Flow
 import androidx.compose.runtime.LaunchedEffect
-import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPickerSheet
 import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPopEasing
 import com.programmersbox.kmpuiviews.presentation.components.moods.EXIT_MS
 import com.programmersbox.kmpuiviews.presentation.components.moods.Glide
@@ -80,7 +79,7 @@ class MoodUi(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
+fun MoodRow(ui: MoodUi, modifier: Modifier = Modifier) {
     val notifier = koinInject<InAppNotifier>()
     val failedText = stringResource(Res.string.moods_suggest_failed)
     LaunchedEffect(ui.suggestFailed) { ui.suggestFailed.collect { notifier.info(failedText) } }
@@ -207,9 +206,5 @@ fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
                 )
             }
         }
-    }
-
-    if (ui.sheetOpen) {
-        MoodPickerSheet(title, ui.moods, ui.customMoods, ui.onToggle, ui.onCreate, ui.onCloseSheet)
     }
 }

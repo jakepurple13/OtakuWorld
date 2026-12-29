@@ -25,6 +25,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **App updates on Android have their own screen**, with the release notes, a checklist, and much
   faster downloads
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- **MangaWorld, AnimeWorld, and NovelWorld run on Android XR headsets.** Experimental, and tested on
+  the emulator only
+  ([#2842](https://github.com/jakepurple13/OtakuWorld/pull/2842))
 
 ## Shared (all apps)
 
@@ -85,6 +88,16 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 #### New Features
 
+- **Android XR headsets (Experimental, tested on the emulator only):** the apps open in a normal
+  window, next to your other apps. The **Full Space** button gives them the whole room: the
+  navigation floats beside the window, and Details shows the chapters or episodes on a panel of
+  their own. The **Home Space** button above the window takes you back. The readers and the player
+  don't have a layout of their own there yet.
+  [More about Android XR](https://jakepurple13.github.io/OtakuWorld/install/#android-xr-headsets-experimental)
+  ([#2842](https://github.com/jakepurple13/OtakuWorld/pull/2842))
+- **XR headset settings** in **Settings › Appearance**, only on a headset: start in Home Space or Full
+  Space, and see your own room or a virtual place around the app. Each app has its own place
+  ([#2842](https://github.com/jakepurple13/OtakuWorld/pull/2842))
 - **Pick your AI model:** **Settings › Integrations › AI** now offers **Gemini Nano** (on phones
   that have it), **Qwen3** (977 MB), **Qwen3 Light** (343 MB), and **Your own model** (a
   `.litertlm` file). The app downloads the Qwen3 models, over Wi-Fi unless you allow mobile data.
@@ -146,6 +159,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 #### Improvements
 
+- Rotating the phone or resizing the window no longer restarts the app. Half-typed searches, open
+  dialogs, and your place in a list stay as they were
+  ([#2842](https://github.com/jakepurple13/OtakuWorld/pull/2842))
+- The sheets in Details stay open when you rotate, with the note, list name, or mood you were typing
+  ([#2842](https://github.com/jakepurple13/OtakuWorld/pull/2842))
 - The finished update-check notification counts sources instead of favorites: "3 updates from
   2 sources" counts the sources that had updates, and "No updates from 5 sources" counts every
   source checked

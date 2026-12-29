@@ -94,7 +94,7 @@ class VideoViewModel(
 
     var exoPlayer: ExoPlayer? by session::player
 
-    /** Whether [exoPlayer] was built with the upscaling effects pipeline; kept with it across a rotation. */
+    /** Whether [exoPlayer] was built with the upscaling effects pipeline; kept with it when the activity is recreated. */
     var exoPlayerHasUpscalingPipeline = false
 
     /** What is playing now, at the current position, with the selected subtitle carried over. Main thread only. */
@@ -176,7 +176,7 @@ class VideoViewModel(
     var batteryPercent by mutableFloatStateOf(0f)
     val batteryInformation by lazy { BatteryInformation2(context) }
 
-    /** Picture size and pan; kept here so a rotation keeps them. */
+    /** Picture size and pan; kept here so a recreated activity keeps them. */
     val pictureZoom = PinchZoomState(storageHolder.showUrl)
 
     init {
@@ -215,7 +215,7 @@ class VideoViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        // Normally released when the player leaves composition; kept across a rotation, so released here otherwise.
+        // Normally released when the player leaves composition; kept when the activity is recreated, so released here otherwise.
         exoPlayer?.release()
         exoPlayer = null
         storageHolder.storageModel = null

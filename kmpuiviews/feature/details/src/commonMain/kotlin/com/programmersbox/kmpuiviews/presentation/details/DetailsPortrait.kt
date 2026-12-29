@@ -55,7 +55,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kmpalette.palette.graphics.Palette
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.ChapterWatched
@@ -67,8 +66,6 @@ import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.ScrollBar
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.minus
-import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
-import com.programmersbox.kmpuiviews.presentation.notes.NoteBottomSheet
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -99,6 +96,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 @Composable
 fun DetailsView(
     info: KmpInfoModel,
+    ui: DetailsUiState,
     isSaved: Boolean,
     shareChapter: Boolean,
     chapters: List<ChapterWatched>,
@@ -112,7 +110,6 @@ fun DetailsView(
     onBitmapSet: (ImageBitmap) -> Unit,
     detailsActions: DetailsActions,
     notificationRepository: NotificationRepository = koinInject(),
-    notesVm: DetailsNotesViewModel,
     downloadStates: Map<String, ChapterDownloadUiState>,
     translationStates: Map<String, ChapterTranslationUiState>,
     canTranslate: Boolean,
@@ -123,8 +120,6 @@ fun DetailsView(
     val dao = LocalItemDao.current
     val genericInfo = koinInject<KmpGenericInfo>()
     val navController = LocalNavActions.current
-
-    var reverseChapters by remember { mutableStateOf(false) }
 
     val settingsHandling = koinInject<NewSettingsHandling>()
     val swipeBehavior by settingsHandling.detailsChapterSwipeBehavior.rememberPreference()
@@ -138,45 +133,15 @@ fun DetailsView(
     val listDao = koinInject<ListRepository>()
 
     val scope = rememberCoroutineScope()
-    var fabMenuExpanded by remember { mutableStateOf(false) }
     val notesPanelToggle = LocalNotesPanelToggle.current
-    var showNoteSheet by remember { mutableStateOf(false) }
 
     //val bottomAppBarScrollBehavior = LocalBottomAppBarScrollBehavior.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-
-    var showLists by remember { mutableStateOf(false) }
 
     val selection = detailsActions.selection
     val isSelecting = selection.selectedUrls.isNotEmpty()
 
     BackHandler(isSelecting) { selection.onClear() }
-
-    AddToList(
-        showLists = showLists,
-        showListsChange = { showLists = it },
-        info = info,
-        listDao = listDao,
-        scope = scope,
-    )
-
-    val currentNote by notesVm.note.collectAsStateWithLifecycle()
-
-    if (showNoteSheet) {
-        NoteBottomSheet(
-            note = currentNote,
-            itemTitle = info.title,
-            ai = notesVm.ai,
-            onDismiss = { content ->
-                notesVm.saveNote(content = content)
-                showNoteSheet = false
-            },
-            onDelete = {
-                notesVm.deleteNote()
-                showNoteSheet = false
-            }
-        )
-    }
 
     OtakuScaffold(
         topBar = {
@@ -218,13 +183,14 @@ fun DetailsView(
                                 navController = navController,
                                 scope = scope,
                                 info = info,
+                                ui = ui,
                                 isSaved = isSaved,
                                 dao = dao,
                                 isFavorite = isFavorite,
                                 canNotify = canNotify,
                                 notifyAction = detailsActions.notifyChange,
-                                onReverseChaptersClick = { reverseChapters = !reverseChapters },
-                                onShowLists = { showLists = true },
+                                onReverseChaptersClick = { ui.reverseChapters = !ui.reverseChapters },
+                                onShowLists = { ui.showLists = true },
                                 addToForLater = {
                                     scope.launch {
                                         val result = AppConfig.forLaterUuid?.let {
@@ -244,7 +210,7 @@ fun DetailsView(
                                         if (result) notifier.success(message) else notifier.info(message)
                                     }
                                 },
-                                onNoteClick = { notesPanelToggle?.invoke() ?: run { showNoteSheet = true } },
+                                onNoteClick = { notesPanelToggle?.invoke() ?: run { ui.showNote = true } },
                                 isRefreshing = detailsActions.isRefreshing(),
                                 onRefresh = detailsActions.refresh,
                             )
@@ -260,7 +226,7 @@ fun DetailsView(
             DetailFloatingActionButtonMenu(
                 navController = navController,
                 isVisible = fabVisible && !isSelecting,
-                onShowLists = { showLists = true },
+                onShowLists = { ui.showLists = true },
                 info = info,
                 removeFromSaved = {
                     scope.launch(Dispatchers.IO) {
@@ -296,8 +262,8 @@ fun DetailsView(
                 notifyAction = detailsActions.notifyChange,
                 isFavorite = isFavorite,
                 onFavoriteClick = { detailsActions.favoriteAction() },
-                fabMenuExpanded = fabMenuExpanded,
-                onFabMenuExpandedChange = { fabMenuExpanded = it },
+                fabMenuExpanded = ui.fabMenuExpanded,
+                onFabMenuExpandedChange = { ui.fabMenuExpanded = it },
                 modifier = Modifier.padding(LocalNavHostPadding.current)
             )
         },
@@ -308,8 +274,8 @@ fun DetailsView(
         }
         val modifiedPaddingValues = p// - LocalNavHostPadding.current
         var descriptionVisibility by remember { mutableStateOf(false) }
-        val listOfChapters = remember(reverseChapters) {
-            info.chapters.let { if (reverseChapters) it.reversed() else it }
+        val listOfChapters = remember(ui.reverseChapters) {
+            info.chapters.let { if (ui.reverseChapters) it.reversed() else it }
         }
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -317,7 +283,7 @@ fun DetailsView(
             //contentPadding = modifiedPaddingValues,
             contentPadding = LocalNavHostPadding.current +
                     PaddingValues(bottom = if (isSelecting) SelectionToolbarListPadding else 0.dp),
-            userScrollEnabled = !fabMenuExpanded,
+            userScrollEnabled = !ui.fabMenuExpanded,
             modifier = Modifier
                 .fillMaxHeight()
                 .padding(modifiedPaddingValues - LocalNavHostPadding.current)
@@ -331,7 +297,7 @@ fun DetailsView(
                     onPaletteSet = onPaletteSet,
                     onBitmapSet = onBitmapSet,
                     blurHash = blurHash,
-                    moodRow = { MoodRow(moods, info.title) },
+                    moodRow = { MoodRow(moods) },
                 )
             }
 
@@ -385,8 +351,8 @@ fun DetailsView(
                 Box(Modifier.navStaggerIn(2)) {
                     ChapterListHeader(
                         scope = scope,
-                        reverseChapters = reverseChapters,
-                        onReverseChaptersClick = { reverseChapters = it },
+                        reverseChapters = ui.reverseChapters,
+                        onReverseChaptersClick = { ui.reverseChapters = it },
                         bottomPadding = bottomPadding,
                         listState = listState,
                         listOfChapters = listOfChapters,
@@ -442,10 +408,10 @@ fun DetailsView(
             )
         }
 
-        if (fabMenuExpanded) {
+        if (ui.fabMenuExpanded) {
             Scrim(
                 contentDescription = null,
-                onClick = { fabMenuExpanded = false },
+                onClick = { ui.fabMenuExpanded = false },
             )
         }
     }
