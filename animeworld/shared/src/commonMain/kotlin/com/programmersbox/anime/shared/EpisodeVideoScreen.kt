@@ -32,3 +32,19 @@ fun StorageHolder.hold(storage: KmpStorage, model: KmpChapterModel, infoModel: K
     nowPlaying = NowPlaying(infoModel, model)
     start = null
 }
+
+/**
+ * Forgets what [hold] kept, so the next player doesn't take it for its own. [episode] and [storage] are what was held
+ * when the player that closes was opened, both null for a download. Does nothing if another episode is held by now.
+ */
+fun StorageHolder.clear(episode: NowPlaying?, storage: KmpStorage?) {
+    // Both, because a source may answer with the same storage twice
+    if (storageModel !== storage || nowPlaying !== episode) return
+    storageModel = null
+    sourceName = null
+    showTitle = null
+    posterUrl = null
+    showUrl = null
+    nowPlaying = null
+    start = null
+}

@@ -3,10 +3,8 @@ package com.programmersbox.anime.shared.videoplayer
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
-import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.telemetry.CrashReporter
 import kotlin.time.TimeSource
-import com.programmersbox.telemetry.events.PlaybackError
 import com.programmersbox.telemetry.events.PlaybackStarted
 import com.programmersbox.telemetry.Buckets
 import com.programmersbox.telemetry.Analytics
@@ -75,7 +73,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,12 +97,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
@@ -174,13 +168,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
-import com.programmersbox.anime.shared.videoplayer.upscaling.RedrawableRenderersFactory
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingModeHolder
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSwitch
-import com.programmersbox.anime.shared.videoplayer.upscaling.needsPipeline
 import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingSwitch
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.common.TrackSelectionParameters
 import com.programmersbox.anime.shared.videoplayer.upscaling.redrawIfPaused
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
@@ -399,6 +389,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     modifier = Modifier.playerBlurSource(blur, playerStyle)
                 )
             }
+            viewModel.exoPlayer?.let { PlayerEvents(viewModel, it) }
             viewModel.exoPlayer?.let {
                 BufferingOverlay(it, storageHolder.posterUrl) {
                     if (!playbackLogged) {
@@ -551,6 +542,14 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             }
         }
     }
+
+    // The last effect, so the first to go when the screen leaves: the sound stops before anything else is taken down.
+    DisposableEffect(Unit) {
+        onDispose {
+            // A recreated activity takes the player from the ViewModel, which closes it if never reused.
+            if (activity?.isChangingConfigurations == true) viewModel.playerHolder.savePosition() else viewModel.playerHolder.close()
+        }
+    }
 }
 
 /** Poster + percent while the player buffers; the poster stays until the first frame renders. */
@@ -603,86 +602,16 @@ fun VideoPlayer(
     initialUpscaling: Upscaling,
     modifier: Modifier = Modifier,
 ) {
-    val navController = LocalNavActions.current
     val context = LocalContext.current
-    val activity = LocalActivity.current
-    val notifier = koinInject<InAppNotifier>()
-    val errorAnalytics = koinInject<Analytics>()
-    val errorStorage = koinInject<StorageHolder>()
     val windowSize = LocalWindowInfo.current.containerSize
-    val upscalingApplier = remember { UpscalingApplier() }
-    // This screen's listeners on the current player, dropped before a rebuild releases it: a release
-    // that times out reports an error, which would show "Playback failed" and close the player.
-    val playerListeners = remember { mutableListOf<Player.Listener>() }
+    val upscalingApplier = viewModel.upscalingApplier
+    val playerHolder = viewModel.playerHolder
 
-    /**
-     * Builds the player and makes it the ViewModel's. It gets the effects pipeline only when [mode]
-     * needs it, so a player started with upscaling Off plays the normal way and costs nothing.
-     */
-    fun newPlayer(mode: Upscaling, startPositionMs: Long, playWhenReady: Boolean, carryOver: PlayerCarryOver?): ExoPlayer {
-        val pipeline = needsPipeline(mode, upscalingSupport, hdr = false)
-        val setEffects: ((ExoPlayer) -> Unit)? = if (pipeline) {
-            { upscalingApplier.apply(it, mode, windowSize, hdr = false, redrawIfPaused = false) }
-        } else {
-            null
-        }
-        return buildExoPlayer(context, viewModel, source, startPositionMs, playWhenReady, carryOver, setEffects).also {
-            viewModel.exoPlayer = it
-            viewModel.exoPlayerHasUpscalingPipeline = pipeline
-        }
-    }
-
-    /** Swaps a player without the pipeline for one with it, at the same spot: Media3 can't add effects mid-playback. */
-    fun rebuildWithPipeline(old: ExoPlayer, mode: Upscaling) {
-        val position = old.currentPosition
-        val playWhenReady = old.playWhenReady
-        val carryOver = PlayerCarryOver(old.trackSelectionParameters, old.playbackParameters)
-        playerListeners.forEach(old::removeListener)
-        // Released first, so the old decoder is freed before the new one starts.
-        old.release()
-        newPlayer(mode, position, playWhenReady, carryOver)
-    }
+    fun request(mode: Upscaling) = PlayerRequest(source, viewModel.loadPosition(), playWhenReady = true, mode, windowSize)
 
     // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
-    val exoPlayer = viewModel.exoPlayer ?: remember {
-        newPlayer(initialUpscaling, viewModel.loadPosition(), playWhenReady = true, carryOver = null)
-    }
-
-    var hdrVideo by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks.hasHdrVideo()) }
-    DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                super.onPlayerError(error)
-                // The episode's source (incognito-safe) and the ExoPlayer error code, never the message
-                runCatching {
-                    errorAnalytics.log(PlaybackError(errorStorage.sourceName?.let(::koinSourceName) ?: "unknown", error.errorCodeName))
-                }
-                notifier.error("Playback failed", error.message)
-                navController.popBackStack()
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                // Leave the player when the episode ends instead of replaying it.
-                if (playbackState == Player.STATE_ENDED) navController.popBackStack()
-            }
-
-            override fun onTracksChanged(tracks: Tracks) {
-                viewModel.updateTextTracks(tracks)
-                hdrVideo = tracks.hasHdrVideo()
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                viewModel.pictureZoom.video = videoSize.toPixels()
-            }
-        }
-        viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()
-        exoPlayer.addListener(listener)
-        playerListeners += listener
-        onDispose {
-            playerListeners -= listener
-            exoPlayer.removeListener(listener)
-        }
-    }
+    val exoPlayer = viewModel.exoPlayer ?: remember { playerHolder.open(request(initialUpscaling)) }
+    val hdrVideo = viewModel.hdrVideo
 
     var styledSubtitleView by remember { mutableStateOf<SubtitleView?>(null) }
     LaunchedEffect(styledSubtitleView) {
@@ -698,12 +627,8 @@ fun VideoPlayer(
             }
         }
         view.setCues(exoPlayer.currentCues.cues.map { it.raisable() })
-        exoPlayer.addListener(cueListener)
-        playerListeners += cueListener
-        onDispose {
-            playerListeners -= cueListener
-            exoPlayer.removeListener(cueListener)
-        }
+        playerHolder.addListener(cueListener)
+        onDispose { playerHolder.removeListener(cueListener) }
     }
 
     val upscalingWipe = rememberUpscalingWipe(initialUpscaling)
@@ -713,7 +638,7 @@ fun VideoPlayer(
     // A player started Off has no pipeline: turning upscaling on rebuilds it (a brief rebuffer, no wipe).
     LaunchedEffect(exoPlayer, upscalingSupport, windowSize, hdrVideo) {
         if (upscalingSupport == UpscalingSupport.None) return@LaunchedEffect
-        val hasPipeline = viewModel.exoPlayerHasUpscalingPipeline
+        val hasPipeline = playerHolder.hasUpscalingPipeline
         var loaded = false
         videoPlayerUpscaling.asFlow()
             .map { it.effective(upscalingSupport) }
@@ -731,8 +656,9 @@ fun VideoPlayer(
                     }
                     UpscalingSwitch.Rebuild -> {
                         upscalingWipe.snapTo(mode)
-                        // The new player restarts this effect (it is keyed on the player), which then applies live.
-                        rebuildWithPipeline(exoPlayer, mode)
+                        // Media3 can't add effects mid-playback. The new player restarts this effect (it is keyed on
+                        // the player), which then applies live.
+                        playerHolder.rebuild(request(mode))
                         return@collectLatest
                     }
                     UpscalingSwitch.Live -> Unit
@@ -844,75 +770,7 @@ fun VideoPlayer(
             drawWipeLine(x)
         }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            // The current player, which a rebuild may have swapped since this effect started.
-            val player = viewModel.exoPlayer ?: return@onDispose
-            viewModel.onPlaybackProgress(player.currentPosition, player.duration)
-            // A finished episode resumes from the start next time, not at its end.
-            val ended = player.playbackState == Player.STATE_ENDED
-            viewModel.savePosition(if (ended) 0L else player.currentPosition)
-            // A recreated activity takes the player from the ViewModel, which releases it if never reused.
-            if (activity?.isChangingConfigurations != true) {
-                player.release()
-                viewModel.exoPlayer = null
-            }
-        }
-    }
 }
-
-/** What a rebuilt player keeps from the one it replaces: track picks (subtitles, audio) and speed. */
-private class PlayerCarryOver(val tracks: TrackSelectionParameters, val speed: PlaybackParameters)
-
-/**
- * Builds and prepares the player for [source] at [startPositionMs]. [setEffects] runs before
- * prepare(), the only time Media3 gives a player an effects pipeline, and also brings in the
- * redrawable renderers so a paused frame shows later changes. Null builds the stock player.
- * Without [carryOver] the episode's subtitle defaults apply.
- */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun buildExoPlayer(
-    context: Context,
-    viewModel: VideoViewModel,
-    source: MediaSource,
-    startPositionMs: Long,
-    playWhenReady: Boolean,
-    carryOver: PlayerCarryOver?,
-    setEffects: ((ExoPlayer) -> Unit)?,
-): ExoPlayer = ExoPlayer.Builder(context)
-    .apply { if (setEffects != null) setRenderersFactory(RedrawableRenderersFactory(context)) }
-    .setHandleAudioBecomingNoisy(true)
-    .setAudioAttributes(
-        AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build(),
-        /* handleAudioFocus = */ true
-    )
-    .build()
-    .apply {
-        setEffects?.invoke(this)
-        setMediaSource(source)
-        prepare()
-        seekTo(startPositionMs)
-        this.playWhenReady = playWhenReady
-        videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        if (carryOver != null) {
-            trackSelectionParameters = carryOver.tracks
-            playbackParameters = carryOver.speed
-            return@apply
-        }
-        viewModel.defaultSubtitle?.let { viewModel.subtitles[it].lang }?.let { lang ->
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .setPreferredTextLanguage(lang)
-                .build()
-        }
-        if (viewModel.initialSubtitleStyle?.autoEnable == false) {
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .build()
-        }
-    }
 
 /**
  * Sets the player's upscaling. The effect list (one chain for the screen size) is installed once
@@ -1322,8 +1180,6 @@ fun GestureBox(
         .then(modifier)
     )
 }
-
-private fun VideoSize.toPixels() = Size(width * pixelWidthHeightRatio, height.toFloat())
 
 private fun setWindowBrightness(activity: Activity, brightness: Float) {
     val lp = activity.window.attributes

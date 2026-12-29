@@ -37,6 +37,7 @@ import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.about
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.closestSubtitleIndex
+import com.programmersbox.anime.shared.clear
 import com.programmersbox.anime.shared.downloads.subtitleFormatFromUrl
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.helpfulutils.battery
@@ -60,14 +61,18 @@ class VideoViewModel(
     continueWatching: ContinueWatchingLog,
 ) : ViewModel() {
 
+    // The episode that is this player's own: by the time it closes, the holder may have the next one.
+    private val storage = storageHolder.storageModel
+    private val nowPlaying = storageHolder.nowPlaying
+
     private val session = PlaybackSession(
         videoScreen,
         context,
-        storageHolder.storageModel,
+        storage,
         subtitleSettings,
         downloadReadMarker,
         viewModelScope,
-        storageHolder.nowPlaying,
+        nowPlaying,
         continueWatching,
     )
 
@@ -75,7 +80,7 @@ class VideoViewModel(
     val showName = videoScreen.showName
     val downloadOrStream get() = session.downloadOrStream
     val requestHeaders get() = session.requestHeaders
-    private val sourceOnlyHeaders = castSourceHeaders(storageHolder.storageModel?.headers.orEmpty(), videoScreen.referer)
+    private val sourceOnlyHeaders = castSourceHeaders(storage?.headers.orEmpty(), videoScreen.referer)
     private val localFile get() = session.localFile
     val subtitles get() = session.subtitles
     val mimeType get() = session.mimeType
@@ -89,13 +94,19 @@ class VideoViewModel(
     fun updateTextTracks(tracks: Tracks) = session.updateTextTracks(tracks)
     fun selectTextTrack(option: TextTrackOption?) = session.selectTextTrack(option)
     fun loadPosition(): Long = session.loadPosition()
-    fun savePosition(positionMs: Long) = session.savePosition(positionMs)
     fun mediaSource(ignoreSsl: Boolean): MediaSource = session.mediaSource(ignoreSsl)
 
-    var exoPlayer: ExoPlayer? by session::player
+    val upscalingApplier = UpscalingApplier()
 
-    /** Whether [exoPlayer] was built with the upscaling effects pipeline; kept with it when the activity is recreated. */
-    var exoPlayerHasUpscalingPipeline = false
+    /** Whether the video that plays is HDR; false until its tracks are known. */
+    var hdrVideo by mutableStateOf(false)
+
+    val playerHolder = PlayerHolder(session) { request ->
+        hdrVideo = false
+        buildExoPlayer(context, session, request, upscalingApplier)
+    }
+
+    val exoPlayer: ExoPlayer? get() = playerHolder.player
 
     /** What is playing now, at the current position, with the selected subtitle carried over. Main thread only. */
     suspend fun castRequest(): CastRequest {
@@ -215,14 +226,9 @@ class VideoViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        // Normally released when the player leaves composition; kept when the activity is recreated, so released here otherwise.
-        exoPlayer?.release()
-        exoPlayer = null
-        storageHolder.storageModel = null
-        storageHolder.showTitle = null
-        storageHolder.posterUrl = null
-        storageHolder.showUrl = null
-        storageHolder.nowPlaying = null
+        // Normally closed when the player leaves composition; kept when the activity is recreated, so closed here otherwise.
+        playerHolder.close()
+        storageHolder.clear(nowPlaying, storage)
     }
 }
 
