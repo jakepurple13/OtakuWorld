@@ -135,6 +135,14 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
 - Notifications no longer keeps checking for an AI model while the app is in the background
   ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
+- An extension no longer stays at "Downloading 0%" after its install was cancelled, was missing the
+  permission to install apps, or waited behind one that failed. One that fails no longer stops the
+  ones after it
+  ([#2838](https://github.com/jakepurple13/OtakuWorld/pull/2838))
+- When an extension needs the permission to install apps, an **Allow** button opens the setting, and
+  the install goes on once it is allowed. If you left Android's install question, **Continue** opens
+  it again. Without an answer within 3 minutes, the install is cancelled and the next one starts
+  ([#2838](https://github.com/jakepurple13/OtakuWorld/pull/2838))
 
 #### Improvements
 
@@ -157,6 +165,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - Settings › About › **Check for updates** checks in place and shows whether it's checking, up to
   date, or couldn't check
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+#### Bug Fixes
+
+- MangaWorld, AnimeWorld, and NovelWorld no longer crash when they start. Compose Multiplatform is
+  back on 1.13, because the Desktop window library doesn't work with 1.14 yet
+  ([#2832](https://github.com/jakepurple13/OtakuWorld/issues/2832))
 
 ---
 

@@ -360,7 +360,7 @@ class HomeScreenTest {
         val start = bounds(compose.onNode(isFocused()))
         compose.mainClock.autoAdvance = false
         compose.press(Key.DirectionCenter)
-        compose.mainClock.advanceTimeBy(48)
+        compose.mainClock.advanceTimeBy(64)
         val density = compose.density.density
         // Its size tells it from the covers here
         val isIt = SemanticsMatcher("is the cover of Details") {

@@ -18,6 +18,7 @@ import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import java.io.File
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * This release, if it has a [file] for the TV: a release can be without one, or name one that isn't there. Without its
@@ -70,6 +71,9 @@ class TvInstaller(
     status: InstallStatusRepository,
     private val mayUpdate: () -> Boolean,
 ) : DownloadAndInstaller(context, engine, status) {
+    // The setup and the Extensions page stop waiting on their own, a bit earlier
+    override val unansweredAfter = 10.minutes
+
     override fun mayInstall(file: File): Boolean =
         mayUpdate() || context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName?.let(context::isThisApp) != true
 }

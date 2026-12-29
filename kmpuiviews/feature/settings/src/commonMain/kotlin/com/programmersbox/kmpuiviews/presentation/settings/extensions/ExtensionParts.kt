@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,7 @@ import com.programmersbox.kmpuiviews.SourceIcon
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import io.kamel.image.KamelImage
 import io.kamel.image.asyncPainterResource
+import com.programmersbox.kmpuiviews.utils.rememberInstallPermission
 
 /** Letter avatar under the remote icon, so a missing/failed icon still reads. */
 @Composable
@@ -114,6 +117,21 @@ fun statusText(status: DownloadAndInstallStatus): String = when (status) {
     is DownloadAndInstallStatus.Error -> "Failed: ${status.message}"
 }
 
+/** For an install that waits for the user. Shows nothing for the others. */
+@Composable
+internal fun InstallAction(status: DownloadAndInstallStatus, onContinue: () -> Unit, onAllowed: () -> Unit) {
+    when (status) {
+        DownloadAndInstallStatus.PendingUserAction -> Button(onClick = onContinue) { Text("Continue") }
+        DownloadAndInstallStatus.PermissionRequired -> {
+            val permission = rememberInstallPermission()
+            LaunchedEffect(permission.granted) { if (permission.granted) onAllowed() }
+            Button(onClick = permission.request) { Text("Allow") }
+        }
+
+        else -> Unit
+    }
+}
+
 /** Determinate only while downloading; other in-flight states show indeterminate. */
 @Composable
 internal fun InstallProgress(status: DownloadAndInstallStatus, modifier: Modifier = Modifier) {
@@ -127,7 +145,7 @@ internal fun InstallProgress(status: DownloadAndInstallStatus, modifier: Modifie
         )
         when (status) {
             is DownloadAndInstallStatus.Downloading -> LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
-            is DownloadAndInstallStatus.Error -> Unit
+            is DownloadAndInstallStatus.Error, DownloadAndInstallStatus.PermissionRequired -> Unit
             else -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
@@ -287,6 +305,8 @@ internal fun InstalledRow(
     onClick: () -> Unit,
     onTrust: () -> Unit,
     onUpdate: () -> Unit,
+    onContinue: () -> Unit,
+    onAllowed: () -> Unit,
     onSettings: (() -> Unit)?,
     onSetCurrent: () -> Unit,
     onUninstall: () -> Unit,
@@ -339,6 +359,8 @@ internal fun InstalledRow(
                         FilledTonalIconButton(onClick = onUpdate) {
                             Icon(Icons.Default.Update, "Update to ${update.version}")
                         }
+
+                    updateAction && installing != null -> InstallAction(installing, onContinue, onAllowed)
 
                     settingsAction && onSettings != null -> IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
                 }

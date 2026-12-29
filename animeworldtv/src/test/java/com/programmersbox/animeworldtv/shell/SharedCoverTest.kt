@@ -126,7 +126,7 @@ class SharedCoverTest {
     private fun halfway() {
         compose.mainClock.autoAdvance = false
         compose.press(Key.DirectionCenter)
-        compose.mainClock.advanceTimeBy(48)
+        compose.mainClock.advanceTimeBy(64)
     }
 
     private fun finish() {

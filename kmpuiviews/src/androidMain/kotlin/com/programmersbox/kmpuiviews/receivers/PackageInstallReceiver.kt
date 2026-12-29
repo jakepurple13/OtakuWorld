@@ -41,8 +41,12 @@ class PackageInstallReceiver : BroadcastReceiver(), KoinComponent {
                 installStatusRepository.update(sessionId, DownloadAndInstallStatus.PendingUserAction)
                 val confirmation = confirmationIntent(intent)
                 val shown = confirmation != null && runCatching {
-                    context.startActivity(confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    // An unanswered prompt of an install that is over can still be open. Without the clear, Android shows that one
+                    context.startActivity(
+                        Intent(confirmation).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    )
                 }.isSuccess
+                if (shown) installStatusRepository.registerPrompt(sessionId, confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 if (!shown) {
                     installStatusRepository.update(
                         sessionId,
