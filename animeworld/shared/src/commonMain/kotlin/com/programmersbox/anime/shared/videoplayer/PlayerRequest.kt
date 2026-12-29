@@ -25,14 +25,6 @@ fun playerHeaders(sourceHeaders: Map<String, String>, referer: String?): Map<Str
     return result
 }
 
-fun subtitleMime(url: String): String =
-    when (url.substringBefore('#').substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()) {
-        "vtt" -> "text/vtt"
-        "srt" -> "application/x-subrip"
-        "ass", "ssa" -> "text/x-ssa"
-        else -> "text/vtt"
-    }
-
 /** Name for an in-stream text track; a blank or "Unknown" label is not shown as-is. */
 fun embeddedTrackLabel(label: String?, language: String?): String {
     if (!label.isNullOrBlank() && !label.equals("Unknown", ignoreCase = true)) return label

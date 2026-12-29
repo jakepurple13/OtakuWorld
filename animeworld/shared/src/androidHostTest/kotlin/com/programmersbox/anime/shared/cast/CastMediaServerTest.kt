@@ -58,6 +58,18 @@ class CastMediaServerTest {
     }
 
     @Test
+    fun extensionlessAssSubtitleIsConverted() = runTest {
+        upstream.enqueue(
+            MockResponse.Builder().body("[Script Info]\n\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n").build()
+        )
+
+        val reg = assertNotNull(server.registerSubtitle(KmpSubtitle(upstream.url("/subs/42").toString(), "en")))
+
+        assertEquals(listOf(VttCue(1_000, 2_000, "Hello")), reg.cues)
+        get(reg.url).use { assertTrue(it.body.string().startsWith("WEBVTT")) }
+    }
+
+    @Test
     fun subtitleFetchUsesSubtitleHeaders() = runTest {
         upstream.enqueue(MockResponse.Builder().body("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n").build())
 

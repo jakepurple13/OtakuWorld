@@ -16,10 +16,14 @@ instead. On Android and desktop:
    chose to add.
 5. Go to **Browse**. Content from that source shows up there.
 
+On AnimeWorld TV, extensions are in **Settings › Sources and extensions › Extensions**. See
+[Add extensions](setup/animeworld-tv.md#add-extensions).
+
 ## Adding a repo (a list of extensions)
 
-Community extension lists are called *repos*. Repos work on Android and desktop only, not on
-iPhone or iPad. To add one:
+Community extension lists are called *repos*. Repos work on Android, Android TV, and
+desktop, not on iPhone or iPad. To add one
+on a phone, tablet, or computer:
 
 1. Go to **Extensions** › **⋮** menu › **Custom repos**.
 2. Paste the repo link and tap **Add**.
@@ -30,7 +34,7 @@ community.
 
 ## Import a JavaScript or TypeScript extension
 
-This works the same on Android, desktop, iPhone, and iPad.
+This works the same on Android, desktop, iPhone, and iPad. AnimeWorld TV can't import scripts.
 
 1. Go to **Settings › Sources & Extensions › View Extensions**.
 2. Tap **+** at the top, or **Import extension** if no extensions are installed.

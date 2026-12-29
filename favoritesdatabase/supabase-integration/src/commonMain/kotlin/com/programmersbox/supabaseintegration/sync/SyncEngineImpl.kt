@@ -41,6 +41,8 @@ class SyncEngineImpl(
     private val appId: SupabaseAppId,
     private val migrationManager: MigrationManager,
     syncProcessors: List<SyncProcessor<*, *>>,
+    /** Prints each row that another device changed. */
+    private val logChanges: Boolean = true,
 ) : SyncEngine {
     private val app get() = appId.value
 
@@ -152,7 +154,7 @@ class SyncEngineImpl(
                     filter("user_id", FilterOperator.EQ, uid)
                 }
                 .onEach {
-                    println(it)
+                    if (logChanges) println(it)
                     trigger.trySend(table)
                 }
                 .launchIn(this)

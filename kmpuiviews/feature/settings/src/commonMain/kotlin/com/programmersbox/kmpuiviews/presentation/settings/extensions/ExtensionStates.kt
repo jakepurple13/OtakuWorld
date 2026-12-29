@@ -110,7 +110,22 @@ fun List<DownloadAndInstallState>.statusFor(url: String): DownloadAndInstallStat
 private val Queued = DownloadAndInstallStatus.Downloading(0f)
 
 private fun DownloadAndInstallStatus.isTerminal() =
-    this == DownloadAndInstallStatus.Installed || this == DownloadAndInstallStatus.Cancelled || this is DownloadAndInstallStatus.Error
+    this == DownloadAndInstallStatus.Installed || this == DownloadAndInstallStatus.Cancelled ||
+        this == DownloadAndInstallStatus.PermissionRequired || this is DownloadAndInstallStatus.Error
+
+/** Whether nothing is under way, so that an install can be started. */
+internal fun DownloadAndInstallStatus?.canStart() =
+    this == null || this == DownloadAndInstallStatus.PermissionRequired || this is DownloadAndInstallStatus.Error
+
+/** Links that wait for the permission to install apps. Their jobs end, so this keeps them until something new is reported. */
+fun refusedAfter(refused: Set<String>, downloads: List<DownloadAndInstallState>): Set<String> =
+    (refused + downloads.map { it.url }).filter { url ->
+        when (downloads.statusFor(url)) {
+            DownloadAndInstallStatus.PermissionRequired -> true
+            null -> url in refused
+            else -> false
+        }
+    }.toSet()
 
 /** Requested download links that have not yet reached a terminal status in [downloads]. */
 fun pendingAfter(requested: Set<String>, downloads: List<DownloadAndInstallState>): Set<String> =
@@ -170,13 +185,18 @@ fun List<InstalledItem>.updateLinks(): List<String> = updateRemotes().map { it.d
 
 /** Same selection as [updateLinks], but the remote entries themselves. */
 fun List<InstalledItem>.updateRemotes(): List<KmpRemoteSources> =
-    filter { it.installing == null || it.installing is DownloadAndInstallStatus.Error }.mapNotNull { it.update }
+    filter { it.installing.canStart() }.mapNotNull { it.update }
 
 /**
  * Offers [remote] to each catalog in turn; the first that installs it itself wins. False means fall back to the APK installer.
- * A catalog that throws still counts as the owner (its link is not an APK), so the failure is logged and no fallback happens.
+ * A catalog that throws still counts as the owner (its link is not an APK), so the failure is logged, sent to [onFailure]
+ * and no fallback happens.
  */
-suspend fun installViaCatalogs(catalogs: List<KmpExternalCustomApiServicesCatalog>, remote: KmpRemoteSources): Boolean =
+suspend fun installViaCatalogs(
+    catalogs: List<KmpExternalCustomApiServicesCatalog>,
+    remote: KmpRemoteSources,
+    onFailure: (Exception) -> Unit = {},
+): Boolean =
     catalogs.any {
         try {
             it.install(remote)
@@ -184,6 +204,7 @@ suspend fun installViaCatalogs(catalogs: List<KmpExternalCustomApiServicesCatalo
             throw e
         } catch (e: Exception) {
             e.printStackTrace()
+            onFailure(e)
             true
         }
     }
@@ -195,9 +216,12 @@ suspend fun installViaCatalogs(catalogs: List<KmpExternalCustomApiServicesCatalo
 suspend fun installAllViaCatalogs(
     catalogs: List<KmpExternalCustomApiServicesCatalog>,
     remotes: List<KmpRemoteSources>,
+    onFailure: (KmpRemoteSources, Exception) -> Unit = { _, _ -> },
     fallback: (KmpRemoteSources) -> Unit,
 ): Boolean = remotes
-    .map { remote -> installViaCatalogs(catalogs, remote).also { claimed -> if (!claimed) fallback(remote) } }
+    .map { remote ->
+        installViaCatalogs(catalogs, remote) { onFailure(remote, it) }.also { claimed -> if (!claimed) fallback(remote) }
+    }
     .any { it }
 
 /** Runs [block], logging an exception instead of letting it crash the caller; cancellation still propagates. */

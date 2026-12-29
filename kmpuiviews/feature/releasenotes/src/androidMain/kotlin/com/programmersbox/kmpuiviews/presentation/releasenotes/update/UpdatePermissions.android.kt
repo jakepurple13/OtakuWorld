@@ -18,25 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
-
-@Composable
-actual fun rememberInstallPermission(): InstallPermission {
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(context.packageManager.canRequestPackageInstalls()) }
-    LifecycleResumeEffect(Unit) {
-        granted = context.packageManager.canRequestPackageInstalls()
-        onPauseOrDispose {}
-    }
-    return InstallPermission(granted) {
-        context.startActivity(
-            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
-}
 
 /**
  * Re-checked on every resume. Asks with the runtime prompt while Android still shows it. Once that

@@ -12,6 +12,7 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedutils.TranslateItems
 import com.programmersbox.sharedutils.TranslatorUtils
 import com.programmersbox.uiviews.BuildConfig
+import com.programmersbox.uiviews.OtakuApp
 import com.programmersbox.uiviews.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,12 +24,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.android.ext.koin.androidApplication
 import org.koin.dsl.module
 
 val kmpInterop = module {
     single {
+        val appName = get<Context>().getString(R.string.app_name)
         AppConfig(
-            appName = get<Context>().getString(R.string.app_name),
+            appName = appName,
+            syncAppId = (androidApplication() as? OtakuApp)?.syncAppId ?: appName.lowercase(),
             isDebug = BuildConfig.DEBUG,
             buildType = when (BuildConfig.FLAVOR) {
                 "noFirebase" -> BuildType.NoFirebase

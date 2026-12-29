@@ -1,0 +1,402 @@
+package com.programmersbox.animeworldtv.link
+
+import android.util.Log
+import com.programmersbox.anime.shared.link.LinkChannel
+import com.programmersbox.anime.shared.link.LinkInvite
+import com.programmersbox.anime.shared.link.LinkMessage
+import com.programmersbox.anime.shared.link.LinkRefusal
+import com.programmersbox.anime.shared.link.Login
+import com.programmersbox.anime.shared.link.OpenResult
+import com.programmersbox.anime.shared.link.PairRequest
+import com.programmersbox.anime.shared.link.TvAnswer
+import com.programmersbox.anime.shared.link.Welcome
+import com.programmersbox.anime.shared.link.loginKey
+import com.programmersbox.anime.shared.link.newLinkSecret
+import com.programmersbox.anime.shared.link.openAsTv
+import com.programmersbox.anime.shared.link.pairingKey
+import io.ktor.network.selector.SelectorManager
+import io.ktor.network.sockets.InetSocketAddress
+import io.ktor.network.sockets.ServerSocket
+import io.ktor.network.sockets.Socket
+import io.ktor.network.sockets.aSocket
+import io.ktor.network.sockets.isClosed
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private const val TAG = "LinkServer"
+
+/** Connections that haven't logged in. For one more, the oldest of the device with the most has to go. */
+private const val MAX_STRANGERS = 8
+private const val MAX_WRONG_CODES = 10
+private const val MAX_NAME = 40
+
+/** What waits for a phone. One that falls further behind is disconnected. */
+private const val MAX_WAITING_MESSAGES = 64
+
+internal val CODE_LIFETIME = 5.minutes
+
+class FromPhone(val phoneId: String, val message: LinkMessage)
+
+/**
+ * The TV's side of the link: one WebSocket on the local network. Whoever connects is a stranger until they have shown the
+ * code of [invite] or the token of a linked phone, and gets nothing but a reason to go.
+ *
+ * Ktor's own server isn't used: it has no limit for connections, and keeps one open as long as the other side wants.
+ *
+ * @param patience how long a stranger has to log in, from the first byte to [Welcome]
+ */
+class LinkServer(
+    private val phones: LinkedPhones,
+    val tvName: String,
+    private val clock: Clock = Clock.System,
+    private val patience: Duration = 10.seconds,
+    private val pingEvery: Duration = 15.seconds,
+) {
+    private class Run(val address: String, val port: Int, val tvId: String, val socket: ServerSocket, val scope: CoroutineScope)
+
+    private class Invite(val code: String, val secret: String, val until: Instant) {
+        var wrongCodes = 0
+    }
+
+    private class Stranger(val socket: Socket) {
+        // Null if it is gone already
+        val address = runCatching { (socket.remoteAddress as InetSocketAddress).resolveAddress()?.toList() }.getOrNull()
+    }
+
+    private class Guest(val phone: LinkedPhone, val channel: LinkChannel, val takesBackups: Boolean)
+
+    private class Connection(val phone: LinkedPhone, val takesBackups: Boolean, val job: Job) {
+        val waiting = Channel<LinkMessage>(MAX_WAITING_MESSAGES)
+    }
+
+    // Guards everything that changes, except in start and stop themselves
+    private val lock = Any()
+    private val strangers = mutableListOf<Stranger>()
+    private val connections = mutableMapOf<String, Connection>()
+    private val _hasInvite = MutableStateFlow(false)
+    private var invite: Invite? = null
+        set(value) {
+            field = value
+            _hasInvite.value = value != null
+        }
+
+    @Volatile
+    private var run: Run? = null
+
+    /** Null while stopped. */
+    val port: Int? get() = run?.port
+
+    private val _openPort = MutableStateFlow<Int?>(null)
+
+    /** As [port]. It also turns null when the server ends by itself. */
+    val openPort: StateFlow<Int?> = _openPort.asStateFlow()
+
+    /** The ID that phones know this TV by. Null while stopped. */
+    val tvId: String? get() = run?.tvId
+
+    /** Whether a phone can still use the last [invite]. One that ran out only counts as gone once a phone tried it. */
+    val hasInvite: StateFlow<Boolean> = _hasInvite.asStateFlow()
+
+    private val _connected = MutableStateFlow(emptySet<String>())
+
+    /** The IDs of the phones that are let in. */
+    val connected: StateFlow<Set<String>> = _connected.asStateFlow()
+
+    private val _takeBackups = MutableStateFlow(emptySet<String>())
+
+    /** Those of [connected] that know what to do with a backup. */
+    val takeBackups: StateFlow<Set<String>> = _takeBackups.asStateFlow()
+
+    private val _joined = MutableSharedFlow<String>(extraBufferCapacity = MAX_WAITING_MESSAGES)
+
+    /** The ID of each phone that is let in, also of one that comes back before its old connection has ended. */
+    val joined: SharedFlow<String> = _joined.asSharedFlow()
+
+    private val _messages = MutableSharedFlow<FromPhone>(extraBufferCapacity = MAX_WAITING_MESSAGES)
+
+    /** A collector that takes long holds up the phones. */
+    val messages: SharedFlow<FromPhone> = _messages.asSharedFlow()
+
+    /**
+     * Listens on a free port of [address], and only there. Not for the main thread.
+     *
+     * @throws IOException if that isn't possible
+     */
+    @Synchronized
+    fun start(address: String) {
+        if (run?.address == address) return
+        stop()
+        val started = runBlocking {
+            val tvId = phones.tvId()
+            val selector = SelectorManager(Dispatchers.IO)
+            val socket = try {
+                aSocket(selector).tcp().bind(address, 0)
+            } catch (e: Throwable) {
+                selector.close()
+                throw e
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + quietly)
+            // After the last connection
+            scope.coroutineContext.job.invokeOnCompletion { selector.close() }
+            Run(address, (socket.localAddress as InetSocketAddress).port, tvId, socket, scope)
+        }
+        run = started
+        _openPort.value = started.port
+        started.scope.launch {
+            try {
+                acceptAll(started)
+            } finally {
+                // Nobody can connect anymore, whatever the reason. The next start makes a new one.
+                stop(started)
+            }
+        }
+        started.scope.launch { phones.phones.collect { dropRemoved() } }
+    }
+
+    fun stop() {
+        run?.let(::stop)
+    }
+
+    @Synchronized
+    private fun stop(stopped: Run) {
+        if (run !== stopped) return
+        synchronized(lock) {
+            run = null
+            invite = null
+            connections.clear()
+            showConnected()
+            _openPort.value = null
+        }
+        stopped.socket.close()
+        stopped.scope.cancel()
+    }
+
+    /**
+     * A new code, for five minutes and one phone. The one before stops working. Null while stopped.
+     *
+     * @param forSetup the phone asks at once what to send
+     */
+    fun invite(forSetup: Boolean = false): LinkInvite? {
+        val new = Invite(
+            code = SecureRandom().nextInt(1_000_000).toString().padStart(6, '0'),
+            secret = newLinkSecret(),
+            until = clock.now() + CODE_LIFETIME,
+        )
+        val now = synchronized(lock) { run?.also { invite = new } } ?: return null
+        return LinkInvite(now.address, now.port, now.tvId, tvName, new.code, new.secret, forSetup)
+    }
+
+    /** Doesn't wait for the phones. Without [phoneId], it goes to all of them. */
+    suspend fun send(message: LinkMessage, phoneId: String? = null) {
+        val to = synchronized(lock) { connections.values.filter { phoneId == null || it.phone.id == phoneId } }
+        to.forEach { if (it.waiting.trySend(message).isFailure) drop(it) }
+    }
+
+    // region Strangers
+
+    private suspend fun acceptAll(run: Run) {
+        while (true) {
+            val stranger = try {
+                Stranger(run.socket.accept())
+            } catch (_: IOException) {
+                if (run.socket.isClosed) return
+                // Such as too many open files
+                delay(100.milliseconds)
+                continue
+            }
+            val tooMany = synchronized(lock) {
+                strangers += stranger
+                if (strangers.size > MAX_STRANGERS) strangers.firstOfMost { it.address }.also { strangers -= it } else null
+            }
+            tooMany?.socket?.cut()
+            run.scope.launch { serve(run, stranger) }.invokeOnCompletion {
+                synchronized(lock) { strangers -= stranger }
+                stranger.socket.cut()
+            }
+        }
+    }
+
+    private suspend fun serve(run: Run, stranger: Stranger) {
+        var link: LinkSocket? = null
+        try {
+            val guest = withTimeoutOrNull(patience) {
+                LinkSocket.accept(stranger.socket, Dispatchers.IO + quietly, silence = pingEvery * 3)?.let {
+                    link = it
+                    letIn(it)
+                }
+            }
+            if (guest != null) talk(run, stranger, link!!, guest)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Mostly somebody who left, or doesn't speak HTTP
+            Log.d(TAG, "Connection ended: ${e::class.simpleName}")
+        } finally {
+            withContext(NonCancellable) { link?.finish() }
+        }
+    }
+
+    /** Null if there is no reason to let them in. */
+    private suspend fun letIn(link: LinkSocket): Guest? {
+        var invited: Invite? = null
+        var known: LinkedPhone? = null
+        val opened = openAsTv(link) { phoneId, pairing ->
+            if (pairing) {
+                invited = synchronized(lock) { usableInvite() }
+                invited?.let { TvAnswer.Accept(pairingKey(it.secret)) } ?: TvAnswer.Refuse(LinkRefusal.CodeExpired)
+            } else {
+                known = phones.find(phoneId)
+                known?.let { TvAnswer.Accept(loginKey(it.secret, it.token)) } ?: TvAnswer.Refuse(LinkRefusal.NotPaired)
+            }
+        } as? OpenResult.Open ?: return null
+
+        // Only somebody with the key gets this far
+        val first = opened.channel.incoming.firstOrNull()
+        val invite = invited
+        return when {
+            first is PairRequest && invite != null && useUp(invite, first.code) ->
+                link(LinkedPhone(opened.phoneId, cleanName(first.phoneName), newLinkSecret(), invite.secret, clock.now().toEpochMilliseconds()), opened.channel)
+
+            first is Login -> known?.takeIf { isSame(first.token, it.token) && opened.channel.send(Welcome(tvName)) }
+            else -> null
+        }?.let { Guest(it, opened.channel, takesBackups = (first as? Login)?.takesBackups ?: (first as PairRequest).takesBackups) }
+    }
+
+    /** Null if the phone didn't get its token. Then it isn't linked either. */
+    private suspend fun link(phone: LinkedPhone, channel: LinkChannel): LinkedPhone? {
+        val before = phones.find(phone.id)
+        var isWelcome = false
+        try {
+            phones.add(phone)
+            isWelcome = channel.send(Welcome(tvName, phone.token))
+        } finally {
+            if (!isWelcome) withContext(NonCancellable) { phones.undo(phone, before) }
+        }
+        return phone.takeIf { isWelcome }
+    }
+
+    /** Drops one that has run out, so that [hasInvite] tells. Needs the [lock]. */
+    private fun usableInvite(): Invite? {
+        if (invite?.let { clock.now() >= it.until } == true) invite = null
+        return invite
+    }
+
+    private fun useUp(invite: Invite, code: String): Boolean = synchronized(lock) {
+        when {
+            // Replaced, or used by a phone that was faster
+            usableInvite() !== invite -> false
+            isSame(code, invite.code) -> true.also { this.invite = null }
+            else -> false.also { if (++invite.wrongCodes >= MAX_WRONG_CODES) this.invite = null }
+        }
+    }
+
+    /** Takes as long for a wrong one as for the right one, so nobody can find it letter by letter. */
+    private fun isSame(one: String, other: String) = MessageDigest.isEqual(one.toByteArray(), other.toByteArray())
+
+    private fun cleanName(name: String) = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).ifEmpty { "Phone" }
+
+    // endregion
+
+    // region Phones that are let in
+
+    private suspend fun talk(run: Run, stranger: Stranger, link: LinkSocket, guest: Guest) {
+        val connection = Connection(guest.phone, guest.takesBackups, currentCoroutineContext().job)
+        val older = synchronized(lock) {
+            if (this.run !== run) return
+            strangers -= stranger
+            connections.put(guest.phone.id, connection).also { showConnected() }
+        }
+        older?.job?.cancel()
+        // Not children of this one: a send that is stuck only ends when the connection does
+        val helpers = listOf(
+            run.scope.launch { for (message in connection.waiting) if (!pass(message, guest.channel)) break },
+            run.scope.launch {
+                while (true) {
+                    delay(pingEvery)
+                    link.ping()
+                }
+            },
+        )
+        try {
+            // It may have been removed since its login
+            if (!isLinked(guest.phone)) return
+            _joined.tryEmit(guest.phone.id)
+            guest.channel.incoming.collect { message ->
+                if (message !is PairRequest && message !is Login) _messages.emit(FromPhone(guest.phone.id, message))
+            }
+        } finally {
+            helpers.forEach(Job::cancel)
+            forget(connection)
+            guest.channel.close()
+        }
+    }
+
+    private suspend fun pass(message: LinkMessage, channel: LinkChannel): Boolean = try {
+        channel.send(message)
+    } catch (e: IllegalArgumentException) {
+        Log.e(TAG, "A ${message::class.simpleName} can't be sent", e)
+        true
+    }
+
+    private suspend fun isLinked(phone: LinkedPhone) = phones.find(phone.id)?.token == phone.token
+
+    private suspend fun dropRemoved() {
+        synchronized(lock) { connections.values.toList() }.filterNot { isLinked(it.phone) }.forEach(::drop)
+    }
+
+    private fun drop(connection: Connection) {
+        forget(connection)
+        connection.job.cancel()
+    }
+
+    private fun forget(connection: Connection) = synchronized(lock) {
+        // A newer connection of the same phone stays
+        if (connections.remove(connection.phone.id, connection)) showConnected()
+    }
+
+    /** Needs the [lock]. */
+    private fun showConnected() {
+        _connected.value = connections.keys.toSet()
+        _takeBackups.value = connections.values.filter { it.takesBackups }.mapTo(mutableSetOf()) { it.phone.id }
+    }
+
+    // endregion
+
+    private companion object {
+        /** What goes wrong in one connection must not end the app. The connection ends by itself. */
+        val quietly = CoroutineExceptionHandler { _, e -> Log.w(TAG, "Connection failed: ${e::class.simpleName}") }
+    }
+}
+
+/** The first of those that share a [key] with the most others. */
+internal fun <T, K> List<T>.firstOfMost(key: (T) -> K): T = groupBy(key).values.maxBy { it.size }.first()

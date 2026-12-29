@@ -300,7 +300,7 @@ class DetailsViewModelTest {
     }
 
     private val controlled = ControlledService()
-    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
 
     private val crashReporter = FakeCrashReporter()
 
@@ -957,6 +957,25 @@ class DetailsViewModelTest {
         withContext(Dispatchers.Main) { vm.setAutoSearchOnError(true) }
         awaitCondition { vm.searchDone() }
         assertEquals(2, searches.get())
+    }
+
+    @Test
+    fun searchingOnRequestLeavesTheSettingOff() = runTest {
+        val searches = AtomicInteger(0)
+        val settings = createTestNewSettingsHandling()
+        val vm = searchViewModel(
+            false,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { searches.incrementAndGet(); listOf("Example") }),
+            settings = settings,
+        )
+        awaitCondition { vm.currentState is DetailState.Error }
+
+        withContext(Dispatchers.Main) { vm.searchOtherSources() }
+
+        awaitCondition { vm.searchDone() }
+        assertEquals(1, searches.get())
+        assertFalse(settings.detailsErrorAutoSearch.get())
     }
 
     @Test

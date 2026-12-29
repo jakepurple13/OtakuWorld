@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -73,7 +74,7 @@ import otakuworld.kmpuiviews.generated.resources.release_notes_retry
 import otakuworld.kmpuiviews.generated.resources.release_notes_tab_all
 import otakuworld.kmpuiviews.generated.resources.release_notes_unreleased
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReleaseNotesDetailScreen(
     version: String,

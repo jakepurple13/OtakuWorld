@@ -54,6 +54,7 @@ jobs:
       mangaworld_desktop: ${{ steps.affected.outputs.mangaworld_desktop }}
       animeworld: ${{ steps.affected.outputs.animeworld }}
       animeworld_desktop: ${{ steps.affected.outputs.animeworld_desktop }}
+      animeworldtv: ${{ steps.affected.outputs.animeworldtv }}
       novelworld: ${{ steps.affected.outputs.novelworld }}
       novelworld_desktop: ${{ steps.affected.outputs.novelworld_desktop }}
       mangaworld_ios: ${{ steps.affected.outputs.mangaworld_ios }}
@@ -134,10 +135,13 @@ jobs:
     with:
       ALL_OS: false
 
-  #  animeworldtv:
-  #    uses: ./.github/workflows/animeworldtv_build.yaml
-  #    if: github.event.inputs.build_animeworldtv == 'true' || github.event_name == 'pull_request'
-  #    secrets: inherit # pass all secrets
+  animeworldtv:
+    needs: changes
+    uses: ./.github/workflows/animeworldtv_build.yaml
+    if: ${{ !cancelled() && (github.event.inputs.build_animeworldtv == 'true' || needs.changes.outputs.animeworldtv == 'true') }}
+    secrets: inherit # pass all secrets
+    with:
+      NO_FIREBASE_ONLY: true
 
   novelworld:
     needs: changes

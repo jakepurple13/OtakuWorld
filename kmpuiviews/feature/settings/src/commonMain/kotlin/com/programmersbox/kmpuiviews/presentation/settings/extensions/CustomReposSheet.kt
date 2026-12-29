@@ -487,13 +487,13 @@ private fun Detail(status: CustomRepoStatus, catalogNames: List<String>, install
     }
 }
 
-private fun unsupportedText(names: List<String>): String {
+fun unsupportedText(names: List<String>): String {
     val readers = if (names.size > 1) "Neither ${names.joinToString(" nor ")} can" else "${names.firstOrNull().orEmpty()} can't"
     return "$readers read this link. Supported: ${names.joinToString(", ")}."
 }
 
 /** First line, at most 120 chars ("…" when cut), without a trailing period. */
-private fun shortMessage(message: String): String {
+fun shortMessage(message: String): String {
     val line = message.lineSequence().first().trim()
     val cut = if (line.length > 120) line.take(120) + "…" else line
     return cut.trimEnd('.')

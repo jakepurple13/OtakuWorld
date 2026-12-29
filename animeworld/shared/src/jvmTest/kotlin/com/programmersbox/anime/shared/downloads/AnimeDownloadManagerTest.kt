@@ -37,7 +37,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import com.programmersbox.anime.shared.cast.SubtitleFormat as VttSource
 
 class AnimeDownloadManagerTest {
     private lateinit var server: MockWebServer
@@ -200,7 +199,7 @@ class AnimeDownloadManagerTest {
         awaitQueue { it.isEmpty() }
 
         assertEquals(vtt, File(showDir, "Ep 1.0.English.vtt").readText())
-        assertEquals(toWebVtt(srt, VttSource.Srt), File(showDir, "Ep 1.1.Spanish.vtt").readText())
+        assertEquals(toWebVtt(srt, SubtitleFormat.Srt), File(showDir, "Ep 1.1.Spanish.vtt").readText())
         val entries = Json.decodeFromString<List<SidecarEntry>>(File(showDir, sidecarIndexName("Ep 1")).readText())
         assertEquals(
             listOf(

@@ -39,6 +39,7 @@ nav = [
   { "Set up" = [
     { "Setup overview" = "setup/index.md" },
     { "AnimeWorld" = "setup/animeworld.md" },
+    { "AnimeWorld TV" = "setup/animeworld-tv.md" },
     { "MangaWorld" = "setup/mangaworld.md" },
     { "NovelWorld" = "setup/novelworld.md" },
     { "OtakuWorld" = "setup/otakuworld.md" },

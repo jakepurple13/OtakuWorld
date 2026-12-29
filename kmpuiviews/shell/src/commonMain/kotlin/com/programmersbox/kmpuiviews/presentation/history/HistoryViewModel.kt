@@ -176,14 +176,22 @@ class HistoryViewModel(
         clearSelection()
         resetSearchAndFilter()
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { dao.deleteAllRecentHistory() }
+            withContext(Dispatchers.IO) {
+                dao.deleteAllRecentHistory()
+                dao.deleteAllContinueWatching()
+            }
             pending.clear()
             analytics.log(HistoryCleared(HistoryCleared.ALL))
         }
     }
 
     private suspend fun delete(batch: PendingRemoval) {
-        withContext(Dispatchers.IO) { batch.items.forEach { dao.deleteRecent(it) } }
+        withContext(Dispatchers.IO) {
+            batch.items.forEach {
+                dao.deleteRecent(it)
+                dao.deleteContinueWatching(it.url)
+            }
+        }
     }
 
     private fun resetFilterIfEmpty() {

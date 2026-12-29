@@ -87,10 +87,17 @@ class GlobalSearchViewModel(
         val query = text.trim()
         if (query.isEmpty()) return
         searchText.setTextAndPlaceCursorAtEnd(query)
+        addToRecent(query)
+        session.search(query)
+    }
+
+    /** Adds [text] to the recent searches without searching it. Does nothing when it is blank. */
+    fun addToRecent(text: String) {
+        val query = text.trim()
+        if (query.isEmpty()) return
         viewModelScope.launch {
             historyDao.insertHistory(HistoryItem(time = Clock.System.now().toEpochMilliseconds(), searchText = query))
         }
-        session.search(query)
     }
 
     fun deleteRecent(item: HistoryItem) {

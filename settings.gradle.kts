@@ -77,7 +77,7 @@ include(
     ":animeworld",
     ":mangaworld",
     ":novelworld",
-    //":animeworldtv",
+    ":animeworldtv",
     ":sharedutils",
     ":source_utilities",
     //":imageloader",

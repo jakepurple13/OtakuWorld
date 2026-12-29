@@ -28,8 +28,10 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
-actual class DownloadAndInstaller(
+actual open class DownloadAndInstaller(
     private val context: Context,
     private val packageInstallEngine: PackageInstallEngine,
     private val installStatusRepository: InstallStatusRepository,
@@ -136,6 +138,11 @@ actual class DownloadAndInstaller(
 
             val localFile = withContext(Dispatchers.IO) { resolveLocalFile(file) }
 
+            if (!withContext(Dispatchers.IO) { mayInstall(localFile) }) {
+                emit(DownloadAndInstallStatus.Cancelled)
+                return@flow
+            }
+
             sessionId = withContext(Dispatchers.IO) {
                 runCatching { packageInstallEngine.commit(localFile) }
             }
@@ -168,6 +175,21 @@ actual class DownloadAndInstaller(
                 }
             }
         }
+    }
+
+    /**
+     * Whether [file] may be installed now. Asked before the install begins, and again before Android's prompt opens. If not, the
+     * install counts as cancelled, and the file stays.
+     */
+    open fun mayInstall(file: File): Boolean = true
+
+    /** How long the install of an extension waits for an answer to Android's prompt. The ones queued behind it wait as long. */
+    open val unansweredAfter: Duration = 3.minutes
+
+    /** Opens Android's prompt for the install from [url] again, for example after the user left it with the home button. */
+    fun showPrompt(url: String) {
+        val prompt = installStatusRepository.prompt("${url.toUri().lastPathSegment}.apk") ?: return
+        runCatching { context.startActivity(prompt) }.onFailure { it.printStackTrace() }
     }
 
     private fun resolveLocalFile(file: PlatformFile): File =

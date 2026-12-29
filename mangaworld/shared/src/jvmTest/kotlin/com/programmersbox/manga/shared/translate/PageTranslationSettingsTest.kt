@@ -114,7 +114,7 @@ class PageTranslationSettingsTest {
         }
     }
 
-    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     private val notifier = DefaultInAppNotifier(notifierScope)
     private fun banners() = notifier.banners.value.map { it.title }
 

@@ -59,7 +59,7 @@ class TranslationViewModelTest {
         ),
     )
 
-    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
 
     private fun viewModel(handler: FakeTranslationModelHandler) =
         TranslationViewModel(handler, settings, notifier)

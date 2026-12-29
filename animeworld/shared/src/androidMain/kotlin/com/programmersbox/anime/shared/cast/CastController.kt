@@ -19,6 +19,7 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,18 +56,27 @@ data class CastRequest(
     val startPositionMs: Long,
     val localFile: File? = null,
     val subtitleOrigin: String = "source",
+    val itemUrl: String? = null,
+    val episodeUrl: String? = null,
+    val source: String? = null,
 )
+
+/** A downloaded episode only knows from its [sidecar] which one it is. */
+fun CastRequest.about(sidecar: DownloadSidecar?) =
+    copy(itemUrl = sidecar?.itemUrl, episodeUrl = sidecar?.chapterUrl, source = sidecar?.source)
 
 sealed interface CastResult {
     data object Started : CastResult
     data object Unsupported : CastResult
     data object NoWifi : CastResult
+    /** The user stopped it, and needs no message. */
+    data object Cancelled : CastResult
     data class Failed(val message: String) : CastResult
 }
 
-/** Toast text for a result that did not start casting; null for [CastResult.Started]. */
+/** Toast text for a result that did not start casting; null for one that did, or that the user stopped. */
 fun CastResult.errorMessage(): String? = when (this) {
-    CastResult.Started -> null
+    CastResult.Started, CastResult.Cancelled -> null
     CastResult.Unsupported -> "This episode can't be cast"
     CastResult.NoWifi -> "Connect to the same Wi-Fi as your TV"
     is CastResult.Failed -> "Couldn't cast: $message"
@@ -78,14 +88,14 @@ class CastController(
     private val server: CastMediaServer,
     private val subtitleSettings: SubtitleSettingsRepository,
     private val scope: CoroutineScope,
-) {
+) : RemotePlayer {
     private class LoadedTrack(val track: CastTrack, val cues: List<VttCue>)
 
     private val appContext = context.applicationContext
     private val _state = MutableStateFlow(CastUiState())
 
     /** Reading this lazily initializes the [CastContext] (on the main thread). */
-    val state: StateFlow<CastUiState>
+    override val state: StateFlow<CastUiState>
         get() {
             if (!initialized) scope.launch { castContext() }
             return _state
@@ -102,7 +112,7 @@ class CastController(
     private val _playbackErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
     /** One message each time the receiver stops on a playback error after the load succeeded. */
-    val playbackErrors: SharedFlow<String> = _playbackErrors
+    override val playbackErrors: SharedFlow<String> = _playbackErrors
 
     private val mediaCallback = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() = publishStatus()
@@ -179,7 +189,7 @@ class CastController(
         styleJob?.cancel()
         styleJob = null
         server.stop()
-        CastSessionService.stop(appContext)
+        CastSessionService.stop(appContext, this)
         _state.update { reduce(it, CastEvent.Disconnected) }
     }
 
@@ -188,7 +198,7 @@ class CastController(
         client.removeProgressListener(progressListener)
     }
 
-    suspend fun cast(request: CastRequest): CastResult {
+    override suspend fun cast(request: CastRequest): CastResult {
         castContext() ?: return CastResult.Failed("Google Play services unavailable")
         if (castCompatibility(request.url, request.mimeType) == CastCompat.Blocked) return CastResult.Unsupported
         val current = session?.takeIf { it.isConnected } ?: return CastResult.Failed("No cast device connected")
@@ -257,7 +267,7 @@ class CastController(
                 return@withContext CastResult.Failed(error)
             }
             client.setTextTrackStyle(style)
-            CastSessionService.start(appContext, current.castDevice?.friendlyName.orEmpty())
+            CastSessionService.start(appContext, current.castDevice?.friendlyName.orEmpty(), this@CastController)
             publishStatus()
             CastResult.Started
         }
@@ -265,27 +275,27 @@ class CastController(
 
     private fun client(): RemoteMediaClient? = session?.remoteMediaClient
 
-    fun togglePlay() {
+    override fun togglePlay() {
         client()?.togglePlayback()
     }
 
-    fun seekBy(deltaMs: Long) {
+    override fun seekBy(deltaMs: Long) {
         val client = client() ?: return
         seekTo(client.approximateStreamPosition + deltaMs)
     }
 
-    fun seekTo(ms: Long) {
+    override fun seekTo(ms: Long) {
         val client = client() ?: return
         val max = client.streamDuration.takeIf { it > 0 } ?: Long.MAX_VALUE
         client.seek(MediaSeekOptions.Builder().setPosition(ms.coerceIn(0, max)).build())
     }
 
     /** Selects subtitle track [id]; null turns subtitles off. */
-    fun selectTrack(id: Long?) {
+    override fun selectTrack(id: Long?) {
         client()?.setActiveMediaTracks(id?.let { longArrayOf(it) } ?: LongArray(0))
     }
 
-    fun setVolume(v: Float) {
+    override fun setVolume(v: Float) {
         val current = session ?: return
         try {
             current.volume = v.coerceIn(0f, 1f).toDouble()
@@ -297,7 +307,7 @@ class CastController(
     }
 
     /** Stops playback on the receiver and ends the session; teardown happens in the session listener. */
-    fun stop() {
+    override fun stop() {
         castContext?.sessionManager?.endCurrentSession(true)
     }
 

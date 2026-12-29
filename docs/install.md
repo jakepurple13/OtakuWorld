@@ -30,12 +30,28 @@ you'll end up with two copies that don't share favorites.
 
 **How to install an APK**
 
+For a TV, see [Android TV and Google TV](#android-tv-and-google-tv).
+
 1. Download the `.apk` file on your phone.
 2. Open it from your notifications or your Downloads folder.
 3. If Android says it blocked the install, tap **Settings** and turn on **Allow from this
    source** for your browser or file manager. Go back and tap **Install**.
 4. To update later, install the newer APK over the old one. Your data stays. The app also tells
    you when a new version is out.
+
+## Android TV and Google TV
+
+AnimeWorld has its own app for TVs with Android 9 or newer. MangaWorld and NovelWorld don't.
+
+| File                                    | Pick this if…                                                                                          |
+|-----------------------------------------|--------------------------------------------------------------------------------------------------------|
+| `animeworldtv-release.apk`              | You're not sure. This is the normal version with every feature.                                        |
+| `animeworldtv-no-firebase-release.apk`  | You want an app that never sends anything to Google. It can't translate descriptions.                  |
+
+The `animeworld-…` files are for phones and tablets. Don't use them on a TV.
+
+You can install the file with the Downloader app, a USB drive, or `adb`. See
+[Install it](setup/animeworld-tv.md#install-it) on the AnimeWorld TV page.
 
 ## iPhone and iPad
 

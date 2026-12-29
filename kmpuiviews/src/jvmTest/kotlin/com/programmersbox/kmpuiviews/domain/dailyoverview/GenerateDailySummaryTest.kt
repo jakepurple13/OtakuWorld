@@ -70,6 +70,13 @@ class GenerateDailySummaryTest {
     }
 
     @Test
+    fun `a cache that may name a hidden title is not used`() = runTest {
+        settings.cache(DailySummary(day, SummaryEngineId.Local, "Cached"))
+        assertNull(settings.cachedFor(facts().copy(hidesTitles = true)))
+        assertEquals("Hello world", run(FakeEngine(), facts().copy(hidesTitles = true)).text)
+    }
+
+    @Test
     fun `cache for another date is ignored`() = runTest {
         settings.cache(DailySummary(LocalDate(2026, 11, 9), SummaryEngineId.Local, "Stale"))
         val engine = FakeEngine()

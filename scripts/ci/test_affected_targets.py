@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import affected_targets as at  # noqa: E402
 
 GRAPH = at.Graph(json.loads(at.DEFAULT_GRAPH.read_text()))
-ANDROID = {"mangaworld", "animeworld", "novelworld"}
+ANDROID = {"mangaworld", "animeworld", "animeworldtv", "novelworld"}
 DESKTOP = {"mangaworld_desktop", "animeworld_desktop", "novelworld_desktop"}
 IOS = {"mangaworld_ios", "animeworld_ios", "novelworld_ios"}
 
@@ -39,6 +39,24 @@ class AffectedTargetsTest(unittest.TestCase):
     def test_mangaworld_shared_builds_every_mangaworld(self):
         r = run("mangaworld/shared/src/commonMain/kotlin/Reader.kt")
         self.assertEqual(r.targets, {"mangaworld", "mangaworld_desktop", "mangaworld_ios"})
+
+    def test_animeworldtv_only(self):
+        r = run("animeworldtv/src/main/java/com/programmersbox/animeworldtv/MainActivity.kt")
+        self.assertEqual(r.targets, {"animeworldtv"})
+        self.assertFalse(r.full)
+        self.assertEqual(at.outputs(r, GRAPH)["ios"], "false")  # no macOS job
+        self.assertEqual(run("animeworldtv/proguard-rules.pro").targets, {"animeworldtv"})
+        self.assertEqual(run("animeworldtv/src/test/java/HomeTest.kt").targets, set())
+
+    def test_animeworld_shared_builds_the_tv_too(self):
+        r = run("animeworld/shared/src/androidMain/kotlin/com/programmersbox/anime/shared/link/TvLink.kt")
+        self.assertEqual(r.targets, {"animeworld", "animeworldtv"})
+        r = run("animeworld/shared/src/commonMain/kotlin/Player.kt")
+        self.assertEqual(r.targets, {"animeworld", "animeworldtv", "animeworld_desktop", "animeworld_ios"})
+
+    def test_other_apps_do_not_build_the_tv(self):
+        self.assertEqual(run("animeworld/src/main/java/com/programmersbox/animeworld/GenericAnime.kt").targets, {"animeworld"})
+        self.assertNotIn("animeworldtv", run("mangaworld/shared/src/commonMain/kotlin/Reader.kt").targets)
 
     def test_kmpuiviews_android_builds_android_apps_only(self):
         r = run("kmpuiviews/src/androidMain/kotlin/Repo.android.kt")
@@ -78,7 +96,7 @@ class AffectedTargetsTest(unittest.TestCase):
 
     def test_anime_extension_runtime(self):
         r = run("source_utilities/aniyomi/src/commonMain/kotlin/Loader.kt")
-        self.assertEqual(r.targets, {"animeworld", "animeworld_desktop"})  # not on the iOS app's classpath
+        self.assertEqual(r.targets, {"animeworld", "animeworldtv", "animeworld_desktop"})  # not on the iOS app's classpath
         self.assertIn(":source_utilities:aniyomi:testAndroidHostTest", r.tests)
 
     def test_test_only_change_builds_no_apps(self):
@@ -104,12 +122,13 @@ class AffectedTargetsTest(unittest.TestCase):
     def test_workflow_recipe_builds_its_target(self):
         r = run(".github/workflows/novelworld_desktop_build.yaml")
         self.assertEqual(r.targets, {"novelworld_desktop"})
+        self.assertEqual(run(".github/workflows/animeworldtv_build.yaml").targets, {"animeworldtv"})
         r = run(".github/workflows/unit_tests.yaml")
         self.assertEqual(r.tests, {at.FULL_TEST_TASKS})
         self.assertEqual(r.ios_tests, set())
 
     def test_ignored_and_unbuilt_paths_do_nothing(self):
-        r = run("README.md", "docs/guide/setup.md", "misc/icon.png", "animeworldtv/src/main/Foo.kt",
+        r = run("README.md", "docs/guide/setup.md", "misc/icon.png", "app/src/main/Foo.kt",
                 "renovate.json", "mangaworld/src/androidTest/java/ExampleTest.kt")
         self.assertEqual(r.targets, set())
         self.assertEqual(r.tests - {":navgraph:jvmTest"}, set())

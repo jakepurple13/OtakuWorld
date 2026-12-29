@@ -9,7 +9,7 @@ affect.
 |--------------------------------------|----------------------------------------------|------------------------------------------------------|-------------------------|
 | PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop, iOS simulator) | Only affected test tasks |
 | Manual run of `build_check.yaml`     | `build_check.yaml`                           | Apps whose checkbox is ticked                        | None                    |
-| Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                              | All                     |
+| Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                               | All                     |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
 Pushes to `develop`, nightlies and `vX.Y.Z` tags also build the iOS IPAs. See [iOS IPAs](#ios-ipas).
@@ -33,12 +33,14 @@ change in `mihonsupport`, `aniyomi` or `cloudstream` starts no macOS job.
 | `mangaworld/desktop/src/jvmMain/…`                 | MangaWorld Desktop                                       |
 | `mangaworld/shared/src/commonMain/…`               | MangaWorld Android, Desktop and iOS                      |
 | `mangaworld/shared/src/iosMain/…`                  | MangaWorld iOS                                           |
+| `animeworldtv/src/main/…`                          | AnimeWorld TV                                            |
+| `animeworld/shared/src/androidMain/…`              | AnimeWorld Android and AnimeWorld TV                     |
 | `iosApp/…`, `scripts/ios/…`                        | All three iOS apps, no Gradle tests                      |
 | `.github/scripts/upload-ios-assets.sh`             | No apps; the iOS script tests only                       |
-| `kmpuiviews/src/androidMain/…`                     | All three Android apps                                   |
+| `kmpuiviews/src/androidMain/…`                     | All four Android apps (TV too)                           |
 | `kmpuiviews/src/httpMain/…`                        | All three Desktop apps (`httpMain` only feeds `jvmMain`) |
-| `kmpuiviews/src/deviceMain/…`                      | All three Android and all three iOS apps                 |
-| `kmpuiviews/src/commonMain/…`                      | All nine app targets                                     |
+| `kmpuiviews/src/deviceMain/…`                      | All four Android and all three iOS apps                  |
+| `kmpuiviews/src/commonMain/…`                      | All ten app targets                                      |
 | `mihonsupport/src/jvmTest/…`                       | No apps; `:mihonsupport:jvmTest` only                    |
 | `datastore/src/iosTest/…`                          | No apps; `:datastore:iosSimulatorArm64Test` only         |
 | `buildSrc/**`, `gradle/**`, any `*.gradle.kts`     | Everything, all tests                                    |
@@ -116,6 +118,7 @@ mangaworld/shared/src/commonMain/kotlin/Reader.kt: :mangaworld:shared (android, 
 animeworld=false
 animeworld_desktop=false
 animeworld_ios=false
+animeworldtv=false
 mangaworld=true
 mangaworld_desktop=true
 mangaworld_ios=true
@@ -148,7 +151,7 @@ Pass either `--base` or `--files`.
 
 | Key                                                        | Values                                              | Used by                      |
 |------------------------------------------------------------|-----------------------------------------------------|------------------------------|
-| `mangaworld`, `animeworld`, `novelworld`                   | `true` / `false`                                    | Android build jobs           |
+| `mangaworld`, `animeworld`, `animeworldtv`, `novelworld`   | `true` / `false`                                    | Android build jobs           |
 | `mangaworld_desktop`, `animeworld_desktop`, `novelworld_desktop` | `true` / `false`                              | Desktop build jobs           |
 | `mangaworld_ios`, `animeworld_ios`, `novelworld_ios`       | `true` / `false`                                    | `ios` job (`APPS` input)     |
 | `ios`                                                      | `true` / `false`                                    | Whether the `ios` job runs   |
@@ -174,6 +177,14 @@ python3 scripts/ci/affected_targets.py --base 474ea379d --head HEAD
 python3 scripts/ci/test_affected_targets.py
 ```
 
+## AnimeWorld TV
+
+`animeworldtv_build.yaml` builds the `full` flavor only if the secret `ANIME_SERVICES_TWO` has a client for
+`com.programmersbox.animeworldtv`. Without one it builds `noFirebase` only, and says so in its summary.
+
+A nightly or a release waits for this job but doesn't need it: if it fails, the other apps are released without the TV
+app. The TV app's unit tests are Android ones (`:animeworldtv:testNoFirebaseDebugUnitTest`), which CI doesn't run.
+
 ## Rules
 
 The script checks each changed file against these in order. The first match wins.
@@ -189,7 +200,7 @@ The script checks each changed file against these in order. The first match wins
 | `.github/scripts/upload-ios-assets.sh`                                                 | iOS script tests only (`ios_scripts`), no app |
 | A module's `.gitignore`                                                                | Ignored                               |
 | A file inside a module                                                                 | Classified by source set (below)      |
-| Anything else (root files, `app/`, `animeworldtv/`)                                    | Ignored: CI doesn't build them        |
+| Anything else (root files, `app/`)                                                     | Ignored: CI doesn't build them        |
 
 Inside a module, the source set decides:
 

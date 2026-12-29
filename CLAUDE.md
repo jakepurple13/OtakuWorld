@@ -22,6 +22,7 @@ extension loader system.
 ./gradlew :mangaworld:assembleNoFirebaseDebug
 ./gradlew :animeworld:assembleNoFirebaseDebug
 ./gradlew :novelworld:assembleNoFirebaseDebug
+./gradlew :animeworldtv:assembleNoFirebaseDebug
 
 # Build the desktop app
 ./gradlew :mangaworld:desktop:run
@@ -112,6 +113,7 @@ Flavor-specific Firebase utility implementations live in
 | `mangaworld:ios`, `animeworld:ios`, `novelworld:ios` | iOS app modules (only with `otaku.includeIos`): `PlatformGenericInfo`, Koin module, root view controller. Shared startup is in `kmpuiviews/shell/src/iosMain` |
 | `iosApp/`                 | Xcode project, one target and scheme per app (not a Gradle module)                                                              |
 | `animeworld`              | AnimeWorld Android app                                                                                                          |
+| `animeworldtv`            | AnimeWorld Android TV app: Compose for TV screens over the shared code, `GenericAnimeTv` implementation                          |
 | `novelworld`              | NovelWorld Android app                                                                                                          |
 | `novelworld:shared`       | Shared novel reader UI (KMP)                                                                                                    |
 | `app`                     | OtakuWorld companion/manager app                                                                                                |

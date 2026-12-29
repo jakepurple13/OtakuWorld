@@ -46,6 +46,8 @@ class ModelDownloader(
     private val models: LocalModels,
     private val health: ModelHealthStore,
     private val usableSpace: (File) -> Long = { it.usableSpace },
+    /** What has to stay free after the download. */
+    private val headroomBytes: Long = ModelImporter.HEADROOM_BYTES,
 ) {
     private class DownloadFailed(val reason: DownloadError) : Exception(reason.name)
 
@@ -120,7 +122,7 @@ class ModelDownloader(
         if (part.length() == spec.sizeBytes) return
         // The check writes the weight cache of the mode it starts in
         val cache = spec.cacheBytes[startingHealth(spec.id).mode] ?: 0
-        val needed = spec.sizeBytes - part.length() + cache + ModelImporter.HEADROOM_BYTES
+        val needed = spec.sizeBytes - part.length() + cache + headroomBytes
         if (usableSpace(downloadDir) < needed) throw DownloadFailed(DownloadError.NoSpace)
         onState(DownloadState.Running(part.length(), spec.sizeBytes))
         try {

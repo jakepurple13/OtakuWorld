@@ -15,6 +15,7 @@ import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.presentation.HomeNav
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.SetupRepository
@@ -78,6 +79,7 @@ class OtakuIosApp(private val setup: IosAppSetup) {
         koin = startKoin {
             modules(
                 kmpModule,
+                buildKmpGraph(),
                 noOpTelemetryModule(printToConsole = setup.isDebug),
                 module {
                     single { AppConfig(setup.appName, BuildType.NoFirebase, setup.isDebug) }

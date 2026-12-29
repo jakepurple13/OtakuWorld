@@ -15,6 +15,7 @@ import com.programmersbox.kmpuiviews.releasenotes.ChangelogApp
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogEntry
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogPlatform
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogText
+import com.programmersbox.kmpuiviews.utils.InstallPermission
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import kotlin.test.Test
 import kotlin.test.assertEquals

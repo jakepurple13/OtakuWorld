@@ -132,7 +132,6 @@ import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
-import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
@@ -174,7 +173,6 @@ import org.koin.core.parameter.parametersOf
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.details_error_auto_search_menu
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
-import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import otakuworld.kmpuiviews.generated.resources.view_source_in_browser
 import otakuworld.kmpuiviews.generated.resources.uc_share
@@ -337,26 +335,7 @@ private fun DetailsScreenInternal(
                 is DetailState.Success -> {
                     val infoModel = target.info
 
-                    suspend fun insertRecent() {
-                        if (
-                            favoritesRepository.isIncognito(infoModel.source.serviceName) ||
-                            favoritesRepository.isIncognito(infoModel.url)
-                        ) return
-
-                        historyDao.insertRecentlyViewed(
-                            RecentModel(
-                                title = infoModel.title,
-                                url = infoModel.url,
-                                imageUrl = infoModel.imageUrl,
-                                description = infoModel.description,
-                                source = infoModel.source.serviceName,
-                                timestamp = Clock.System.now().toEpochMilliseconds()
-                            )
-                        )
-
-                        val save = dataStoreHandling.historySave.get()
-                        if (save != -1) historyDao.removeOldData(save)
-                    }
+                    suspend fun insertRecent() = historyDao.saveRecentlyViewed(infoModel, favoritesRepository, dataStoreHandling)
 
                     DetailContent(
                         dao = dao,

@@ -29,6 +29,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
+import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.AndroidLogger
@@ -99,7 +100,7 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
 
         get<TelemetryController>().start(GlobalScope)
 
-        GlobalScope.launch(Dispatchers.IO) {
+        if (startsAi) GlobalScope.launch(Dispatchers.IO) {
             get<AiSettingsMigration>().ensureRun()
             get<LocalModels>().start()
             // Creating it deletes what an import left when it ended the app
@@ -129,15 +130,15 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         shortcutSetup()
 
         val activityRepository = get<ActivityRepository>()
-        val localModelRunner = get<LocalModelRunner>()
+        val localModelRunner = if (startsAi) get<LocalModelRunner>() else null
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                localModelRunner.setBackground(false)
+                localModelRunner?.setBackground(false)
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                localModelRunner.setBackground(true)
+                localModelRunner?.setBackground(true)
                 GlobalScope.launch(Dispatchers.IO) { activityRepository.onActivityStop() }
             }
         })
@@ -161,7 +162,7 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         super.onTrimMemory(level)
         // TRIM_MEMORY_UI_HIDDEN only means the app left the screen, which onStop covers.
         // A running answer finishes first.
-        if (level != TRIM_MEMORY_UI_HIDDEN) GlobalScope.launch { get<LocalModelRunner>().unload() }
+        if (level != TRIM_MEMORY_UI_HIDDEN && startsAi) GlobalScope.launch { get<LocalModelRunner>().unload() }
     }
 
     abstract val isDebug: Boolean
@@ -178,7 +179,7 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
             workManagerFactory()
             loadKoinModules(
                 module {
-                    includes(buildModules, kmpModule)
+                    includes(buildModules, kmpModule, navigationGraph)
                     models()
                 }
             )
@@ -216,10 +217,17 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
 
     abstract val buildModules: Module
 
+    /** The screens this app registers. An app with its own UI overrides this. */
+    protected open val navigationGraph: Module get() = buildKmpGraph()
+
+    /** Whether to look for AI models at the start. False on a device that must not run any. Asked once Koin has started. */
+    protected open val startsAi: Boolean get() = true
+
     protected open fun shortcuts(): List<ShortcutInfo> = emptyList()
 
     private fun shortcutSetup() {
-        val manager = getSystemService(ShortcutManager::class.java)
+        // Null on devices without launcher shortcuts, such as TVs
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
         if (manager.dynamicShortcuts.isEmpty()) {
             // Application restored. Need to re-publish dynamic shortcuts.
             if (manager.pinnedShortcuts.isNotEmpty()) {

@@ -47,6 +47,16 @@ object OfflineSubtitles {
         DownloadSidecars.videoFile(video).delete()
     }
 
+    /**
+     * The files of [video] beside it, by their names alone: its subtitles, their index and its sidecar. An index can name
+     * any file, so it isn't asked.
+     */
+    fun filesOf(video: File): List<File> {
+        val folder = video.absoluteFile.parentFile ?: return emptyList()
+        val base = video.nameWithoutExtension
+        return sidecars(folder, base).map { it.second } + File(folder, sidecarIndexName(base)) + DownloadSidecars.videoFile(video)
+    }
+
     private fun readIndex(index: File): List<SidecarEntry>? =
         index.takeIf { it.isFile }
             ?.let { runCatching { Json.decodeFromString<List<SidecarEntry>>(it.readText()) }.getOrNull() }

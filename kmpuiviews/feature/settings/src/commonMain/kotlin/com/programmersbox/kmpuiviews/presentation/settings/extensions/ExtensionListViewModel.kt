@@ -28,7 +28,9 @@ import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
+import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
@@ -80,6 +82,8 @@ class ExtensionListViewModel(
     /** Links sent to the downloader that haven't reported a terminal status; queued jobs carry no url. */
     private var requested by mutableStateOf(emptySet<String>())
 
+    private var refused = emptySet<String>()
+
     /** Installed versions, looked up once per source list change instead of on every progress update. */
     private val installedVersions by derivedStateOf {
         installedSources.associate { it.packageName to sourceInfoRepository.versionName(it) }
@@ -107,6 +111,13 @@ class ExtensionListViewModel(
         .filterIsInstance<CatalogUi.Loaded>()
         .firstNotNullOfOrNull { c -> c.items.find { it.key == key } }
 
+    /**
+     * Installs that a catalog does itself, by download link: running, or failed until the next try. They never reach the
+     * downloader, so [installedItems] and [catalogs] don't know about them.
+     */
+    var catalogInstalls by mutableStateOf(emptyMap<String, DownloadAndInstallStatus>())
+        private set
+
     val hasCustomBridge by derivedStateOf { supportsCustomRepos(nativeCatalogs, installedSources) }
 
     fun install(remote: KmpRemoteSources) = installAll(listOf(remote))
@@ -114,10 +125,28 @@ class ExtensionListViewModel(
     fun updateAll() = installAll(installedItems.updateRemotes())
 
     /** Catalog installs all finish before a single reload; the rest go to the APK downloader. */
-    private fun installAll(remotes: List<KmpRemoteSources>) {
+    fun installAll(remotes: List<KmpRemoteSources>) {
+        // What this call still has to finish. A newer try of a link that failed here is not its to end.
+        val running = remotes.mapTo(mutableSetOf()) { it.downloadLink }
+        catalogInstalls = catalogInstalls + running.associateWith { DownloadAndInstallStatus.Installing }
         viewModelScope.launch {
-            if (installAllViaCatalogs(nativeCatalogs.catalogs, remotes) { request(it.downloadLink) }) {
-                logFailures { sourceLoader.blockingLoad() }
+            try {
+                val claimed = installAllViaCatalogs(
+                    catalogs = nativeCatalogs.catalogs,
+                    remotes = remotes,
+                    onFailure = { remote, e ->
+                        running -= remote.downloadLink
+                        val error = DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, e.message ?: "Unknown error")
+                        catalogInstalls = catalogInstalls + (remote.downloadLink to error)
+                    },
+                ) {
+                    running -= it.downloadLink
+                    catalogInstalls = catalogInstalls - it.downloadLink
+                    request(it.downloadLink)
+                }
+                if (claimed) logFailures { sourceLoader.blockingLoad() }
+            } finally {
+                catalogInstalls = catalogInstalls - running
             }
         }
     }
@@ -125,8 +154,14 @@ class ExtensionListViewModel(
     private fun request(link: String) {
         if (link.isBlank()) return
         requested = requested + link
+        refused = refused - link
         downloadStateRepository.downloadAndInstall(link)
     }
+
+    /** Goes on with what Android refused, once this app may install others. */
+    fun installRefused() = refused.forEach(::request)
+
+    fun showInstallPrompt(link: String) = downloadStateRepository.showInstallPrompt(link)
 
     fun retry(catalog: String) {
         viewModelScope.launch { remoteCatalogs.retry(catalog) }
@@ -276,7 +311,8 @@ class ExtensionListViewModel(
         downloadStateRepository.downloadList
             .onEach {
                 downloads.clear()
-                downloads.addAll(it)
+                refused = refusedAfter(refused, it)
+                downloads.addAll(it + refused.map { link -> DownloadAndInstallState(link, "", "", DownloadAndInstallStatus.PermissionRequired) })
                 requested = pendingAfter(requested, it)
             }
             .launchIn(viewModelScope)

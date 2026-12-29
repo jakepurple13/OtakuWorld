@@ -2,6 +2,8 @@ package com.programmersbox.kmpuiviews.presentation.releasenotes.update
 
 import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.platformFeatures
+import com.programmersbox.kmpuiviews.utils.InstallPermission
+import com.programmersbox.kmpuiviews.utils.rememberInstallPermission
 import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi

@@ -24,7 +24,7 @@ private const val LATE_THRESHOLD_TO_DROP_INPUT_US = 15_000L
  * playback thread ("Replaying when enableReplayableCache is set to false").
  */
 @OptIn(UnstableApi::class)
-internal class RedrawableRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+class RedrawableRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,

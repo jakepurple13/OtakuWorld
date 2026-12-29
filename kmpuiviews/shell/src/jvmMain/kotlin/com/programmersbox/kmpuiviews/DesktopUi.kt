@@ -62,6 +62,7 @@ import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.di.kmpModule
+import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.kmpuiviews.motion.QuitController
@@ -304,7 +305,7 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                 printLogger(Level.DEBUG)
                 modules(
                     module {
-                        includes(kmpModule, noOpTelemetryModule(printToConsole = true), desktopTabsModule)
+                        includes(kmpModule, buildKmpGraph(), noOpTelemetryModule(printToConsole = true), desktopTabsModule)
 
                         singleOf(::DataStoreHandling)
                         single {
@@ -623,7 +624,7 @@ fun InternalBaseDesktopUi(
                 printLogger(Level.DEBUG)
                 modules(
                     module {
-                        includes(kmpModule, noOpTelemetryModule(printToConsole = true), desktopTabsModule)
+                        includes(kmpModule, buildKmpGraph(), noOpTelemetryModule(printToConsole = true), desktopTabsModule)
 
                         singleOf(::DataStoreHandling)
                         single {
