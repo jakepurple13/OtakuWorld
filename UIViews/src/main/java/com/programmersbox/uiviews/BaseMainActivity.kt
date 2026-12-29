@@ -30,6 +30,7 @@ import com.programmersbox.kmpuiviews.utils.DeepLinks
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import com.programmersbox.uiviews.presentation.navigation.HomeNav
 import com.programmersbox.uiviews.utils.currentDetailsUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -72,12 +73,18 @@ abstract class BaseMainActivity : FragmentActivity() {
         // The app loads the saved scripts itself, and those win over this one.
         if (showExamples && !examplesLoaded) {
             lifecycleScope.launch(Dispatchers.Default) {
-                setUpExampleSources(
-                    sourceType = genericInfo.sourceType,
-                    sourceRepository = sourceRepository,
-                    currentService = dataStoreHandling.currentService,
-                    onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
-                ) { sourceId -> jsExtensionImporter.loadBundled(sourceId) }
+                try {
+                    setUpExampleSources(
+                        sourceType = genericInfo.sourceType,
+                        sourceRepository = sourceRepository,
+                        currentService = dataStoreHandling.currentService,
+                        onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
+                    ) { sourceId -> jsExtensionImporter.loadBundled(sourceId) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("BaseMainActivity", "Failed to set up the example sources", e)
+                }
                 examplesLoaded = true
             }
         }
