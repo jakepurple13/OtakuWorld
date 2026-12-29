@@ -148,6 +148,14 @@ class LnRepoClientTest {
     }
 
     @Test
+    fun onlyWebIconsAreKept() = runTest {
+        suspend fun icon(url: String) =
+            client(V3 to "[${entry("a").replace("https://icons.example/a.png", url)}]").fetch(listOf(V3)).single().iconUrl
+        assertEquals("http://icons.example/a.png", icon("http://icons.example/a.png"))
+        listOf("file:///etc/passwd", "content://media/1", "data:image/png;base64,AA", "a.png", "").forEach { assertEquals("", icon(it), it) }
+    }
+
+    @Test
     fun checkFindsPlugins() = runTest {
         val found = assertIs<RepoCheck.Found>(client(V3 to "[${entry("a")}]").check(" $V3 "))
         assertEquals("LNReader/lnreader-plugins", found.name)

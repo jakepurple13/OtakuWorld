@@ -142,7 +142,9 @@ class RealPluginTest {
         val dir = Files.createTempDirectory("lnreal").toFile()
         try {
             val entry = LnPluginEntry("lightnovelcave", "LightNovelCave", "$site/", "English", "1.0.2", "https://plugins.test/a.js")
-            val service = LnReaderApiService(InstalledLnPlugin("repo", entry, rt.info()), rt, LnChapterCache(dir), "TestAgent")
+            val plugin = InstalledLnPlugin("repo", entry, rt.info())
+            val cache = LnChapterCache(dir)
+            val service = LnReaderApiService({ plugin }, rt, { cache }, "TestAgent")
 
             val item = service.recent(1).single()
             assertEquals("$site/novel/short#lnr=novel%2Fshort", item.url)

@@ -5,6 +5,7 @@ import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSources
 import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.lnreader.LnLanguages
+import com.programmersbox.lnreader.LnUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
@@ -123,7 +124,7 @@ class LnRepoClient(private val httpClient: HttpClient) {
         name = name,
         packageName = lnPackageName(repoKey, id),
         version = version,
-        iconUrl = iconUrl,
+        iconUrl = iconUrl.takeIf(LnUrl::isWebAddress).orEmpty(),
         downloadLink = url,
         sources = listOf(KmpSources(name, site, version)),
         lang = LnLanguages.codeFor(lang).orEmpty(),

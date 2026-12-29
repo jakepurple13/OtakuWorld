@@ -52,6 +52,8 @@ internal class LnFileStorage(private val file: File) : LnStorage {
 
     override fun keys(): List<String> = synchronized(lock) { values.keys.toList() }
 
+    override fun flush() = write()
+
     /** Deletes the file, and keeps a plugin that still runs from writing it again. */
     fun delete() = synchronized(fileLock) {
         deleted = true
@@ -64,26 +66,25 @@ internal class LnFileStorage(private val file: File) : LnStorage {
         writing = true
         scope.launch {
             while (true) {
-                val snapshot = synchronized(lock) {
+                synchronized(lock) {
                     if (!changed) {
                         writing = false
                         return@launch
                     }
                     changed = false
-                    values.toMap()
                 }
-                write(snapshot)
+                try {
+                    write()
+                } catch (e: IOException) {
+                    println("LnFileStorage: could not write $file: ${e.message}")
+                }
             }
         }
     }
 
-    private fun write(values: Map<String, String>) = synchronized(fileLock) {
-        if (deleted) return@synchronized
-        try {
-            file.writeAtomically(Json.encodeToString(values))
-        } catch (e: IOException) {
-            println("LnFileStorage: could not write $file: ${e.message}")
-        }
+    /** Writes the values of this moment, so that the last write has the newest ones. */
+    private fun write() = synchronized(fileLock) {
+        if (!deleted) file.writeAtomically(Json.encodeToString(synchronized(lock) { values.toMap() }))
     }
 
     private fun read(): Map<String, String> = try {

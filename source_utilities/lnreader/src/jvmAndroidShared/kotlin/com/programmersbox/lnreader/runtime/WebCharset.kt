@@ -12,8 +12,18 @@ private val WEB_CHARSETS = listOf(
     "Big5-HKSCS" to listOf("big5", "big5-hkscs", "cn-big5", "x-x-big5"),
 ).flatMap { (charset, labels) -> labels.map { it to charset } }.toMap()
 
-/** The charset a browser uses for [label]. Throws an [IllegalArgumentException] when there is none. */
-internal fun webCharset(label: String): Charset {
+/**
+ * The charset a browser uses for [label], or the closest one that this platform has. Throws an
+ * [IllegalArgumentException] when no browser knows the label.
+ */
+internal fun webCharset(label: String, forName: (String) -> Charset = Charset::forName): Charset {
     val name = label.trim()
-    return Charset.forName(WEB_CHARSETS[name.lowercase()] ?: name)
+    val larger = WEB_CHARSETS[name.lowercase()] ?: return forName(name)
+    return listOf(larger, name).firstNotNullOfOrNull { charset ->
+        try {
+            forName(charset)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    } ?: Charsets.UTF_8
 }

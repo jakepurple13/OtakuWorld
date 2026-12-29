@@ -509,11 +509,62 @@ class LnReaderCatalogTest {
         val runtime = runtimes.last()
         assertEquals("2.0.0", install(version = "2.0.0").version)
         assertTrue(runtime.closed.isCompleted)
-        val count = runtimes.size
-        assertFailsWith<LnPluginException> { old.recent(1) }
-        assertEquals(count, runtimes.size)
         source().apiService.recent(1)
         assertEquals("code of /foo-2.0.0.js", runtimes.last().code)
+    }
+
+    @Test
+    fun `an open screen gets the new version after an update`() = runBlocking {
+        trusted += REPO_A
+        val screen = install(version = "1.0.0").apiService
+        screen.recent(1)
+        infos["foo"] = { info("foo", site = "https://new.test/").copy(imageHeaders = mapOf("Referer" to "https://new.test/")) }
+        install(version = "2.0.0")
+        val novel = screen.recent(1).single()
+        assertEquals("code of /foo-2.0.0.js", runtimes.last().code)
+        assertEquals("https://new.test/", screen.baseUrl)
+        assertEquals("https://new.test/novel/1#lnr=novel%2F1", novel.url)
+        assertEquals("https://new.test/", novel.extras["Referer"])
+        // Both use the same runtime.
+        val count = runtimes.size
+        source().apiService.recent(1)
+        assertEquals(count, runtimes.size)
+    }
+
+    @Test
+    fun `a call during an update waits for the new version`() = runBlocking {
+        trusted += REPO_A
+        val screen = install(version = "1.0.0").apiService
+        screen.recent(1)
+        val closing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        runtimes.last().onClose = { closing.complete(Unit); release.await() }
+        val update = remote(version = "2.0.0")
+        val job = launch(Dispatchers.Default) { catalog.install(update) }
+        closing.await()
+        val call = async(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { screen.recent(1) }
+        release.complete(Unit)
+        assertEquals(1, call.await().size)
+        assertEquals("code of /foo-2.0.0.js", runtimes.last().code)
+        job.join()
+    }
+
+    @Test
+    fun `an open screen does not run a plugin that is not trusted any more`() = runBlocking {
+        trusted += REPO_A
+        val screen = install().apiService
+        runtimes.clear()
+        trusted.clear()
+        // Before and after the sources were made again
+        repeat(2) {
+            val error = assertFailsWith<LnPluginException> { screen.recent(1) }
+            assertEquals("Name foo does not run, because its repo is not trusted: $REPO_A", error.message)
+            catalog.initialize()
+        }
+        assertEquals(emptyList(), runtimes)
+        trusted += REPO_A
+        catalog.initialize()
+        assertEquals(1, screen.recent(1).size)
     }
 
     @Test
@@ -581,7 +632,8 @@ class LnReaderCatalogTest {
         assertFalse(cacheRoot.walk().any { it.isFile })
         assertTrue(runtime.closed.isCompleted)
         val count = runtimes.size
-        assertFailsWith<LnPluginException> { service.recent(1) }
+        val error = assertFailsWith<LnPluginException> { service.recent(1) }
+        assertEquals("Name foo is not installed any more", error.message)
         assertEquals(count, runtimes.size)
         assertFalse(catalog.uninstall(source))
         install()
@@ -669,6 +721,24 @@ class LnReaderCatalogTest {
         assertFailsWith<IllegalArgumentException> { catalog.save("lnreader:foo", "other", JsonPrimitive("x")) }
         assertFailsWith<IllegalArgumentException> { catalog.save("lnreader:none", "url", JsonPrimitive("x")) }
         assertNull(runtimes.last().storage.get("other"))
+    }
+
+    @Test
+    fun `a setting that cannot be written keeps its old value`() = runBlocking {
+        installWithSettings()
+        catalog.save("lnreader:foo", "url", JsonPrimitive("https://old.test"))
+        val file = File(root, "plugins").walk().single { it.name == "storage.json" }
+        val before = file.readText()
+        // Takes the place of the file that is written first
+        val blocker = File("$file.tmp").apply { mkdirs() }
+        File(blocker, "x").createNewFile()
+        assertFailsWith<IOException> { catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test")) }
+        assertFailsWith<IOException> { catalog.save("lnreader:foo", "hide", JsonPrimitive(false)) }
+        assertEquals(listOf<Any>("https://old.test", true, listOf("a")), values())
+        assertEquals(before, file.readText())
+        blocker.deleteRecursively()
+        catalog.save("lnreader:foo", "url", JsonPrimitive("https://mine.test"))
+        assertTrue("https://mine.test" in file.readText())
     }
 
     @Test

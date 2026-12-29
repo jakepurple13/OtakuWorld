@@ -26,28 +26,35 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Date
 
-/** @param userAgent sent with image requests, unless the plugin sets its own */
+/**
+ * A screen can hold this for longer than one version of the plugin is installed, so it asks for everything that an
+ * update or a setting can change.
+ *
+ * @param current the plugin as it is installed now, or was before it was uninstalled
+ * @param userAgent sent with image requests, unless the plugin sets its own
+ */
 open class LnReaderApiService(
-    val plugin: InstalledLnPlugin,
+    private val current: () -> InstalledLnPlugin,
     private val calls: LnPluginCalls,
-    cache: LnChapterCache,
-    userAgent: String,
+    private val cache: () -> LnChapterCache,
+    private val userAgent: String,
 ) : KmpApiService {
-    private val chapterLoader = LnChapterLoader(calls, cache)
+    val plugin: InstalledLnPlugin get() = current()
 
-    private val imageHeaders: Map<String, String> = plugin.info?.imageHeaders.orEmpty().filter(::isAllowedHeader).let { headers ->
-        if (headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) headers else headers + ("User-Agent" to userAgent)
-    }
+    private val imageHeaders: Map<String, String>
+        get() = plugin.info?.imageHeaders.orEmpty().filter(::isAllowedHeader).let { headers ->
+            if (headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) headers else headers + ("User-Agent" to userAgent)
+        }
 
     // Some plugins read their site from their settings, so the plugin knows better than the repo.
-    override val baseUrl: String = plugin.info?.site?.takeIf(LnUrl::isWebAddress) ?: plugin.entry.site
+    override val baseUrl: String get() = plugin.let { it.info?.site?.takeIf(LnUrl::isWebAddress) ?: it.entry.site }
     override val serviceName: String = "lnreader:${plugin.entry.id}"
     override val canScroll: Boolean = true
     override val canDownload: Boolean = false
-    override val language: String? = LnLanguages.codeFor(plugin.entry.lang)
-    override val displayName: String = plugin.entry.name + language?.let { " ($it)" }.orEmpty()
+    override val language: String? get() = LnLanguages.codeFor(plugin.entry.lang)
+    override val displayName: String get() = plugin.entry.name + language?.let { " ($it)" }.orEmpty()
     // Without a latest list, recent() already serves the popular one.
-    override val secondList: SecondList = if (plugin.info?.hasLatest == true) SecondList.Popular else SecondList.SameAsRecent
+    override val secondList: SecondList get() = if (plugin.info?.hasLatest == true) SecondList.Popular else SecondList.SameAsRecent
 
     override suspend fun recent(page: Int): List<KmpItemModel> = plugin { calls.popularNovels(page, latest = true).map(::toItem) }
 
@@ -59,7 +66,7 @@ open class LnReaderApiService(
     override suspend fun itemInfo(model: KmpItemModel): KmpInfoModel = plugin {
         val path = LnUrl.pathOf(model.url, baseUrl)
         val novel = calls.parseNovel(path)
-        val chapters = chapterLoader.load(path, novel, plugin.info?.hasParsePage == true)
+        val chapters = LnChapterLoader(calls, cache()).load(path, novel, plugin.info?.hasParsePage == true)
         val url = novelUrl(model.url, path, novel)
         KmpInfoModel(
             title = novel.name.ifBlank { model.title }.ifBlank { path },
@@ -146,11 +153,11 @@ open class LnReaderApiService(
 }
 
 class ConfigurableLnReaderApiService(
-    plugin: InstalledLnPlugin,
+    current: () -> InstalledLnPlugin,
     calls: LnPluginCalls,
-    cache: LnChapterCache,
+    cache: () -> LnChapterCache,
     userAgent: String,
-) : LnReaderApiService(plugin, calls, cache, userAgent), KmpConfigurableApiService
+) : LnReaderApiService(current, calls, cache, userAgent), KmpConfigurableApiService
 
 /** Whether both clients can send it: the image loader of one platform uses Ktor, the other sends headers as OkHttp allows them. */
 private fun isAllowedHeader(header: Map.Entry<String, String>): Boolean = try {

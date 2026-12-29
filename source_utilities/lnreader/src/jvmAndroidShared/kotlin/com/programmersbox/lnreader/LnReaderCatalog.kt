@@ -7,10 +7,10 @@ import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.lnreader.repo.LN_PACKAGE_PREFIX
-import com.programmersbox.lnreader.repo.LnPluginEntry
 import com.programmersbox.lnreader.repo.LnRepoClient
 import com.programmersbox.lnreader.repo.lnPackageName
 import com.programmersbox.lnreader.repo.sha256Hex
+import com.programmersbox.lnreader.runtime.LnPluginCalls
 import com.programmersbox.lnreader.runtime.LnPluginException
 import com.programmersbox.lnreader.runtime.LnPluginInfo
 import com.programmersbox.lnreader.runtime.LnPluginRuntime
@@ -53,6 +53,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
@@ -118,7 +119,7 @@ class LnReaderCatalog internal constructor(
     private data class Key(val repoKey: String, val id: String)
 
     /** What the sources of one installed version share, also when they are made again. */
-    private class Loaded(val entry: LnPluginEntry, val runtime: LnInstalledRuntime) {
+    private class Loaded(@Volatile var plugin: InstalledLnPlugin, val runtime: LnInstalledRuntime) {
         /** Null for a plugin without settings. Its file was read, so it can be used on the main thread. */
         @Volatile
         var storage: LnStorage? = null
@@ -126,6 +127,28 @@ class LnReaderCatalog internal constructor(
 
         /** Held while a new info is saved. */
         val infoLock = Mutex()
+    }
+
+    /** The calls of the plugin [key], in the version that is installed and trusted when they are made. */
+    private inner class CurrentPlugin(private val key: Key, private val name: String) : LnPluginCalls {
+        override suspend fun popularNovels(page: Int, latest: Boolean) = runtime().popularNovels(page, latest)
+        override suspend fun searchNovels(term: String, page: Int) = runtime().searchNovels(term, page)
+        override suspend fun parseNovel(path: String) = runtime().parseNovel(path)
+        override suspend fun parsePage(path: String, page: String) = runtime().parsePage(path, page)
+        override suspend fun parseChapter(path: String) = runtime().parseChapter(path)
+
+        private suspend fun runtime(): LnRuntime {
+            // During an update there is none until the lock is free.
+            val loaded = loaded[key] ?: mutex.withLock { loaded[key] }
+            if (loaded != null && key.repoKey in trustedRepos()) return loaded.runtime
+            throw LnPluginException(
+                when {
+                    installed().none { it.key == key } -> "$name is not installed any more"
+                    key.repoKey !in trustedRepos() -> "$name does not run, because its repo is not trusted: ${key.repoKey}"
+                    else -> "$name is not loaded. Look at it in Extensions"
+                },
+            )
+        }
     }
 
     /** [claimed] is set by whoever gets to run the plugin's code: this [job] when its turn comes, or one that goes first. */
@@ -209,8 +232,7 @@ class LnReaderCatalog internal constructor(
                 // A cancelled install can be recorded all the same.
                 withContext(NonCancellable) {
                     val changed = finished || installed().firstOrNull { it.key == key } != old
-                    if (changed) unload(key)
-                    refresh()
+                    refresh(changed = key.takeIf { changed })
                     if (changed && !finished) requestReload()
                 }
             }
@@ -226,7 +248,10 @@ class LnReaderCatalog internal constructor(
                 mutex.withLock { uninstalling += plugin.key }
                 try {
                     checks[plugin.key]?.job?.cancelAndJoin()
-                    unload(plugin.key)
+                    mutex.withLock {
+                        unsavedChecks -= plugin.key
+                        unloadLocked(plugin.key)
+                    }
                     store.uninstall(plugin)
                 } finally {
                     mutex.withLock { uninstalling -= plugin.key }
@@ -258,7 +283,15 @@ class LnReaderCatalog internal constructor(
                 put("created", Instant.now().toString())
                 put("value", value)
             }
+            val old = storage.get(key)
             storage.set(key, item.toString())
+            try {
+                storage.flush()
+            } catch (e: IOException) {
+                // The app shows the old value again, so the plugin must not see the new one.
+                if (old == null) storage.remove(key) else storage.set(key, old)
+                throw e
+            }
             loaded.runtime.restart()
             val update = scope.launch {
                 delay(INFO_DELAY)
@@ -270,6 +303,7 @@ class LnReaderCatalog internal constructor(
 
     /** Some plugins read their site or image headers from their settings. */
     private suspend fun updateInfo(plugin: InstalledLnPlugin, loaded: Loaded) {
+        if (plugin.repoKey !in trustedRepos()) return
         val info = try {
             loaded.runtime.info()
         } catch (e: Exception) {
@@ -295,23 +329,22 @@ class LnReaderCatalog internal constructor(
 
     /**
      * Makes the sources again from what is installed and trusted. Runs no plugin code itself, but starts missing checks.
-     * The one of [urgent] does not queue.
+     * The one of [urgent] does not queue. The runtime of [changed] is closed first, whatever its version is.
      */
-    private suspend fun refresh(urgent: Key? = null) = withContext(Dispatchers.IO) {
+    private suspend fun refresh(urgent: Key? = null, changed: Key? = null) = withContext(Dispatchers.IO) {
         mutex.withLock {
+            changed?.let {
+                unsavedChecks -= it
+                unloadLocked(it)
+            }
             // One that still waits for its turn is started again below.
             urgent?.let(checks::get)?.takeIf { it.claimed.compareAndSet(false, true) }?.job?.cancelAndJoin()
             val trusted = trustedRepos()
             val installed = store.installed()
             val usable = installed.filter { it.repoKey in trusted && it.info != null }.associate { it.key to it.entry }
-            loaded.filter { (key, plugin) -> usable[key] != plugin.entry }.keys.forEach { unloadLocked(it) }
+            loaded.filter { (key, loaded) -> usable[key] != loaded.plugin.entry }.keys.forEach { unloadLocked(it) }
             sources = installed.map { toSource(it, it.repoKey in trusted, urgent) }
         }
-    }
-
-    private suspend fun unload(key: Key) = mutex.withLock {
-        unsavedChecks -= key
-        unloadLocked(key)
     }
 
     private suspend fun unloadLocked(key: Key) = withContext(NonCancellable) {
@@ -349,14 +382,19 @@ class LnReaderCatalog internal constructor(
     private fun service(plugin: InstalledLnPlugin, info: LnPluginInfo): KmpApiService {
         val loaded = loaded.getOrPut(plugin.key) {
             Loaded(
-                entry = plugin.entry,
-                runtime = LnInstalledRuntime(plugin.entry.name) { newRuntime(plugin, store.code(plugin), store.storage(plugin)) },
+                plugin = plugin,
+                runtime = LnInstalledRuntime(plugin.entry.name, scope) { newRuntime(plugin, store.code(plugin), store.storage(plugin)) },
             )
         }
-        val cache = caches.getOrPut(plugin.key) { newCache(plugin.key) }
-        if (parsePluginSettings(info.settings).isEmpty()) return LnReaderApiService(plugin, loaded.runtime, cache, USER_AGENT)
+        loaded.plugin = plugin
+        val newCache = caches.getOrPut(plugin.key) { newCache(plugin.key) }
+        val current = { this.loaded[plugin.key]?.plugin ?: plugin }
+        val calls = CurrentPlugin(plugin.key, plugin.entry.name)
+        // Once the plugin is uninstalled, the old one saves nothing more.
+        val cache = { caches[plugin.key] ?: newCache }
+        if (parsePluginSettings(info.settings).isEmpty()) return LnReaderApiService(current, calls, cache, USER_AGENT)
         if (loaded.storage == null) loaded.storage = store.storage(plugin).also { it.keys() }
-        return ConfigurableLnReaderApiService(plugin, loaded.runtime, cache, USER_AGENT)
+        return ConfigurableLnReaderApiService(current, calls, cache, USER_AGENT)
     }
 
     private fun placeholder(plugin: InstalledLnPlugin, reason: String, canTrust: Boolean = false, isChecking: Boolean = false) =

@@ -104,7 +104,7 @@ class LnReaderApiServiceTest {
         info = LnPluginInfo("foo", "Foo Site", site, "1.0.0", emptyMap(), imageHeaders, hasLatest, hasParsePage),
     )
 
-    private fun service(plugin: InstalledLnPlugin = plugin()) = LnReaderApiService(plugin, calls, cache, AGENT)
+    private fun service(plugin: InstalledLnPlugin = plugin()) = LnReaderApiService({ plugin }, calls, { cache }, AGENT)
 
     /** What the app makes from a favorite. */
     private fun KmpApiService.item(url: String = NOVEL_URL) = KmpItemModel("Saved title", "", url, "", this)
@@ -126,7 +126,7 @@ class LnReaderApiServiceTest {
         assertTrue(service.canScroll)
         assertFalse(service.canDownload)
         assertFalse(service is KmpConfigurableApiService)
-        assertIs<KmpConfigurableApiService>(ConfigurableLnReaderApiService(plugin(), calls, cache, AGENT))
+        assertIs<KmpConfigurableApiService>(ConfigurableLnReaderApiService({ plugin() }, calls, { cache }, AGENT))
 
         assertEquals("all", service(plugin(lang = "Multi")).language)
         val unknown = service(plugin(lang = "Klingon"))
@@ -516,7 +516,7 @@ class LnReaderApiServiceTest {
     @Test
     fun `old pages that cannot be deleted are not used again`() = runBlocking {
         val stuck = LnChapterCache(dir, Long.MAX_VALUE) { _, _ -> false }
-        val service = LnReaderApiService(plugin(), calls, stuck, AGENT)
+        val service = LnReaderApiService({ plugin() }, calls, { stuck }, AGENT)
         paged(5)
         chapterPaths(service)
 
