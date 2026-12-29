@@ -99,19 +99,21 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
     private var shift = 0
     private var target = 0
 
-    /** Where the reader is in a plain chapter, for the change between text and blocks. [y] is on screen. */
+    /** Where the reader is in a plain chapter, for the change between text and blocks. [top] and [bottom] are the paragraph's on screen. */
     private class Place(
         val page: ReaderPage.Plain,
         val inText: Boolean,
         val paragraph: Int,
-        /** How far into the paragraph, 0 to 1. */
-        val fraction: Float,
-        val y: Int,
+        val top: Int,
+        val bottom: Int,
         /** The top of the page's content in the scrolling column. */
         val origin: Int,
     )
 
     private var place: Place? = null
+
+    /** The place before the last change between text and blocks, to go back to. Null once the reader has scrolled. */
+    private var placeBefore: Place? = null
 
     /** The paragraph that was read when a plain chapter was last on screen as one text, or null when it is blocks. */
     internal fun paragraphFromText(): Int? = place?.takeIf { it.inText }?.paragraph
@@ -169,6 +171,8 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
         }
         if (content == null) return NOTHING
         above?.let { if (it.placed && it.height > 0 && reaches(it)) return ABOVE_BLOCKS }
+        // A plain chapter's one text, in the place of the first block
+        if (text != null) return 0
         var low = 0
         var high = minOf(placedBlocks, blocks.size)
         val count = high
@@ -219,7 +223,7 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
             moved != null -> {
                 changing = true
                 changedSinceScroll = true
-                target = if (now == 0) 0 else moved
+                target = moved
             }
 
             changing && kept != NOTHING -> target = from + shift + keptBlockShift()
@@ -258,6 +262,7 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
 
     internal fun afterPlacement(value: Int): Unit = Snapshot.withoutReadObservation {
         if (value > lastValue) changedSinceScroll = false
+        if (value != lastValue) placeBefore = null
         lastValue = value
         resized = false
         placedBlocks = blocks.size
@@ -267,75 +272,87 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
         val page = plain?.takeIf { it.text.isNotEmpty() }
         val textNode = text
         if (page != null && textNode != null) {
-            place = textLayout?.let { placeInText(page, it, textNode, value, covered) }
+            remember(textLayout?.let { placeInText(page, it, textNode, value, covered) })
             place?.let { onPosition(ReadPosition(it.paragraph, Int.MAX_VALUE)) }
             return
         }
-        place = null
         val first = firstVisible(value + covered)
+        remember(if (page == null || first == NOTHING) null else placeInBlocks(page, first.coerceAtLeast(0), value))
         if (first == NOTHING) return
         onPosition(ReadPosition(first.coerceAtLeast(0), placedBlocks))
-        if (page != null) place = placeInBlocks(page, first.coerceAtLeast(0), value, covered)
     }
 
     // A plain chapter
+
+    private fun remember(now: Place?) {
+        val before = place
+        if (before != null && now != null && before.inText != now.inText) placeBefore = before
+        place = now
+    }
 
     private fun placeInText(page: ReaderPage.Plain, layout: TextLayoutResult, node: AnchoredTextNode, value: Int, covered: Int): Place? {
         val starts = page.paragraphStarts
         if (starts.isEmpty()) return null
         val origin = top(node)
         val textTop = origin + node.padding
-        val y = (value + covered - textTop).toFloat()
-        var line = layout.getLineForVerticalPosition(y)
-        // Mostly hidden
-        if (layout.getLineTop(line) < y - (layout.getLineBottom(line) - layout.getLineTop(line)) / 2 && line < layout.lineCount - 1) line++
-        val offset = layout.getLineStart(line)
+        val y = value + covered - textTop
+        val offset = layout.getLineStart(layout.getLineForVerticalPosition(y.toFloat()))
         var paragraph = starts.binarySearch(offset).let { if (it >= 0) it else -it - 2 }.coerceAtLeast(0)
-        var into = offset - starts[paragraph]
-        // On an empty line below it
-        if (into >= page.paragraphs[paragraph].text.length && paragraph < starts.size - 1) {
-            paragraph++
-            into = 0
-        }
-        if (into <= 0) {
-            into = 0
-            line = layout.getLineForOffset(starts[paragraph])
-        }
+        // The same choice as for blocks
+        if (paragraph < starts.lastIndex && layout.topOf(page, paragraph) < y && isOff(layout.bottomOf(page, paragraph) - y)) paragraph++
         return Place(
             page = page,
             inText = true,
             paragraph = paragraph,
-            fraction = (into.toFloat() / page.paragraphs[paragraph].text.length).coerceAtMost(1f),
-            y = textTop + layout.getLineTop(line).roundToInt() - value,
+            top = textTop + layout.topOf(page, paragraph) - value,
+            bottom = textTop + layout.bottomOf(page, paragraph) - value,
             origin = origin,
         )
     }
 
-    private fun placeInBlocks(page: ReaderPage.Plain, first: Int, value: Int, covered: Int): Place? {
+    private fun placeInBlocks(page: ReaderPage.Plain, first: Int, value: Int): Place? {
         val node = blocks.getOrNull(first) ?: return null
         val top = top(node) - value
-        val textHeight = textHeight(node)
-        val fraction = if (top >= covered) 0f else ((covered - top) / textHeight).coerceIn(0f, 1f)
-        return Place(page, inText = false, first, fraction, y = maxOf(top, covered), origin = top(blocks[0] ?: return null))
+        return Place(page, inText = false, first, top, bottom = top + textHeight(node), origin = top(blocks[0] ?: return null))
     }
 
-    private fun textHeight(node: AnchoredItemNode) = (node.height - em * GAP_EM).coerceAtLeast(1f)
+    private fun TextLayoutResult.topOf(page: ReaderPage.Plain, paragraph: Int) =
+        getLineTop(getLineForOffset(page.paragraphStarts[paragraph])).roundToInt()
+
+    private fun TextLayoutResult.bottomOf(page: ReaderPage.Plain, paragraph: Int) =
+        getLineBottom(getLineForOffset(page.paragraphStarts[paragraph] + page.paragraphs[paragraph].text.length)).roundToInt()
+
+    private fun textHeight(node: AnchoredItemNode) = node.height - (em * GAP_EM).roundToInt()
+
+    /** Whether [left] pixels of a paragraph, without the space below it, are too few to read. */
+    private fun isOff(left: Int) = left < em * (LINE_AND_GAP_EM - GAP_EM)
 
     /** The scroll offset that keeps [place] on screen, when the page has just changed between text and blocks. */
     private fun offsetOf(place: Place): Int? {
         val page = plain
         val textNode = text
         if (place.page !== page || place.inText == (textNode != null)) return null
-        // The reader may have scrolled since the last frame
-        val y = place.y - (scroll.value - lastValue)
+        val now = scroll.value
+        val back = placeBefore?.takeIf { it.page === page && it.inText == (textNode != null) && now == lastValue }
+        if (now == 0 && back == null) return 0
+        val kept = back ?: place
+        val top: Int
+        val height: Int
         if (textNode != null) {
             val layout = textLayout?.takeIf { it.layoutInput.text.length == page.text.length } ?: return null
-            val offset = page.paragraphStarts[place.paragraph] + (place.fraction * page.paragraphs[place.paragraph].text.length).toInt()
-            return place.origin + textNode.padding + layout.getLineTop(layout.getLineForOffset(offset)).roundToInt() - y
+            top = place.origin + textNode.padding + layout.topOf(page, kept.paragraph)
+            height = layout.bottomOf(page, kept.paragraph) - layout.topOf(page, kept.paragraph)
+        } else {
+            val node = blocks.getOrNull(kept.paragraph) ?: return null
+            top = place.origin + (0 until kept.paragraph).sumOf { blocks[it]?.height ?: 0 }
+            height = textHeight(node)
         }
-        val node = blocks.getOrNull(place.paragraph) ?: return null
-        val above = (0 until place.paragraph).sumOf { blocks[it]?.height ?: 0 }
-        return place.origin + above + (place.fraction * textHeight(node)).roundToInt() - y
+        // The reader may have scrolled since the last frame
+        val moved = now - lastValue
+        val covered = coveredTop()
+        val shownTop = kept.top - moved
+        val goesOff = back == null && shownTop < covered && isOff(shownTop + height - covered)
+        return if (goesOff) top + height - (kept.bottom - moved) else top - shownTop
     }
 }
 

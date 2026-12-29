@@ -48,6 +48,7 @@ import com.programmersbox.kmpuiviews.presentation.components.translate.OptionSwi
 import com.programmersbox.kmpuiviews.presentation.components.translate.ToLanguageList
 import com.programmersbox.kmpuiviews.presentation.components.translate.TranslatePopover
 import com.programmersbox.kmpuiviews.translation.languageName
+import com.programmersbox.novel.shared.novelShowOf
 import com.programmersbox.novel.shared.novelTranslateNext
 import com.programmersbox.novel.shared.novelTranslationShow
 import com.programmersbox.novel.shared.translate.NovelShow
@@ -69,7 +70,7 @@ internal fun NovelTranslateOptionsPopup(translation: NovelTranslation, onDismiss
     TranslatePopover(onDismiss) {
         NovelTranslateOptionsContent(
             translation = translation,
-            show = NovelShow.entries.find { it.name == show } ?: NovelShow.Translation,
+            show = novelShowOf(show),
             onShow = { show = it.name },
             translateNext = translateNext,
             onTranslateNext = { translateNext = it },

@@ -30,6 +30,9 @@ val novelTranslationShow = DataStoreHandler(
     defaultValue = NovelShow.Translation.name,
 )
 
+/** The [NovelShow] that [novelTranslationShow] holds as [name]. */
+internal fun novelShowOf(name: String): NovelShow = NovelShow.entries.find { it.name == name } ?: NovelShow.Translation
+
 /** Translate the next chapter while the open one is read. */
 val novelTranslateNext = DataStoreHandler(
     key = booleanPreferencesKey("novel_translate_next"),

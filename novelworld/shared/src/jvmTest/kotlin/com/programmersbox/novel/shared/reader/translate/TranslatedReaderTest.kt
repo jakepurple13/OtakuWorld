@@ -1,8 +1,10 @@
 package com.programmersbox.novel.shared.reader.translate
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
@@ -52,6 +55,7 @@ import com.programmersbox.novel.shared.reader.html
 import com.programmersbox.novel.shared.reader.rememberReaderPage
 import com.programmersbox.novel.shared.translate.BlockState
 import com.programmersbox.novel.shared.translate.NovelShow
+import com.programmersbox.novel.shared.translate.NovelTranslation
 import com.programmersbox.novel.shared.translate.ReadPosition
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.flowOf
@@ -73,7 +77,9 @@ import kotlin.test.assertTrue
 
 /** The reader is 400 x 600 dp at (0, 0) or wherever the test window centres it, and the top bar covers 80 dp of it. */
 @OptIn(ExperimentalTestApi::class)
-class TranslatedReaderTest {
+open class TranslatedReaderTest {
+    /** The app hosts its screens in a SharedTransitionLayout, which measures everything twice. */
+    protected open val inLookaheadScope = false
     private val fixture = ReadViewModelFixture()
     private val translation = FakeNovelTranslation()
     private lateinit var vm: ReadViewModel
@@ -92,7 +98,17 @@ class TranslatedReaderTest {
     private fun chapter(count: Int) = html((0 until count).joinToString("") { "<p>${original(it)}</p>" })
     private fun plain(count: Int) = KmpStorage(link = (0 until count).joinToString("\n\n") { original(it) })
 
-    private fun ComposeUiTest.show(content: KmpStorage, chapter: Int = 2, width: Dp = 400.dp, reduced: Boolean = false) {
+    @Composable
+    private fun Host(content: @Composable () -> Unit) =
+        if (inLookaheadScope) LookaheadScope { Box { content() } } else content()
+
+    private fun ComposeUiTest.show(
+        content: KmpStorage,
+        chapter: Int = 2,
+        width: Dp = 400.dp,
+        reduced: Boolean = false,
+        translator: NovelTranslation? = translation,
+    ) {
         fixture.onLoad = { flowOf(listOf(content)) }
         vm = fixture.viewModel(chapter)
         setContent {
@@ -110,17 +126,19 @@ class TranslatedReaderTest {
                 },
             ) {
                 MaterialTheme {
-                    ReaderChapters(
-                        viewModel = vm,
-                        livePage = rememberReaderPage(vm),
-                        textSize = 16,
-                        viewportHeight = 600.dp,
-                        topSpace = 80.dp,
-                        bottomSpace = 100.dp,
-                        modifier = Modifier.requiredSize(width, 600.dp).background(Color.White).testTag("reader"),
-                        translation = translation,
-                        translationShow = show,
-                    )
+                    Host {
+                        ReaderChapters(
+                            viewModel = vm,
+                            livePage = rememberReaderPage(vm),
+                            textSize = 16,
+                            viewportHeight = 600.dp,
+                            topSpace = 80.dp,
+                            bottomSpace = 100.dp,
+                            modifier = Modifier.requiredSize(width, 600.dp).background(Color.White).testTag("reader"),
+                            translation = translator,
+                            translationShow = show,
+                        )
+                    }
                 }
             }
         }
@@ -322,6 +340,63 @@ class TranslatedReaderTest {
     }
 
     @Test
+    fun `it stays put while the recap bar above leaves and comes back`() = runComposeUiTest {
+        show(chapter(30), chapter = 0)
+        val bar = "PREVIOUSLY, IN CH. 2"
+        fun isThere() = onAllNodesWithText(bar).fetchSemanticsNodes().isNotEmpty()
+        waitUntil(timeoutMillis = 5_000) { isThere() }
+        waitForIdle()
+        scrollBy(1_000)
+        val first = firstBlock(30)
+        val before = top(first)
+        vm.setRecapEnabled(false)
+        waitUntil(timeoutMillis = 5_000) { !isThere() }
+        waitForIdle()
+        assertStays(before, top(first), "Gone")
+        vm.setRecapEnabled(true)
+        waitUntil(timeoutMillis = 5_000) { isThere() }
+        waitForIdle()
+        assertStays(before, top(first), "Back")
+    }
+
+    @Test
+    fun `a plain chapter stays put while the recap bar above leaves and comes back`() = runComposeUiTest {
+        show(plain(60), chapter = 0, reduced = true)
+        val bar = "PREVIOUSLY, IN CH. 2"
+        fun isThere() = onAllNodesWithText(bar).fetchSemanticsNodes().isNotEmpty()
+        fun recap(enabled: Boolean) {
+            vm.setRecapEnabled(enabled)
+            waitUntil(timeoutMillis = 5_000) { isThere() == enabled }
+            waitForIdle()
+        }
+        waitUntil(timeoutMillis = 5_000) { isThere() }
+        waitForIdle()
+        scrollBy(3_100)
+        val cutOff = cutOff(60)
+        val before = plainLineTop(cutOff)
+        recap(false)
+        assertStays(before, plainLineTop(cutOff), "Off, gone")
+        translation.enabled.value = true
+        waitForIdle()
+        recap(true)
+        assertStays(before, top(cutOff), "On, back")
+        translation.enabled.value = false
+        waitForIdle()
+        assertStays(before, plainLineTop(cutOff), "Off again")
+    }
+
+    @Test
+    fun `the space around the recap bar and the last line is the same with and without a translator`() = listOf(null, translation).forEach { translator ->
+        runComposeUiTest {
+            show(chapter(3), chapter = 0, translator = translator)
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("PREVIOUSLY, IN CH. 2").fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
+            val last = onNodeWithText("Last Chapter Reached").getUnclippedBoundsInRoot().top - readerTop()
+            assertEquals(listOf(RECAP_SPACE, LAST_SPACE), listOf(top(0) - 80f, last.value - top(2)), "$translator")
+        }
+    }
+
+    @Test
     fun `at the top nothing scrolls`() = runComposeUiTest {
         translation.enabled.value = true
         show(chapter(40))
@@ -399,29 +474,95 @@ class TranslatedReaderTest {
         return (node.getUnclippedBoundsInRoot().top - readerTop()).value + layout.getLineTop(line)
     }
 
-    @Test
-    fun `a plain chapter keeps the same sentence at the top when turned on and off`() = runComposeUiTest {
-        show(plain(60))
-        scrollBy(3_000)
-        val first = (0 until 60).first { plainLineTop(it) >= 80f }
-        val before = plainLineTop(first)
-        // Its place is known before the first block is translated
-        assertTrue(abs(translation.positions.last().first - first) <= 1)
+    /** The paragraph cut off by the bar that still has a line or more below it. */
+    private fun ComposeUiTest.cutOff(count: Int): Int = (0 until count).last { plainLineTop(it) < 80f }
+        .also { assertTrue(it == count - 1 || plainLineTop(it + 1) >= 80f + 48f, "Less than a line of $it is left") }
 
+    /** Turns a plain chapter on and off with paragraph [index] cut off by the bar. Every top is from the top of the reader. */
+    private fun ComposeUiTest.assertKeepsParagraph(index: Int, what: String) {
+        val before = plainLineTop(index)
+        val next = plainLineTop(index + 1)
+        assertTrue(before < 80f)
         mainClock.autoAdvance = false
         translation.enabled.value = true
-        repeat(3) { mainClock.advanceTimeByFrame() }
-        onNodeWithText("P$first. ", substring = true).assertExists()
-        // The paragraph cut off by the bar wraps a little differently as a block
-        assertTrue(abs(before - top(first)) <= 26f, "On: from $before to ${top(first)}")
+        repeat(3) {
+            mainClock.advanceTimeByFrame()
+            // The first frame may still be the text
+            if (onAllNodesWithText("P0. ", substring = true).fetchSemanticsNodes().none { "P1. " in it.config.toString() }) {
+                assertStays(before, top(index), "$what on")
+            }
+        }
         mainClock.autoAdvance = true
         waitForIdle()
-        val on = top(first)
-        repeat(60) { translation.block(it).value = done(it) }
-        waitForIdle()
+        assertStays(before, top(index), "$what on")
         translation.enabled.value = false
         waitForIdle()
-        assertTrue(abs(on - plainLineTop(first)) <= 60f, "Off: from $on to ${plainLineTop(first)}")
+        assertStays(before, plainLineTop(index), "$what off")
+        assertStays(next, plainLineTop(index + 1), "$what off, the next one")
+    }
+
+    private fun longPlain(count: Int) =
+        KmpStorage(link = (0 until count).joinToString("\n\n") { "P$it. " + "word ".repeat(200) })
+
+    @Test
+    fun `a plain chapter keeps the same sentence at the top when turned on and off`() = runComposeUiTest {
+        show(plain(60), reduced = true)
+        scrollBy(3_040)
+        val cutOff = cutOff(60)
+        // Its place is known before the first block is translated
+        assertEquals(cutOff, translation.positions.last().first)
+        assertKeepsParagraph(cutOff, "Not translated")
+        repeat(60) { translation.block(it).value = done(it) }
+        assertKeepsParagraph(cutOff, "Translated")
+    }
+
+    @Test
+    fun `a long plain paragraph cut off by the bar stays in every display option`() = runComposeUiTest {
+        windowWidth = 1_000
+        show(longPlain(12), reduced = true)
+        repeat(12) { translation.block(it).value = done(it, 7f) }
+        scrollBy(3_000)
+        val cutOff = cutOff(12)
+        assertTrue(plainLineTop(cutOff) < -300f, "At ${plainLineTop(cutOff)}")
+        NovelShow.entries.forEach {
+            show = it
+            waitForIdle()
+            assertKeepsParagraph(cutOff, it.name)
+        }
+    }
+
+    @Test
+    fun `a plain paragraph that gets too short to stay leaves the next one where it is`() = runComposeUiTest {
+        show(longPlain(12), reduced = true)
+        repeat(12) { translation.block(it).value = done(it, 7f) }
+        scrollBy(2_600)
+        val cutOff = cutOff(12)
+        translation.block(cutOff).value = BlockState.Done("P$cutOff. ", edited = false)
+        val before = plainLineTop(cutOff)
+        val next = plainLineTop(cutOff + 1)
+        translation.enabled.value = true
+        waitForIdle()
+        // An empty line is 24 dp high, and the space between blocks 12 dp
+        assertStays(next - 12f, top(cutOff + 1), "Next")
+        translation.enabled.value = false
+        waitForIdle()
+        assertStays(before, plainLineTop(cutOff), "Back")
+    }
+
+    @Test
+    fun `a plain chapter turned off after scrolling keeps what is read then`() = runComposeUiTest {
+        show(longPlain(12), reduced = true)
+        repeat(12) { translation.block(it).value = done(it, 7f) }
+        scrollBy(2_600)
+        translation.enabled.value = true
+        waitForIdle()
+        scrollBy(300)
+        val first = translation.positions.last().first
+        val before = top(first)
+        assertTrue(before < 80f)
+        translation.enabled.value = false
+        waitForIdle()
+        assertStays(before, plainLineTop(first), "Off")
     }
 
     @Test
@@ -698,3 +839,12 @@ class TranslatedReaderTest {
         onNodeWithText("Translated").assertDoesNotExist()
     }
 }
+
+/** The same in the scope the app hosts its screens in. */
+class LookaheadTranslatedReaderTest : TranslatedReaderTest() {
+    override val inLookaheadScope = true
+}
+
+// As before translation was there
+private const val RECAP_SPACE = 60f
+private const val LAST_SPACE = 112f

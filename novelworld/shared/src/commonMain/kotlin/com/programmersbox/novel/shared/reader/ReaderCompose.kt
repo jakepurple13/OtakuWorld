@@ -29,7 +29,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -120,6 +119,7 @@ import com.programmersbox.novel.shared.reader.translate.anchoredItem
 import com.programmersbox.novel.shared.reader.translate.anchoredScroll
 import com.programmersbox.novel.shared.reader.translate.anchoredText
 import com.programmersbox.novel.shared.reader.html.ChapterBlock
+import com.programmersbox.novel.shared.novelShowOf
 import com.programmersbox.novel.shared.novelTranslationShow
 import com.programmersbox.novel.shared.translate.NovelShow
 import androidx.compose.runtime.SideEffect
@@ -393,7 +393,7 @@ private fun NovelReadViewContent(
                         viewportHeight = with(LocalDensity.current) { viewportHeight.toDp() },
                         topSpace = barSpace.top,
                         bottomSpace = barSpace.bottom,
-                        translationShow = NovelShow.entries.find { it.name == translationShow } ?: NovelShow.Translation,
+                        translationShow = novelShowOf(translationShow),
                     )
                 }
             }
@@ -537,7 +537,6 @@ internal fun ReaderChapters(
         }
         val animateImages = remember(chapterTransition) { { !chapterTransition.isRunning } }
         Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxSize()
                 // Outside the padding, so the space for the bars and the space below a short chapter react too
@@ -547,7 +546,10 @@ internal fun ReaderChapters(
                 // Inside the scroll, so the text starts clear of the bars and still scrolls under them
                 .padding(top = topSpace, bottom = bottomSpace)
         ) {
-            ChapterRecapBar(viewModel, chapter, Modifier.anchoredItem(anchor, ABOVE_BLOCKS, isTranslated = false))
+            // Always there, so the anchor also sees the bar and the space below it come and go
+            Box(Modifier.anchoredItem(anchor, ABOVE_BLOCKS, isTranslated = false)) {
+                ChapterRecapBar(viewModel, chapter, Modifier.padding(bottom = 4.dp))
+            }
 
             contentTransition.AnimatedContent(
                 contentKey = { it::class },
@@ -634,6 +636,7 @@ internal fun ReaderChapters(
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
+                        .padding(top = 4.dp)
                         .fillMaxWidth()
                         .align(Alignment.CenterHorizontally)
                 )
