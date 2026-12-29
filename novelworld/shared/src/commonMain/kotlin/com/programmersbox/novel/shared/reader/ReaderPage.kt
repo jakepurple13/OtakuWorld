@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,17 +54,21 @@ internal sealed interface ReaderPage {
     val leavesBarSpace: Boolean get() = if (this is Failed) html else this !is Plain
 }
 
-/** The space the bars take while they show. It stays when they hide, so that the text does not jump. */
-internal class BarSpace {
-    var top = 0.dp
+/**
+ * The space the bars take while they show. It stays when they hide, so that the text does not jump. That is also why a window that
+ * changes while they are hidden keeps the space of the window before, which can only grow then.
+ */
+internal class BarSpace(top: Dp = 0.dp, bottom: Dp = 0.dp) {
+    var top = top
         private set
-    var bottom = 0.dp
+    var bottom = bottom
         private set
     private var measuredIn = IntSize.Zero
 
     fun update(bars: PaddingValues, barsShown: Boolean, window: IntSize) {
         val newTop = bars.calculateTopPadding()
         val newBottom = bars.calculateBottomPadding()
+        if (!barsShown && top > 0.dp) measuredIn = window
         // Bars on their way back are smaller at first
         if (!barsShown || newTop == 0.dp) return
         if (window != measuredIn) {
@@ -74,6 +79,13 @@ internal class BarSpace {
             top = maxOf(top, newTop)
             bottom = maxOf(bottom, newBottom)
         }
+    }
+
+    companion object {
+        val Saver = listSaver<BarSpace, Float>(
+            save = { listOf(it.top.value, it.bottom.value) },
+            restore = { (top, bottom) -> BarSpace(top.dp, bottom.dp) },
+        )
     }
 }
 

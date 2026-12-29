@@ -155,6 +155,7 @@ class ConfigurableLnReaderApiService(
 /** Whether both clients can send it: the image loader of one platform uses Ktor, the other sends headers as OkHttp allows them. */
 private fun isAllowedHeader(header: Map.Entry<String, String>): Boolean = try {
     HttpHeaders.checkHeaderName(header.key)
+    HttpHeaders.checkHeaderValue(header.value)
     Headers.headersOf(header.key, header.value)
     header.key.isNotEmpty()
 } catch (_: IllegalArgumentException) {

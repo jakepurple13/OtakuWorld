@@ -370,12 +370,12 @@ private fun ChapterImage(block: ChapterBlock.Image, headers: Map<String, String>
 internal expect fun ChapterImageLoading(content: @Composable () -> Unit)
 
 /**
- * For loaders that scale while decoding: never larger than the image, small enough that Android can draw it, and at least one
- * pixel in each direction.
+ * For loaders that scale while decoding: never larger than the image, and small enough that Android can draw it. A thin line keeps
+ * more pixels than a spacer has, because [OwnSizeScale] only sees the size after decoding.
  */
 internal fun imageDecodeScale(width: Int, height: Int, columnWidth: Int): Float =
     minOf(1f, columnWidth / width.toFloat(), sqrt(MAX_DECODED_PIXELS / (width.toFloat() * height)))
-        .coerceAtLeast(1f / minOf(width, height))
+        .coerceAtLeast(minOf(1f, (MAX_SPACER_PIXELS + 2) / minOf(width, height)))
 
 /**
  * One image pixel is one dp, as on the web, but no wider than the column. Compose cannot lay out more than about 260,000 pixels

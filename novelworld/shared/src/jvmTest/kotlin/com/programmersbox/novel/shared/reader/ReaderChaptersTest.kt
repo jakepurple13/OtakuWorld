@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -227,6 +228,25 @@ class ReaderChaptersTest {
         assertEquals(88f, top(0, shown = true, IntSize(800, 400)))
         assertEquals(64f, top(64, shown = true, IntSize(800, 400)))
         assertEquals(100.dp, space.bottom)
+    }
+
+    @Test
+    fun `turning the screen while the bars are hidden keeps their space`() {
+        val phone = IntSize(400, 800)
+        val turned = IntSize(800, 400)
+        fun bars(top: Int) = PaddingValues(top = top.dp, bottom = 100.dp)
+        val before = BarSpace()
+        before.update(bars(88), barsShown = true, phone)
+        before.update(bars(0), barsShown = false, phone)
+
+        val saved = with(BarSpace.Saver) { SaverScope { true }.save(before) }
+        val space = BarSpace.Saver.restore(saved!!)!!
+        space.update(bars(0), barsShown = false, turned)
+        assertEquals(88.dp, space.top)
+        assertEquals(100.dp, space.bottom)
+        // The bars come back, and are lower in this window
+        space.update(bars(64), barsShown = true, turned)
+        assertEquals(88.dp, space.top)
     }
 
     @Test

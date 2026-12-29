@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -185,7 +186,7 @@ private fun NovelReadViewContent(
     }
 
     val page = rememberReaderPage(viewModel)
-    val barSpace = remember { BarSpace() }
+    val barSpace = rememberSaveable(saver = BarSpace.Saver) { BarSpace() }
     val windowSize = LocalWindowInfo.current.containerSize
     var viewportHeight by remember { mutableIntStateOf(0) }
 

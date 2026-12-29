@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.sun.net.httpserver.HttpServer
+import io.ktor.http.Url
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
@@ -83,14 +84,16 @@ class ChapterBlocksTest {
     }
 
     @Test
-    fun `each kind of block shows`() = runComposeUiTest {
-        show(
-            """<h2>Title</h2><p>Paragraph</p><blockquote>Quote</blockquote><ol><li>Item<ul><li>Inner</li></ul></li></ol>
-            <pre>a   b</pre><hr><img src="http://127.0.0.1:1/x.png" alt="A lighthouse">"""
-        )
-        listOf("Paragraph", "Quote", "Item", "1.", "Inner", "•", "a   b").forEach { onNodeWithText(it, useUnmergedTree = true).assertExists() }
-        onNodeWithText("Title").assert(isHeading())
-        onNodeWithContentDescription("A lighthouse").assertExists()
+    fun `each kind of block shows`() = withLoadingImage { image ->
+        runComposeUiTest {
+            show(
+                """<h2>Title</h2><p>Paragraph</p><blockquote>Quote</blockquote><ol><li>Item<ul><li>Inner</li></ul></li></ol>
+                <pre>a   b</pre><hr><img src="$image" alt="A lighthouse">"""
+            )
+            listOf("Paragraph", "Quote", "Item", "1.", "Inner", "•", "a   b").forEach { onNodeWithText(it, useUnmergedTree = true).assertExists() }
+            onNodeWithText("Title").assert(isHeading())
+            onNodeWithContentDescription("A lighthouse").assertExists()
+        }
     }
 
     @Test
@@ -104,14 +107,16 @@ class ChapterBlocksTest {
     }
 
     @Test
-    fun `a tap on text, an image or a gap calls onTap once`() = runComposeUiTest {
-        show("""<p>Paragraph</p><img src="http://127.0.0.1:1/x.png" alt="Picture"><p>End</p>""")
-        onNodeWithText("Paragraph").assertHasClickAction().performClick()
-        assertEquals(1, taps)
-        onNodeWithContentDescription("Picture").performClick()
-        assertEquals(2, taps)
-        onNodeWithTag("blocks").performTouchInput { click(Offset(1f, 1f)) }
-        assertEquals(3, taps)
+    fun `a tap on text, an image or a gap calls onTap once`() = withLoadingImage { image ->
+        runComposeUiTest {
+            show("""<p>Paragraph</p><img src="$image" alt="Picture"><p>End</p>""")
+            onNodeWithText("Paragraph").assertHasClickAction().performClick()
+            assertEquals(1, taps)
+            onNodeWithContentDescription("Picture").performClick()
+            assertEquals(2, taps)
+            onNodeWithTag("blocks").performTouchInput { click(Offset(1f, 1f)) }
+            assertEquals(3, taps)
+        }
     }
 
     @Test
@@ -158,7 +163,7 @@ class ChapterBlocksTest {
         server.executor = Executors.newCachedThreadPool()
         server.createContext("/") {
             referers += it.requestHeaders.getFirst("Referer").orEmpty()
-            gate.await(10, TimeUnit.SECONDS)
+            gate.await(60, TimeUnit.SECONDS)
             val size = Regex("/(\\d+)x(\\d+)\\.png").matchEntire(it.requestURI.path)?.groupValues?.drop(1)?.map(String::toInt)
             if (size == null) {
                 it.sendResponseHeaders(404, -1)
@@ -180,6 +185,9 @@ class ChapterBlocksTest {
             (server.executor as ExecutorService).shutdownNow()
         }
     }
+
+    /** The address of an image that keeps loading during [test]. A failed image has another description, so tests must not race it. */
+    private fun withLoadingImage(test: (image: String) -> Unit) = withImages(CountDownLatch(1)) { site -> test("$site/100x50.png") }
 
     private fun ComposeUiTest.height(name: String) =
         with(onNodeWithContentDescription(name, substring = true).getUnclippedBoundsInRoot()) { bottom - top }
@@ -296,10 +304,23 @@ class ChapterBlocksTest {
     }
 
     @Test
+    fun `decoding a thin line does not turn it into a spacer`() {
+        assertEquals(1f, imageDecodeScale(2000, 3, 1080))
+        listOf(4000 to 6, 12_000 to 5, 5 to 12_000, 60_000 to 100).forEach { (width, height) ->
+            val scale = imageDecodeScale(width, height, 1080)
+            assertTrue(minOf(width, height) * scale > 3f, "$width x $height: $scale")
+        }
+        // A real spacer stays one
+        assertEquals(1f, imageDecodeScale(2000, 2, 1080))
+    }
+
+    @Test
     fun `an address that cannot be read does not crash`() = runComposeUiTest {
-        blocks = listOf(ChapterBlock.Image("http://[bad:address:/x y", "Bad"), ChapterBlock.Image("https://a:b:c/%zz", null))
+        val address = "https://a:b:c/%zz"
+        // Ktor accepts many odd addresses. Those would start a request, which fails later
+        assertTrue(runCatching { Url(address) }.isFailure)
+        blocks = listOf(ChapterBlock.Image(address, "Bad"))
         setContent { Content() }
-        waitForIdle()
-        onNodeWithContentDescription("Bad").assertExists()
+        onNodeWithContentDescription("Bad, Image could not be loaded").assertExists()
     }
 }

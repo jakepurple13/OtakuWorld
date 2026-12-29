@@ -193,7 +193,7 @@ class LnReaderApiServiceTest {
 
     @Test
     fun `headers that HTTP does not allow are left out`() = runBlocking {
-        val headers = mapOf("Referer" to SITE, "X-Line" to "a\nb", "X Space" to "1", "X:Colon" to "1", "" to "1", "X-Text" to "作者", "user-agent" to "a\u0000")
+        val headers = mapOf("Referer" to SITE, "X-Line" to "a\nb", "X Space" to "1", "X:Colon" to "1", "" to "1", "X-Text" to "作者", "X-End" to "a\u001c", "X-End-2" to "a\u001f", "user-agent" to "a\u0000")
         val service = service(plugin(imageHeaders = headers, hasParsePage = false))
         val expected = mapOf("Referer" to SITE, "User-Agent" to AGENT)
         assertEquals<Map<String, Any>>(expected, service.recent(1).single().extras)
