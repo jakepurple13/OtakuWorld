@@ -58,8 +58,19 @@ class JsExtensionImporter(
     /** The ids saved by the user, which are the removable ones. */
     val importedIds: StateFlow<Set<String>> = _importedIds.asStateFlow()
 
+    private val _hasLoadedInstalled = MutableStateFlow(false)
+
+    /** False until [loadInstalled] has finished once, successfully or not. */
+    val hasLoadedInstalled: StateFlow<Boolean> = _hasLoadedInstalled.asStateFlow()
+
     /** Can be called again: what was loaded before and no longer loads is unloaded. */
-    suspend fun loadInstalled() = locked {
+    suspend fun loadInstalled() = try {
+        locked { loadSaved() }
+    } finally {
+        _hasLoadedInstalled.value = true
+    }
+
+    private suspend fun loadSaved() {
         val loaded = mutableMapOf<String, List<String>>()
         // Sorted, so the same file wins every time when two resolve to the same id.
         val sources = discovery.scanLocalDirectory().sortedBy { it.fileName }

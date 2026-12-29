@@ -22,7 +22,6 @@ import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
 import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.SourceRepository
-import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.uiviews.GenericInfo
@@ -45,9 +44,6 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupRepository.setup(lifecycleScope)
-
-        // Nothing else asks for it, and creating it starts showing JS extensions as sources
-        get<JsExtensionSourceBridge>()
 
         // First, because they have to listen before a phone can connect
         get<PhonePlayback>().follow(lifecycle)

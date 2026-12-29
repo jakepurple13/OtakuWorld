@@ -21,6 +21,7 @@ import com.programmersbox.datastore.DataStoreSettings
 import com.programmersbox.datastore.PlatformDataStoreHandling
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.jsextensionloader.JsExtensionImporter
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
@@ -31,6 +32,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
+import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.AndroidLogger
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -111,6 +113,14 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         get<WorkRunWatcher>().start(GlobalScope)
 
         GlobalScope.launch(Dispatchers.IO) { get<SourceLoader>().blockingLoad() }
+
+        // Nothing asks for the bridge, so it is created here to start turning loaded scripts into sources.
+        // Here and not in an activity, because WorkManager starts the process without one.
+        get<JsExtensionSourceBridge>()
+        GlobalScope.launch(Dispatchers.IO) {
+            runCatching { get<JsExtensionImporter>().loadInstalled() }
+                .onFailure { Log.e("KmpOtakuApp", "Failed to load the saved JS extensions", it) }
+        }
 
         forLaterSetup()
 

@@ -315,6 +315,17 @@ class JsExtensionImporterTest {
     }
 
     @Test
+    fun theSavedScriptsCountAsLoadedEvenWhenTheyFail() = runTest {
+        File(dir, "broken.js").writeText("function (")
+        val app = app()
+        assertFalse(app.importer.hasLoadedInstalled.value)
+
+        app.importer.loadInstalled()
+
+        assertTrue(app.importer.hasLoadedInstalled.value)
+    }
+
+    @Test
     fun removeDeletesFileAndUnloads() = runTest {
         val app = app()
         app.importer.install(app.importer.ready("a.js", manifestJson = manifest("same")))

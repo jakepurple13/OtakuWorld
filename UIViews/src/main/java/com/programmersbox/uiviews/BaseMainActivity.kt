@@ -19,13 +19,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.JsExtensionImporter
-import com.programmersbox.jsextensionloader.loadAtStartup
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.EXTRA_CANCEL_NOTIFICATION_ID
 import com.programmersbox.kmpuiviews.domain.shouldShowWhatsNew
 import com.programmersbox.kmpuiviews.versionCode
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
-import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.DeepLinks
@@ -48,12 +46,11 @@ abstract class BaseMainActivity : FragmentActivity() {
     private val setupRepository by inject<SetupRepository>()
     private val sourceRepository by inject<SourceRepository>()
     private val jsExtensionImporter by inject<JsExtensionImporter>()
-    private val jsExtensionSourceBridge by inject<JsExtensionSourceBridge>()
     private val deepLinks by inject<DeepLinks>()
 
     private companion object {
         @Volatile
-        var extensionsLoaded = false
+        var examplesLoaded = false
     }
 
     protected open val showExamples: Boolean = false
@@ -71,27 +68,17 @@ abstract class BaseMainActivity : FragmentActivity() {
 
         enableEdgeToEdge()
 
-        // Forces Koin to construct this lazy single now, starting its reactive
-        // JsExtensionRepository -> SourceRepository mirroring for the process lifetime.
-        // by inject<T>() only resolves on first access - it is never referenced elsewhere.
-        jsExtensionSourceBridge.let { }
-
-        // Once per process: loading again on a rotation would close the extensions that open screens use.
-        if (!extensionsLoaded) {
+        // Once per process: loading again on a rotation would close the extension that open screens use.
+        // The app loads the saved scripts itself, and those win over this one.
+        if (showExamples && !examplesLoaded) {
             lifecycleScope.launch(Dispatchers.Default) {
-                jsExtensionImporter.loadAtStartup(
-                    onFailure = { Log.e("BaseMainActivity", "Failed to load JS extensions", it) },
-                ) {
-                    if (showExamples) {
-                        setUpExampleSources(
-                            sourceType = genericInfo.sourceType,
-                            sourceRepository = sourceRepository,
-                            currentService = dataStoreHandling.currentService,
-                            onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
-                        ) { sourceId -> loadBundled(sourceId) }
-                    }
-                }
-                extensionsLoaded = true
+                setUpExampleSources(
+                    sourceType = genericInfo.sourceType,
+                    sourceRepository = sourceRepository,
+                    currentService = dataStoreHandling.currentService,
+                    onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
+                ) { sourceId -> jsExtensionImporter.loadBundled(sourceId) }
+                examplesLoaded = true
             }
         }
 
