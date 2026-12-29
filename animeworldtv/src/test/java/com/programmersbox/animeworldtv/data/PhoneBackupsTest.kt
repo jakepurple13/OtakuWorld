@@ -174,8 +174,12 @@ class PhoneBackupsTest {
         val problem = sending.await().exceptionOrNull()
         assertEquals("The phone isn't connected", problem?.message)
         assertEquals(emptyList<BackupPlace.Phone>(), sender.phones.first())
+        // The connection of the match may still be there
+        server.connected.first { it.isEmpty() }
+        // The computer knows of its new one a moment before the TV would send something to it
+        val joined = scope.async(start = CoroutineStart.UNDISPATCHED) { server.joined.first() }
         computer.setForeground(true)
-        computer.status.first { it is LinkStatus.Connected }
+        joined.await()
         server.send(BackupEnd(1), tvs.phoneId())
         server.send(PlayFailed("the last one"), tvs.phoneId())
         while (received.lastOrNull() != PlayFailed("the last one")) yield()

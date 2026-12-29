@@ -38,7 +38,7 @@ android {
 
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        // Several test classes at once. Each process can take 2 GB, so not one for every processor.
+        // Several test classes at once. Each process takes a lot of memory, so not one for every processor.
         all { it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
     }
 }

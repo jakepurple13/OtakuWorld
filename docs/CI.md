@@ -124,7 +124,7 @@ app.
 
 The TV app's unit tests are Android ones (`:animeworldtv:testNoFirebaseDebugUnitTest`). PRs run them when they affect the
 app. Pushes to `develop`, nightlies and releases don't: they use the default of `TASKS` in `unit_tests.yaml`, so that a
-failing TV test doesn't hold up the release of the other apps. No other app's own unit tests run in CI.
+failing TV test doesn't hold up the release of the other apps. No other Android app's own unit tests run in CI.
 
 ## Rules
 

@@ -28,7 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GRAPH = REPO_ROOT / "ci" / "module-graph.json"
 
 BOTH = ("android", "desktop")
-# The TV app is the only app with tests of its own, and its task has a name of its own
+# The TV app is the only Android app whose own tests run in CI, and its task has a name of its own
 FULL_TEST_TASKS = "jvmTest testAndroidHostTest :animeworldtv:testNoFirebaseDebugUnitTest"
 
 # Never affect a build (same list as paths-ignore in build_check.yaml).

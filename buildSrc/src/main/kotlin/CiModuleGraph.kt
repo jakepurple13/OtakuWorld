@@ -50,7 +50,7 @@ private val ciTargets = mapOf(
 /** Runtime classpath CI builds for Android apps (the noFirebase release APK). */
 private const val ANDROID_APP_CLASSPATH = "noFirebaseReleaseRuntimeClasspath"
 
-/** The one app whose own unit tests CI runs. An Android app names that task after its flavor and build type. */
+/** The one Android app whose own unit tests CI runs. It names that task after its flavor and build type. */
 private const val TV_APP = ":animeworldtv"
 private const val TV_TEST_TASK = "testNoFirebaseDebugUnitTest"
 private const val TV_TEST_CLASSPATH = "noFirebaseDebugUnitTestRuntimeClasspath"

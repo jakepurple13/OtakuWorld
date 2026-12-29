@@ -136,8 +136,12 @@ class StartDownloadTest {
         withTimeout(5_000) { notifier.banners.first { it.isNotEmpty() } }.first().let { it.title to it.subtitle }
     }
 
-    /** Without one that is written or deleted at this moment. */
-    private fun requests() = episodeDownloadsDir(drives.context).listFiles().orEmpty().mapNotNull(::readRequestFile)
+    private class UnreadableRequest(file: File) : AssertionError("Can't be read: ${file.name}")
+
+    /** Without one that is deleted at this moment. Only [waitUntil] puts up with one that is half written. */
+    private fun requests() = episodeDownloadsDir(drives.context).listFiles { file -> file.extension == "json" }.orEmpty().mapNotNull { file ->
+        readRequestFile(file) ?: if (file.exists()) throw UnreadableRequest(file) else null
+    }
 
     @Test
     fun it_goes_to_the_tv_unless_a_drive_is_chosen() {
@@ -194,8 +198,14 @@ class StartDownloadTest {
     }
 
     private fun waitUntil(condition: () -> Boolean) {
+        fun isMet() = try {
+            condition()
+        } catch (_: UnreadableRequest) {
+            false
+        }
+
         val end = System.nanoTime() + 5_000_000_000
-        while (!condition()) {
+        while (!isMet()) {
             check(System.nanoTime() < end) { "Timed out. State: ${tv.episodeLoader.state}" }
             Thread.sleep(5)
         }

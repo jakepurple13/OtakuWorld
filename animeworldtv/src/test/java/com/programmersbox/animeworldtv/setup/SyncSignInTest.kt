@@ -402,7 +402,7 @@ class SyncSignInTest {
     private fun SyncManager.stopAndWait() {
         val scope = SyncManager::class.java.getDeclaredField("scope").apply { isAccessible = true }.get(this) as CoroutineScope
         stop()
-        runBlocking { scope.coroutineContext.job.join() }
+        runBlocking { withTimeout(10.seconds) { scope.coroutineContext.job.join() } }
     }
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
