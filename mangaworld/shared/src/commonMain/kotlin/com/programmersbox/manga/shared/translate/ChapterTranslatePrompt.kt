@@ -15,8 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.kmpuiviews.translation.languageName
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
-import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.shared.reader.translate.FromList
@@ -54,7 +55,6 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.shared.reader.translate.Lemon
 import com.programmersbox.manga.shared.reader.translate.ModelRows
 import com.programmersbox.manga.shared.reader.translate.OnLemon
-import com.programmersbox.manga.shared.reader.translate.languageName
 
 internal const val CHAPTER_PROMPT_SHEET_TAG = "chapterPrompt:sheet"
 internal const val CHAPTER_PROMPT_DIALOG_TAG = "chapterPrompt:dialog"

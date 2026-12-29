@@ -15,8 +15,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.manga.pagetranslate.PageStage
-import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.reader.BubbleWork

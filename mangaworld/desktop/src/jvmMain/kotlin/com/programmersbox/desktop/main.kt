@@ -1,6 +1,7 @@
 package com.programmersbox.desktop
 
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.manga.shared.ChapterHolder
 import com.programmersbox.kmpuiviews.tabs.TabHandoff
 import androidx.navigation3.runtime.NavKey
@@ -29,7 +30,6 @@ import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
-import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule

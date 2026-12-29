@@ -1,4 +1,4 @@
-package com.programmersbox.manga.pagetranslate
+package com.programmersbox.kmpuiviews.translation
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
@@ -56,6 +56,6 @@ fun packLanguageName(code: String): String = TranslationLanguages.byCode(code)?.
  * The failure for a pack download that stalled. ML Kit packs (no size) download on Wi-Fi only and
  * wait silently otherwise. The reader also matches on it to fail later pages that need the same pack.
  */
-internal fun packTimeoutMessage(pack: TranslatorPack): String =
+fun packTimeoutMessage(pack: TranslatorPack): String =
     if (pack.bytes == null) "Couldn't download the ${pack.label}. It downloads on Wi-Fi only — connect to Wi-Fi and retry."
     else "Couldn't download the ${pack.label}. Check your connection and retry."

@@ -24,7 +24,7 @@ data class TitleTranslation(
 ) {
     companion object {
         /** The user picked Auto-detect for this title. */
-        const val AUTO_DETECT = "auto"
+        const val AUTO_DETECT = com.programmersbox.kmpuiviews.translation.AUTO_DETECT
     }
 }
 

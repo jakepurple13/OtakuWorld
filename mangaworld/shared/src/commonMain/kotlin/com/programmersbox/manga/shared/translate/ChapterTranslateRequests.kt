@@ -5,6 +5,8 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.isRunning
+import com.programmersbox.kmpuiviews.translation.languageName
+import com.programmersbox.kmpuiviews.translation.statedLanguage
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
@@ -18,9 +20,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.readers.FromRow
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
-import com.programmersbox.manga.pagetranslate.statedLanguage
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
-import com.programmersbox.manga.shared.reader.translate.languageName
 import com.programmersbox.manga.shared.reader.translate.throttled
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CancellationException

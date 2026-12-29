@@ -2,9 +2,9 @@ package com.programmersbox.mangaworld
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
-import com.programmersbox.manga.pagetranslate.LanguagePacks
-import com.programmersbox.manga.pagetranslate.TranslatorPack
-import com.programmersbox.manga.pagetranslate.packLanguageName
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.sharedutils.TranslatorUtils
 
 /**

@@ -49,10 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
 import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
+import com.programmersbox.kmpuiviews.translation.languageName
 import com.programmersbox.manga.pagetranslate.readers.ReaderSource
 import com.programmersbox.manga.pagetranslate.readers.UserReader
 import com.programmersbox.manga.shared.reader.translate.fileSize
-import com.programmersbox.manga.shared.reader.translate.languageName
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
