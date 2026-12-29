@@ -30,7 +30,8 @@ you'll end up with two copies that don't share favorites.
 
 **How to install an APK**
 
-For a TV, see [Android TV and Google TV](#android-tv-and-google-tv).
+For a TV, see [Android TV and Google TV](#android-tv-and-google-tv). For a headset, see
+[Android XR headsets](#android-xr-headsets-experimental).
 
 1. Download the `.apk` file on your phone.
 2. Open it from your notifications or your Downloads folder.
@@ -52,6 +53,22 @@ The `animeworld-…` files are for phones and tablets. Don't use them on a TV.
 
 You can install the file with the Downloader app, a USB drive, or `adb`. See
 [Install it](setup/animeworld-tv.md#install-it) on the AnimeWorld TV page.
+
+## Android XR headsets (experimental)
+
+MangaWorld, AnimeWorld, and NovelWorld also run on headsets with Android XR. Use the same APK file
+as for a phone. Meta headsets don't run Android XR and aren't supported.
+
+This is experimental. It has been tested on the emulator only, not on a real headset.
+
+- **Home Space** is where an app opens: one window, next to your other apps.
+- **Full Space** gives the app the whole room. The navigation floats beside the window, and Details
+  shows the chapters or episodes on a panel of their own. Press **Full Space** at the bottom of the
+  navigation to enter, and **Home Space** above the window to go back.
+- **Settings › Appearance › XR headset** has the same switch. You can also choose which space the app
+  opens in, and whether you see your own room or a virtual place around it in Full Space.
+
+The readers and the video player work in Full Space, but they show in the normal window for now.
 
 ## Desktop computers
 

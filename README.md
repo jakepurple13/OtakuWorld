@@ -48,6 +48,7 @@ screen. See [Extensions](https://jakepurple13.github.io/OtakuWorld/extensions/) 
    Android uses the `.apk`; Desktop has a ZIP for macOS, an installer for Windows, and an AppImage
    for Linux. [Which file do I need?](https://jakepurple13.github.io/OtakuWorld/install/)
    For a TV, see [AnimeWorld TV setup](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/).
+   For a headset, see [Android XR (experimental)](https://jakepurple13.github.io/OtakuWorld/install/#android-xr-headsets-experimental).
 2. **Add extensions** from the Extensions screen so you have something to browse.
    [How](https://jakepurple13.github.io/OtakuWorld/extensions/)
 3. **Optional: sync** favorites and history between devices with your own free Supabase project.

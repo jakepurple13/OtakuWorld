@@ -80,6 +80,7 @@ Flavor-specific Firebase utility implementations live in
 | `kmpuiviews:designsystem` | Shared composables (`presentation.components`, `presentation.tips`)                                                           |
 | `kmpuiviews:feature:*`    | One module per screen area: settings, details (+notes), onboarding, dailyoverview, favorite, notifications, translation, quickactions, globalsearch, screensaver |
 | `kmpuiviews:shell`        | Nav3 graph, Koin DI wiring, tabs, debug and small screens (recent, history, bookmarks, about…); depends on every module above |
+| `kmpuiviews:xr`           | Android-only: draws floating bars, side panels and surroundings in Full Space on Android XR. The only shared module with `androidx.xr` types; only `mangaworld`, `animeworld` and `novelworld` depend on it |
 | `kmpuiviews:testing`      | Shared test fakes (`com.programmersbox.kmpuiviews.testing`), used by every kmpuiviews module's tests                           |
 | `UIViews`                 | Android-only shared UI layer extending `kmpuiviews`; `BaseMainActivity`, `GenericInfo` interface                                |
 | `favoritesdatabase`       | KMP Room database for favorites, history, custom lists                                                                          |
@@ -110,6 +111,10 @@ Where new code goes in the `kmpuiviews` modules:
 
 Features never depend on each other or on shell; cross-feature navigation goes through the `NavKey`s
 in core. Apps depend on `:kmpuiviews:shell`.
+
+For Full Space on Android XR, a screen registers its floating bars and side panels through
+`LocalSpatialLayout` (core, `spatial/`), and `:kmpuiviews:xr` draws the latest registration. The local
+is null everywhere else, which means "draw the screen as usual".
 
 ## Source plugin architecture
 

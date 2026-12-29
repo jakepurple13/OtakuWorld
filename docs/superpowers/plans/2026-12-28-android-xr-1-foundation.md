@@ -375,3 +375,33 @@ Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore
 - Two screenshots taken 3 s after re-entering Full Space were fully white. Not explained; five more cycles didn't show it.
 - Typing in a side panel sometimes got no text, while the system's home window held focus. Not explained.
 - Not tested: the system back gesture, pointer clicks inside side panels, process death and restore, right-to-left layout, a second density, and the system's own Full Space button.
+
+## Findings from Task 9
+
+- **A minified app needs `compileOnly` on `com.android.extensions.xr:extensions-xr`.** Google asks for it, in the app module, never as `implementation`. With `-dontwarn` instead, the build passes, but R8 renames the methods of the headset's callback interfaces and the app crashes at start with `AbstractMethodError`. Only a release build on the XR emulator shows this. Update its version together with the XR libraries.
+- `LocalWindowInfo.containerSize` changes 0.2 to 0.7 s before the window's view really has the new size. Wait for the view's size, as `rememberWindowSize()` does.
+- Emulator mouse clicks need a move event to the same spot first. Without it, the press lands on the previous spot, in every app.
+- `screencap` sometimes returns a fully black picture while a recording shows none. Take the picture again.
+
+## Left for later
+
+**Plan 2 (AnimeWorld player)**
+
+- `VideoPlayerActivity` opens from Full Space in a normal Home Space window, and closing it goes back to Full Space. It asks for landscape and sets the brightness, which mean little on a headset.
+- The Settings group counts its rows by hand. Update the count when the player adds one.
+
+**Plans 3 and 4 (readers)**
+
+- Each reader has to hide the rail when it floats a start bar of its own.
+
+**Only testable on a headset**
+
+- Scrolling a side panel, and the system back gesture with its cancel. The emulator gives side panels neither wheel nor drag input, and its image has no back gesture.
+- Comfort, text size, colors, frame rate, and hand input.
+- The scale changes between the first Full Space entry (1.75) and later ones (2.008).
+
+**Other**
+
+- The XR libraries add native code for all four CPU types. Leaving out the 32-bit ones would make the APK smaller.
+- In the system's small floating window, the system's own overlay takes every press, so our Full Space button can't be reached there. The system's expand button brings back a normal window.
+- `./gradlew test` never finishes, with or without this work: `importCount` in `sharedutils` waits for `git ls-files` before reading its output, which no longer fits in the pipe. `dependencyInfo` next to it fails because it reads `build.gradle` files that no longer exist.
