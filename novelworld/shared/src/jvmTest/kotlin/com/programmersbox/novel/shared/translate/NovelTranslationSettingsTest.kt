@@ -2,16 +2,18 @@ package com.programmersbox.novel.shared.translate
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTouchHeightIsEqualTo
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +30,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
 import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
 import com.programmersbox.novel.shared.novelTranslateNext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -141,14 +144,14 @@ class NovelTranslationSettingsTest {
         show()
         await("1 chapter · 0 KB")
 
-        onNodeWithContentDescription("Clear saved translations").performClick()
+        onNodeWithText("Saved translations").performClick()
         onNodeWithText("Clear saved translations?").assertIsDisplayed()
         assertNotNull(runBlocking { store.load("title", "1", "en") })
         onNodeWithText("Cancel").performClick()
         onNodeWithText("Clear saved translations?").assertDoesNotExist()
         assertNotNull(runBlocking { store.load("title", "1", "en") })
 
-        onNodeWithContentDescription("Clear saved translations").performClick()
+        onNodeWithText("Saved translations").performClick()
         onNodeWithTag(CONFIRM_CLEAR_SAVED_TAG).performClick()
         await("Nothing saved yet")
 
@@ -160,11 +163,35 @@ class NovelTranslationSettingsTest {
     }
 
     @Test
+    fun `a confirmed clear finishes after the page is left`() = runComposeUiTest {
+        val gate = CompletableDeferred<Unit>()
+        // Stands for a clear that waits behind a save
+        val busy = object : NovelTranslationStore by store {
+            override suspend fun clear() {
+                gate.await()
+                store.clear()
+            }
+        }
+        var open by mutableStateOf(true)
+        runBlocking { store.save(chapter("1")) }
+        show { if (open) NovelTranslationSettings(busy) }
+        await("1 chapter · 0 KB")
+
+        onNodeWithText("Saved translations").performClick()
+        onNodeWithTag(CONFIRM_CLEAR_SAVED_TAG).performClick()
+        open = false
+        waitForIdle()
+        gate.complete(Unit)
+
+        waitUntil(timeoutMillis = 5_000) { runBlocking { store.usage.first().chapters == 0 } }
+    }
+
+    @Test
     fun `nothing saved disables clear`() = runComposeUiTest {
         show()
 
         await("Nothing saved yet")
-        onNodeWithContentDescription("Clear saved translations").assertIsNotEnabled().assertTouchHeightIsEqualTo(48.dp)
+        onNodeWithText("Saved translations").assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -174,7 +201,7 @@ class NovelTranslationSettingsTest {
 
         runBlocking { store.save(chapter("1", text = "x".repeat(150_000))) }
         await("1 chapter · 0.2 MB")
-        onNodeWithContentDescription("Clear saved translations").assertIsEnabled()
+        onNodeWithText("Saved translations").assertIsEnabled()
 
         runBlocking { store.save(chapter("2", text = "x".repeat(950_000))) }
         await("2 chapters · 1.1 MB")

@@ -31,7 +31,9 @@ class MemoryNovelTranslationStore : NovelTranslationStore {
         .distinctUntilChanged()
 
     /** Nothing is on disk, so no bytes. */
-    override val usage: Flow<StoreUsage> = chapters.map { StoreUsage(it.size, 0) }.distinctUntilChanged()
+    override val usage: Flow<StoreUsage> = chapters
+        .map { saved -> StoreUsage(saved.keys.distinctBy { it.itemUrl to it.chapterUrl }.size, 0) }
+        .distinctUntilChanged()
 
     override suspend fun clear() {
         chapters.value = emptyMap()

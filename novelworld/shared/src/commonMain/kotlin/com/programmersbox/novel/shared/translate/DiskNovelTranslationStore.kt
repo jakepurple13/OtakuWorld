@@ -107,7 +107,13 @@ class DiskNovelTranslationStore(
         changes.map { locked { index(sha1Hex(itemUrl)) } }.distinctUntilChanged()
 
     override val usage: Flow<StoreUsage> =
-        changes.map { locked { StoreUsage(files().size, total) } }.distinctUntilChanged()
+        changes.map {
+            locked {
+                // One file per target language, so a chapter may have several
+                val chapters = files().keys.distinctBy { it.title to it.name.substringBefore('.') }.size
+                StoreUsage(chapters, total)
+            }
+        }.distinctUntilChanged()
 
     override suspend fun clear() = locked {
         deleteRecursively(root)

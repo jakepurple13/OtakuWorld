@@ -285,6 +285,29 @@ class NovelTranslationStoreTest {
     }
 
     @Test
+    fun `a chapter saved in two languages counts once`() = runBlocking {
+        val disk = DiskNovelTranslationStore(dir)
+        val memory = MemoryNovelTranslationStore()
+        for (store in listOf(disk, memory)) {
+            store.save(chapter("c1", "en"))
+            store.save(chapter("c1", "es"))
+            store.save(chapter("c2", complete = false))
+            // The same chapter url under another title is another chapter
+            store.save(chapter("c1", itemUrl = "other"))
+        }
+        val bytes = chapterFiles().sumOf { it.length() }
+
+        assertEquals(StoreUsage(3, bytes), disk.usage.first())
+        assertEquals(StoreUsage(3, bytes), DiskNovelTranslationStore(dir).usage.first())
+        assertEquals(StoreUsage(3, 0), memory.usage.first())
+
+        disk.delete("item", "c1", "en")
+        assertEquals(3, disk.usage.first().chapters)
+        disk.delete("item", "c1", "es")
+        assertEquals(2, disk.usage.first().chapters)
+    }
+
+    @Test
     fun `memory versions write no files`() = runBlocking {
         val disk = DiskNovelTitlePrefs("$dir/titles.json")
         val store = MemoryNovelTranslationStore()

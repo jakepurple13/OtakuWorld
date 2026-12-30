@@ -22,6 +22,7 @@ data class SavedChapter(
     val detected: Boolean = false,
 )
 
+/** [chapters] counts a chapter once, however many languages it is saved in; [bytes] is all of them. */
 data class StoreUsage(val chapters: Int, val bytes: Long)
 
 interface NovelTranslationStore {

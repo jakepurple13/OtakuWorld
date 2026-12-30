@@ -59,6 +59,10 @@ internal val SIDE_BY_SIDE_WIDTH = 840.dp
 
 internal const val NOVEL_OPTIONS_TAG = "novelTranslateOptions"
 
+// Also in Settings › Translation
+internal const val TRANSLATE_NEXT_TITLE = "Translate the next chapter"
+internal const val TRANSLATE_NEXT_SUB = "Gets it ready while you read"
+
 private const val LIST_MILLIS = 150
 
 /** The 文A options, growing from the button they are placed next to. */
@@ -156,8 +160,8 @@ internal fun NovelTranslateOptionsContent(
         ShowChoice(show, sideBySide = windowWidth >= SIDE_BY_SIDE_WIDTH, onShow = onShow)
         HorizontalDivider()
         OptionSwitchRow(
-            title = "Translate the next chapter",
-            sub = "Gets it ready while you read",
+            title = TRANSLATE_NEXT_TITLE,
+            sub = TRANSLATE_NEXT_SUB,
             checked = translateNext,
             onCheckedChange = onTranslateNext,
             tag = "novelTranslateNext",
@@ -203,20 +207,26 @@ private fun ShowChoice(show: NovelShow, sideBySide: Boolean, onShow: (NovelShow)
     val selected = if (show in choices) show else NovelShow.Both
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Show", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            choices.forEachIndexed { index, choice ->
-                SegmentedButton(
-                    selected = selected == choice,
-                    onClick = { onShow(choice) },
-                    shape = SegmentedButtonDefaults.itemShape(index, choices.size),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = TranslateLemon,
-                        activeContentColor = TranslateLemonInk,
-                    ),
-                    icon = {},
-                ) {
-                    Text(if (choice == NovelShow.SideBySide) "Side by side" else choice.name)
-                }
+        NovelShowButtons(choices, selected, onShow)
+    }
+}
+
+/** The display choice, here and in Settings › Translation. */
+@Composable
+internal fun NovelShowButtons(choices: List<NovelShow>, selected: NovelShow, onShow: (NovelShow) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        choices.forEachIndexed { index, choice ->
+            SegmentedButton(
+                selected = selected == choice,
+                onClick = { onShow(choice) },
+                shape = SegmentedButtonDefaults.itemShape(index, choices.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = TranslateLemon,
+                    activeContentColor = TranslateLemonInk,
+                ),
+                icon = {},
+            ) {
+                Text(if (choice == NovelShow.SideBySide) "Side by side" else choice.name)
             }
         }
     }
