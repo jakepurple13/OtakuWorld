@@ -453,12 +453,12 @@ class NovelTranslationController(
 
     /** The pick of this reader, then the title's, then what the source states or auto-detect, and the default target. */
     private suspend fun resolveLanguages(): Languages {
-        globalTarget = pickable(defaultTarget.first()) ?: DEFAULT_TARGET
+        globalTarget = titleTarget(null, defaultTarget.first())
         choice?.let { return it }
         val saved = title
         return Languages(
             source = if (saved?.source != null) statedLanguage(saved.source) else stated,
-            target = saved?.target?.let(::pickable) ?: globalTarget,
+            target = titleTarget(saved?.target, globalTarget),
         )
     }
 
@@ -665,10 +665,15 @@ class NovelTranslationController(
     }
 
     private companion object {
-        const val DEFAULT_TARGET = "en"
         val START = ReadPosition(TITLE_INDEX, Int.MAX_VALUE)
     }
 }
+
+private const val DEFAULT_TARGET = "en"
+
+/** What a title is translated to: its [saved] pick, else the [default] from Translation settings. */
+internal fun titleTarget(saved: String?, default: String): String =
+    saved?.let(::pickable) ?: pickable(default) ?: DEFAULT_TARGET
 
 /** The code of a language in the To list, or null. It becomes part of file names. */
 private fun pickable(code: String): String? = TranslationLanguages.byCode(code.normalizeLang().primaryLang())?.code

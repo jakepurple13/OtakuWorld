@@ -3,6 +3,7 @@ package com.programmersbox.novel.shared.translate
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
 import com.programmersbox.novel.shared.novelTranslateNext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -15,13 +16,19 @@ import kotlin.time.Duration.Companion.seconds
 
 private val CLOSING_LIMIT = 5.seconds
 
+/** Bound with chapter translation; [isAvailable] says whether this build can translate. */
+class NovelTranslationAvailability(private val available: () -> Boolean) {
+    val isAvailable: Boolean get() = available()
+}
+
 /** Registered where chapter text can leave the device: [isServer] while the translator is a server. */
 class NovelTextDestination(val isServer: Flow<Boolean>)
 
 /**
  * Chapter translation for the novel reader. Everything saved goes under `<dir>/noveltranslate`, so [dir] must be
- * outside backups. [available] is read each time a reader opens and decides whether it can translate. [engineReady] is
- * checked each time translation turns on; false means no translator is set up. [onWifi] is null when it can't be told.
+ * outside backups. [available] decides whether a reader can translate, and whether Settings and Details show anything
+ * about it. [engineReady] is checked each time translation turns on; false means no translator is set up. [onWifi] is
+ * null when it can't be told.
  *
  * Not for platforms without a translator (iOS): their readers find no [NovelTranslationFactory]. The language packs
  * and the translator are the app's own.
@@ -36,6 +43,17 @@ fun novelTranslationModule(
     // Both keep state in memory for their files
     single<NovelTranslationStore> { DiskNovelTranslationStore(root()) }
     single<NovelTitlePrefs> { DiskNovelTitlePrefs("${root()}/titles.json") }
+    single {
+        val koinScope = this
+        NovelTranslationAvailability { koinScope.available() }
+    }
+    single {
+        TranslationHubOptions(
+            section = if (get<NovelTranslationAvailability>().isAvailable) {
+                { NovelTranslationSettings() }
+            } else null,
+        )
+    }
     single<NovelTranslationFactory> {
         val koinScope = this
         val readers = mutableListOf<Job>()
