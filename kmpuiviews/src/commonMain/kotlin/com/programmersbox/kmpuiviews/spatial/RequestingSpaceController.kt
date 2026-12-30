@@ -27,12 +27,16 @@ enum class SpaceResult { Success, Unsupported, Error }
  */
 private val SwitchTimeout = 5.seconds
 
-/** Asks for one space at a time. Only the system decides which space the app is in. */
+/**
+ * Asks for one space at a time. Only the system decides which space the app is in. [centerWindow] returns once the app
+ * window is where Home Space should open, which has to be true while [leavingFullSpace].
+ */
 @Stable
 class RequestingSpaceController(
     private val scope: CoroutineScope,
     private val request: suspend (Space) -> SpaceResult,
     private val onFailed: () -> Unit,
+    private val centerWindow: suspend () -> Unit = {},
 ) : SpaceController {
     private val systemSpace = MutableStateFlow(Space.Home)
     private val resumed = MutableStateFlow(false)
@@ -40,6 +44,9 @@ class RequestingSpaceController(
     override var space by mutableStateOf(Space.Home)
         private set
     override var switching by mutableStateOf(false)
+        private set
+
+    var leavingFullSpace by mutableStateOf(false)
         private set
 
     private var savedSurroundings by mutableStateOf(Surroundings.MyRoom)
@@ -71,17 +78,20 @@ class RequestingSpaceController(
     private fun switchTo(target: Space) {
         if (switching || space == target) return
         switching = true
+        leavingFullSpace = target == Space.Home
         scope.launch {
             try {
                 val arrived = merge(flow { emit(arrive(target)) }, timeout()).first()
                 if (!arrived) onFailed()
             } finally {
                 switching = false
+                leavingFullSpace = false
             }
         }
     }
 
     private suspend fun arrive(target: Space): Boolean {
+        if (target == Space.Home) centerWindow()
         if (requestOrError(target) != SpaceResult.Success) return false
         // Success can come while the app is still leaving the other space.
         systemSpace.first { it == target }

@@ -2,6 +2,7 @@
 
 package com.programmersbox.kmpuiviews.spatial
 
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.programmersbox.datastore.otakuDataStore
 import kotlinx.coroutines.CancellationException
@@ -39,10 +40,14 @@ class RequestingSpaceControllerTest {
         )
     }
 
-    private fun TestScope.controller(answer: suspend () -> SpaceResult) = RequestingSpaceController(
+    private fun TestScope.controller(
+        centerWindow: suspend () -> Unit = {},
+        answer: suspend () -> SpaceResult,
+    ) = RequestingSpaceController(
         scope = backgroundScope,
         request = { requests += it; answer() },
         onFailed = { failures++ },
+        centerWindow = centerWindow,
     ).apply { onResumed(true) }
 
     @Test
@@ -210,6 +215,74 @@ class RequestingSpaceControllerTest {
         assertEquals(Space.Full, controller.space)
         assertFalse(controller.switching)
         assertEquals(1, failures)
+    }
+
+    @Test
+    fun leaving_waits_until_the_window_is_in_the_center() = runTest {
+        val centered = CompletableDeferred<Unit>()
+        val controller = controller(centerWindow = { centered.await() }) { SpaceResult.Success }
+        controller.onSystemSpace(Space.Full)
+
+        controller.exitFullSpace()
+        assertTrue(controller.leavingFullSpace)
+        runCurrent()
+        assertEquals(emptyList(), requests)
+
+        centered.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(Space.Home), requests)
+        // Until the system is done, or the window would go down again too early.
+        assertTrue(controller.leavingFullSpace)
+
+        controller.onSystemSpace(Space.Home)
+        runCurrent()
+        assertFalse(controller.leavingFullSpace)
+    }
+
+    @Test
+    fun entering_does_not_wait_for_the_window() = runTest {
+        val controller = controller(centerWindow = { awaitCancellation() }) { SpaceResult.Success }
+
+        controller.enterFullSpace()
+        runCurrent()
+
+        assertEquals(listOf(Space.Full), requests)
+        assertFalse(controller.leavingFullSpace)
+    }
+
+    @Test
+    fun a_failed_exit_is_no_longer_leaving() = runTest {
+        val controller = controller { SpaceResult.Error }
+        controller.onSystemSpace(Space.Full)
+
+        controller.exitFullSpace()
+        runCurrent()
+
+        assertEquals(1, failures)
+        assertFalse(controller.leavingFullSpace)
+    }
+
+    @Test
+    fun a_window_that_never_gets_to_the_center_is_a_failed_exit() = runTest {
+        val controller = controller(centerWindow = { awaitCancellation() }) { SpaceResult.Success }
+        controller.onSystemSpace(Space.Full)
+
+        controller.exitFullSpace()
+        advanceTimeBy(1.minutes)
+
+        assertEquals(emptyList(), requests)
+        assertEquals(1, failures)
+        assertFalse(controller.leavingFullSpace)
+        assertFalse(controller.switching)
+    }
+
+    @Test
+    fun only_a_lowered_window_takes_time_to_center() = runTest {
+        awaitCentered(0.dp)
+        assertEquals(0, testScheduler.currentTime)
+
+        awaitCentered(385.dp)
+        assertTrue(testScheduler.currentTime > 0)
     }
 
     @Test

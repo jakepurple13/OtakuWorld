@@ -21,19 +21,43 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** A [PanelRequest] at one moment. */
-data class PanelArrangement(val main: DpSize, val sideWidth: Dp, val start: SlotContent?, val end: SlotContent?) {
-    internal val sides get() = listOfNotNull(start, end)
+/** A [PanelRequest] at one moment. [scene] stands for whatever else is drawn around the window, and fades with the panels. */
+data class PanelArrangement(
+    val main: DpSize,
+    val sideWidth: Dp,
+    val start: SlotContent?,
+    val end: SlotContent?,
+    val lowered: Dp = 0.dp,
+    val scene: Any? = null,
+) {
+    internal val fading: List<Any> get() = listOfNotNull(start, end, scene)
 }
 
-fun PanelRequest.arrangement() = PanelArrangement(main, sideWidth, start, end)
+fun PanelRequest.arrangement(scene: Any? = null) = PanelArrangement(main, sideWidth, start, end, lowered, scene)
 
 /** How long new side panels wait for the system to resize the window. On the emulator that takes 0.8 to 1.5 seconds. */
 private val ResizeTimeout = 2.seconds
+
+/**
+ * How long the system needs to notice that a lowered window is back in the center. On the emulator the window still sinks
+ * without a wait and stays put with 50 ms, so this leaves some room.
+ */
+private val CenterTime = 200.milliseconds
+
+/**
+ * Waits until the app can leave Full Space, for a window that was just moved up by [lowered]. Home Space opens where the
+ * system last saw the window, and the next Full Space starts from there, so the window would sink a bit further each time.
+ */
+suspend fun awaitCentered(lowered: Dp) {
+    if (lowered != 0.dp) delay(CenterTime)
+}
 
 /** The panels to draw. They follow the wanted ones, but only once the old side panels have faded. */
 @Stable
@@ -41,15 +65,18 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
     var shown by mutableStateOf(initial)
         private set
 
-    private var leaving by mutableStateOf(emptySet<SlotContent>())
+    private var leaving by mutableStateOf(emptySet<Any>())
 
-    internal val progresses = mutableStateMapOf<SlotContent, Animatable<Float, *>>()
+    internal val progresses = mutableStateMapOf<Any, Animatable<Float, *>>()
 
-    /** 0 is hidden at the window's edge and 1 is in place. Springs can overshoot. */
-    fun progress(side: SlotContent): Float = progresses[side]?.value ?: 0f
+    /** 0 is hidden and 1 is in place, for a side panel or the scene. Springs can overshoot. */
+    fun progress(content: Any): Float = progresses[content]?.value ?: 0f
 
-    /** Whether the screen of [side] is gone and the panel is only here to fade. */
-    fun isLeaving(side: SlotContent): Boolean = side in leaving
+    /** Whether the screen of [content] is gone and it is only here to fade. */
+    fun isLeaving(content: Any): Boolean = content in leaving
+
+    /** How far below the center to draw the window. Before the app is [leaving] Full Space, it goes back to the center. */
+    fun lowered(leaving: Boolean): Dp = if (leaving) 0.dp else shown?.lowered ?: 0.dp
 
     internal suspend fun show(
         wanted: PanelArrangement?,
@@ -62,27 +89,27 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
         replaceShown(wanted)
         if (wanted == null) return
         // The system resizes the window after the panels have moved, and they would overlap until then.
-        if (wanted.sides.any { progress(it) == 0f }) {
+        if (wanted.fading.any { progress(it) == 0f }) {
             awaitWindowSize { hasWindowSize(wanted.main) }
         }
-        animate(wanted.sides, 1f, enter)
+        animate(wanted.fading, 1f, enter)
     }
 
-    /** Hides the side panels. The window still gets the size that is wanted. */
+    /** Hides the side panels and the scene. The window still gets the size that is wanted. */
     internal suspend fun hide(wanted: PanelArrangement?, spec: AnimationSpec<Float>) {
         markLeaving(wanted)
-        animate(shown?.sides.orEmpty(), 0f, spec)
+        animate(shown?.fading.orEmpty(), 0f, spec)
         replaceShown(wanted)
     }
 
     private fun markLeaving(wanted: PanelArrangement?) {
-        leaving = shown?.sides.orEmpty().toSet() - wanted?.sides.orEmpty().toSet()
+        leaving = shown?.fading.orEmpty().toSet() - wanted?.fading.orEmpty().toSet()
     }
 
     private fun replaceShown(wanted: PanelArrangement?) {
         shown = wanted
         leaving = emptySet()
-        progresses.keys.retainAll(wanted?.sides.orEmpty().toSet())
+        progresses.keys.retainAll(wanted?.fading.orEmpty().toSet())
     }
 
     /** Counts frames' time like the animations around it, so that a test's clock moves it too. */
@@ -93,9 +120,9 @@ class PanelStage internal constructor(initial: PanelArrangement?) {
         }
     }
 
-    private suspend fun animate(sides: Collection<SlotContent>, target: Float, spec: AnimationSpec<Float>) = coroutineScope {
-        sides.forEach { side ->
-            launch { progresses.getOrPut(side) { Animatable(0f) }.animateTo(target, spec) }
+    private suspend fun animate(contents: Collection<Any>, target: Float, spec: AnimationSpec<Float>) = coroutineScope {
+        contents.forEach { content ->
+            launch { progresses.getOrPut(content) { Animatable(0f) }.animateTo(target, spec) }
         }
     }
 }
