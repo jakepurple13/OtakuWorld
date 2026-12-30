@@ -24,7 +24,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   translation takes the original's place, or shows with it, stacked or side by side on wide screens.
   The next chapter is translated ahead, and you can edit or retranslate any translated paragraph.
   Translations are saved on your device, so a chapter opens translated the next time
-  ([#2851](https://github.com/jakepurple13/OtakuWorld/pull/2851))
+  ([#2851](https://github.com/jakepurple13/OtakuWorld/pull/2851), [#2852](https://github.com/jakepurple13/OtakuWorld/pull/2852))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
