@@ -166,6 +166,17 @@ class XrSettingsGroupTest {
     }
 
     @Test
+    fun the_titles_of_all_rows_start_in_line() = runComposeUiTest {
+        controller.space = Space.Full
+        showGroup("AnimeWorld")
+
+        val starts = listOf("Space", "Open in", "Surroundings", DimRow).map {
+            onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        }
+        assertEquals(1, starts.distinct().size, "$starts")
+    }
+
+    @Test
     fun the_dim_row_explains_itself_in_home_space() = runComposeUiTest {
         showGroup("AnimeWorld")
 

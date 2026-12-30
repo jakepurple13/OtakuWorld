@@ -13,6 +13,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
@@ -90,14 +91,15 @@ suspend fun <Scene : Any> applySurroundings(
             var shown: Shown? = null
             var systemFade: Job? = null
             var opacity = PausedOpacity
-            combine(choices, light, ::Pair).collectLatest { (choice, light) ->
+            // Each preference that is saved sends the same values again, which must not start a fade over
+            combine(choices, light, ::Pair).distinctUntilChanged().collectLatest { (choice, light) ->
                 systemFade?.join()
                 val wanted = when {
                     choice == Surroundings.Virtual -> Shown.Scene
                     light == RoomLight.Full -> Shown.Room
                     else -> Shown.DimmableRoom
                 }
-                if (wanted != shown) {
+                while (wanted != shown) {
                     // Null after a failure: part of it may show, so anything is worth asking for again.
                     shown = orNull("show $wanted") {
                         when (wanted) {
@@ -109,6 +111,9 @@ suspend fun <Scene : Any> applySurroundings(
                     }
                     opacity = PausedOpacity
                     systemFade = launch { delay(SystemFade) }
+                    // The room is tried again, or it would stay dark after an episode
+                    if (shown != null || wanted != Shown.Room) break
+                    systemFade?.join()
                 }
                 if (shown != Shown.DimmableRoom) return@collectLatest
                 val target = if (light == RoomLight.Playing) PlayingOpacity else PausedOpacity

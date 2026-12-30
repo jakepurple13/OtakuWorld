@@ -340,6 +340,35 @@ class ApplySurroundingsTest {
         job.cancel()
     }
 
+    /** Any preference that is saved sends all of them again. */
+    @Test
+    fun the_same_values_again_leave_a_running_fade_alone() = runTest {
+        val dims = MutableSharedFlow<Boolean>(replay = 1)
+        dims.emit(true)
+        playing.value = true
+        val job = launch { applySurroundings(surroundings, environment, roomLight(dims, playing), ::fadeInTwo) }
+        advanceTimeBy(2_000)
+        dims.emit(true)
+
+        assertEquals(listOf("dimmable room", "dim 0.645", "dim 0.3"), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun a_room_that_does_not_come_back_is_asked_for_again() = runTest {
+        playing.value = true
+        val job = applyAll()
+        newCalls()
+        environment.broken += "room"
+        playing.value = null
+        runCurrent()
+        assertEquals(listOf("room"), environment.calls)
+
+        environment.broken.clear()
+        assertEquals(listOf("room", "room"), newCalls())
+        job.cancel()
+    }
+
     @Test
     fun the_light_goes_down_after_the_systems_fade() = runTest {
         playing.value = true

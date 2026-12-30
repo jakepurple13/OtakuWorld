@@ -77,9 +77,13 @@ private class SceneCoreEnvironment(
         environment.preferredPassthroughOpacity = opacity
     }
 
+    /** The room first and each on its own, so that it doesn't stay dark if the other one fails. */
     override fun clear() {
-        environment.preferredSpatialEnvironment = null
-        environment.preferredPassthroughOpacity = SpatialEnvironment.NO_PASSTHROUGH_OPACITY_PREFERENCE
+        try {
+            environment.preferredPassthroughOpacity = SpatialEnvironment.NO_PASSTHROUGH_OPACITY_PREFERENCE
+        } finally {
+            environment.preferredSpatialEnvironment = null
+        }
     }
 
     override fun release(scene: GltfModel) {

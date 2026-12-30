@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Landscape
@@ -19,7 +20,6 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.asState
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -198,16 +199,14 @@ private fun MutableList<XrRow>.switchRow(
     enabled: Boolean,
     note: StringResource?,
 ) = add { shapes ->
-    SegmentedListItem(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        shapes = shapes,
-        colors = MaterialTheme.colorScheme.surfaceContainer.let {
-            ListItemDefaults.segmentedColors(containerColor = it, selectedContainerColor = it, disabledContainerColor = it)
-        },
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
         leadingContent = leadingContent,
         supportingContent = note?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
-    ) { Text(stringResource(title)) }
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier
+            .clip(shapes.shape)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+    )
 }
