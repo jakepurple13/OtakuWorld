@@ -35,7 +35,8 @@ fun StorageHolder.hold(storage: KmpStorage, model: KmpChapterModel, infoModel: K
 
 /**
  * Forgets what [hold] kept, so the next player doesn't take it for its own. [episode] and [storage] are what was held
- * when the player that closes was opened, both null for a download. Does nothing if another episode is held by now.
+ * when the player that closes was opened. Not for a download, which holds nothing. Does nothing if another episode is
+ * held by now.
  */
 fun StorageHolder.clear(episode: NowPlaying?, storage: KmpStorage?) {
     // Both, because a source may answer with the same storage twice

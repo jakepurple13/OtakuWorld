@@ -61,9 +61,10 @@ class VideoViewModel(
     continueWatching: ContinueWatchingLog,
 ) : ViewModel() {
 
-    // The episode that is this player's own: by the time it closes, the holder may have the next one.
-    private val storage = storageHolder.storageModel
-    private val nowPlaying = storageHolder.nowPlaying
+    // The episode that is this player's own: by the time it closes, the holder may have the next one. A download holds
+    // nothing, so what is there belongs to another player.
+    private val storage = storageHolder.storageModel.takeUnless { videoScreen.downloadOrStream }
+    private val nowPlaying = storageHolder.nowPlaying.takeUnless { videoScreen.downloadOrStream }
 
     private val session = PlaybackSession(
         videoScreen,
@@ -228,7 +229,7 @@ class VideoViewModel(
         super.onCleared()
         // Normally closed when the player leaves composition; kept when the activity is recreated, so closed here otherwise.
         playerHolder.close()
-        storageHolder.clear(nowPlaying, storage)
+        if (!downloadOrStream) storageHolder.clear(nowPlaying, storage)
     }
 }
 

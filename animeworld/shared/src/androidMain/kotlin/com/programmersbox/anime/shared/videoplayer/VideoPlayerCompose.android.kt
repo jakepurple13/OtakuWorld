@@ -543,7 +543,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         }
     }
 
-    // The last effect, so the first to go when the screen leaves: the sound stops before anything else is taken down.
+    // The last effect, so the first to go when the screen leaves. The player's view may already be detached by then.
     DisposableEffect(Unit) {
         onDispose {
             // A recreated activity takes the player from the ViewModel, which closes it if never reused.

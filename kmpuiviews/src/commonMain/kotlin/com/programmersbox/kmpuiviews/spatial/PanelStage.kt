@@ -46,8 +46,8 @@ fun PanelRequest.arrangement(scene: Any? = null) = PanelArrangement(main, sideWi
 private val ResizeTimeout = 2.seconds
 
 /**
- * How long the system needs to notice that a lowered window is back in the center. On the emulator the window still sinks
- * without a wait and stays put with 50 ms, so this leaves some room.
+ * How long the system needs to notice that a lowered window is back in the center. Only a second safeguard: `XrSpatialRoot`
+ * marks the center for the system while the window is lowered, and that alone keeps the window from sinking.
  */
 private val CenterTime = 200.milliseconds
 

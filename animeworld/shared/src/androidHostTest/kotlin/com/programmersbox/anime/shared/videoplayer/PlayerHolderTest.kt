@@ -4,37 +4,21 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.unit.IntSize
 import androidx.core.net.toUri
-import androidx.datastore.core.DataStore
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
-import com.programmersbox.anime.shared.ContinueWatchingLog
-import com.programmersbox.anime.shared.VideoScreen
-import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
-import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.datastore.Settings
-import com.programmersbox.favoritesdatabase.HistoryDao
-import com.programmersbox.favoritesdatabase.ItemDao
-import com.programmersbox.kmpmodels.SourceRepository
-import com.programmersbox.kmpuiviews.SystemAlerter
-import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
-import com.programmersbox.kmpuiviews.repository.FavoritesRepository
-import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.flowOf
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
-import java.lang.reflect.Proxy
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,7 +35,7 @@ class PlayerHolderTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
     private val scope = CoroutineScope(Dispatchers.Unconfined + Job())
-    private val session = session()
+    private val session = testSession(context, scope)
     private val built = mutableListOf<ExoPlayer>()
 
     private val holder = PlayerHolder(session) { request ->
@@ -232,30 +216,4 @@ class PlayerHolderTest {
             }
         }
     }
-
-    private fun session(): PlaybackSession {
-        val itemDao = proxy<ItemDao> { method, _ -> error(method.name) }
-        val favorites = FavoritesRepository(
-            itemDao, SystemAlerter(itemDao, context, context.packageName), proxy<AuthManager> { method, _ -> error(method.name) }, SourceRepository(),
-        )
-        val settings = object : DataStore<Settings> {
-            override val data = flowOf(Settings())
-            override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
-        }
-        return PlaybackSession(
-            videoScreen = VideoScreen("https://videos.example/1.mp4", "Part 1", false, "", episodeUrl = "https://site.example/show/1"),
-            context = context,
-            storage = null,
-            subtitleSettings = InMemorySubtitleSettingsRepository(),
-            downloadReadMarker = DownloadReadMarker(favorites, NewSettingsHandling(settings)),
-            scope = scope,
-            nowPlaying = null,
-            continueWatching = ContinueWatchingLog(proxy<HistoryDao> { method, _ -> error(method.name) }, favorites),
-        )
-    }
-
-    private inline fun <reified T : Any> proxy(crossinline answer: (method: Method, args: Array<out Any?>) -> Any?): T =
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, args ->
-            answer(method, args.orEmpty())
-        } as T
 }
