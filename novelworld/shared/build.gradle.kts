@@ -54,6 +54,7 @@ kotlin {
 
         jvmTest.dependencies {
             implementation(commonLibs.kotlin.test)
+            implementation(commonLibs.coroutinesTest)
             implementation(commonLibs.cmp.ui.test)
             implementation(commonLibs.material3.window.size)
             // The version that runs, for ViewModelStore.put

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.ScaleFactor
@@ -72,6 +73,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
+import com.programmersbox.novel.shared.reader.translate.ScrollAnchor
+import com.programmersbox.novel.shared.reader.translate.SideBySideColumnWidth
+import com.programmersbox.novel.shared.reader.translate.TranslatedBlock
+import com.programmersbox.novel.shared.reader.translate.rememberTranslatedBlocks
+import com.programmersbox.novel.shared.translate.NovelShow
+import com.programmersbox.novel.shared.translate.NovelTranslation
 import io.ktor.http.Url
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -81,7 +88,7 @@ import otakuworld.kmpuiviews.generated.resources.reader_show_more
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-private val MaxColumnWidth = 720.dp
+internal val MaxColumnWidth = 720.dp
 private val TextPadding = 8.dp
 private val ImagePlaceholderHeight = 140.dp
 
@@ -107,6 +114,10 @@ private const val MAX_LIST_INDENT = 5
  * A chapter in a centred column. A tap on anything but a link calls [onTap]. [headers] go with the image requests. An image that
  * loads while [animateImages] is false takes its place at once. When there are more than [limit] blocks, the rest is behind a
  * button that calls [onShowMore].
+ *
+ * With a [translation], the blocks show what it has for them as [show] says, while [isLive]. A page that isn't live any more, as
+ * another chapter took its place, stays as it is. [anchor] keeps the place in the scrolling column around this one. [onHold] is for
+ * holding or right-clicking a translated block, and [held] is the block to mark as the one that was held.
  */
 @Composable
 fun ChapterBlocks(
@@ -118,7 +129,14 @@ fun ChapterBlocks(
     animateImages: () -> Boolean = { true },
     limit: Int = Int.MAX_VALUE,
     onShowMore: () -> Unit = {},
+    translation: NovelTranslation? = null,
+    show: NovelShow = NovelShow.Translation,
+    anchor: ScrollAnchor? = null,
+    onHold: ((index: Int) -> Unit)? = null,
+    held: () -> Int? = { null },
+    isLive: () -> Boolean = { true },
 ) {
+    val translated = if (translation == null) null else rememberTranslatedBlocks(translation, show, anchor, isLive, onHold, held)
     val clickAction = Modifier.tapAction(onTap)
     val shownBlocks = remember(blocks, limit) { blocks.take(limit) }
     val lastAutoImage = remember(blocks) {
@@ -134,11 +152,16 @@ fun ChapterBlocks(
     ) {
         Column(
             Modifier
-                .widthIn(max = MaxColumnWidth)
+                .widthIn(max = if (translated?.show == NovelShow.SideBySide) SideBySideColumnWidth else MaxColumnWidth)
                 .fillMaxWidth()
         ) {
             shownBlocks.forEachIndexed { index, block ->
-                Block(block, textSize, imageHeaders, clickAction, animateImages, loadImage = index <= lastAutoImage)
+                val loadImage = index <= lastAutoImage
+                if (translated == null) {
+                    Block(block, textSize, imageHeaders, clickAction, animateImages, loadImage)
+                } else {
+                    TranslatedBlock(translated, index, block, textSize, imageHeaders, clickAction, animateImages, loadImage)
+                }
             }
             if (shownBlocks.size < blocks.size) {
                 FilledTonalButton(onClick = onShowMore, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp)) {
@@ -175,26 +198,30 @@ internal fun Modifier.tapAction(onTap: () -> Unit): Modifier {
     )
 }
 
+/** Text is [textScale] times its size, in [color] when that is given, with [endGap] below it instead of its own space. */
 @Composable
-private fun Block(
+internal fun Block(
     block: ChapterBlock,
     textSize: Float,
     headers: Map<String, String>,
     clickAction: Modifier,
     animateImages: () -> Boolean,
     loadImage: Boolean,
+    textScale: Float = 1f,
+    color: Color = Color.Unspecified,
+    endGap: Dp? = null,
 ) {
-    val gap = with(LocalDensity.current) { (textSize * 0.75f).sp.toDp() }
+    val gap = endGap ?: with(LocalDensity.current) { (textSize * 0.75f).sp.toDp() }
     val textModifier = Modifier.padding(start = TextPadding, end = TextPadding, bottom = gap)
     when (block) {
-        is ChapterBlock.Paragraph -> BodyText(block.text, textSize, textModifier.fillMaxWidth().then(clickAction))
-        is ChapterBlock.Heading -> Heading(block, textSize, textModifier.fillMaxWidth().then(clickAction))
+        is ChapterBlock.Paragraph -> BodyText(block.text, textSize * textScale, textModifier.fillMaxWidth().then(clickAction), color)
+        is ChapterBlock.Heading -> Heading(block, textSize * textScale, textModifier.fillMaxWidth().then(clickAction), color)
         is ChapterBlock.Quote -> {
             val barColor = MaterialTheme.colorScheme.outlineVariant
             BodyText(
                 text = block.text,
-                textSize = textSize,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textSize = textSize * textScale,
+                color = color.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
                 modifier = textModifier
                     .fillMaxWidth()
                     .drawBehind {
@@ -207,7 +234,7 @@ private fun Block(
             )
         }
 
-        is ChapterBlock.ListItem -> ListItem(block, textSize, clickAction)
+        is ChapterBlock.ListItem -> ListItem(block, textSize, clickAction, textScale, color, endGap)
         is ChapterBlock.Preformatted -> Text(
             text = block.text,
             fontFamily = FontFamily.Monospace,
@@ -243,7 +270,7 @@ private fun BodyText(text: AnnotatedString, textSize: Float, modifier: Modifier 
 )
 
 @Composable
-private fun Heading(block: ChapterBlock.Heading, textSize: Float, modifier: Modifier) {
+private fun Heading(block: ChapterBlock.Heading, textSize: Float, modifier: Modifier, color: Color) {
     val size = textSize * when (block.level) {
         1 -> 1.8f
         2 -> 1.65f
@@ -254,6 +281,7 @@ private fun Heading(block: ChapterBlock.Heading, textSize: Float, modifier: Modi
     }
     Text(
         text = block.text.withLinks(),
+        color = color,
         fontSize = size.sp,
         lineHeight = (size * 1.3f).sp,
         fontWeight = FontWeight.Medium,
@@ -264,13 +292,20 @@ private fun Heading(block: ChapterBlock.Heading, textSize: Float, modifier: Modi
 }
 
 @Composable
-private fun ListItem(block: ChapterBlock.ListItem, textSize: Float, clickAction: Modifier) {
+private fun ListItem(
+    block: ChapterBlock.ListItem,
+    textSize: Float,
+    clickAction: Modifier,
+    textScale: Float,
+    color: Color,
+    endGap: Dp?,
+) {
     val em = with(LocalDensity.current) { textSize.sp.toDp() }
     Row(
         horizontalArrangement = Arrangement.spacedBy(em * 0.6f),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = TextPadding + em * 1.8f * block.depth.coerceAtMost(MAX_LIST_INDENT), end = TextPadding, bottom = em * 0.35f)
+            .padding(start = TextPadding + em * 1.8f * block.depth.coerceAtMost(MAX_LIST_INDENT), end = TextPadding, bottom = endGap ?: (em * 0.35f))
             // Read together with its marker
             .semantics(mergeDescendants = true) {}
             .then(clickAction),
@@ -278,12 +313,12 @@ private fun ListItem(block: ChapterBlock.ListItem, textSize: Float, clickAction:
         Text(
             text = block.marker,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = textSize.sp,
-            lineHeight = (textSize * 1.5f).sp,
+            fontSize = (textSize * textScale).sp,
+            lineHeight = (textSize * textScale * 1.5f).sp,
             textAlign = TextAlign.End,
             modifier = Modifier.widthIn(min = em * 1.2f),
         )
-        BodyText(block.text, textSize, Modifier.weight(1f))
+        BodyText(block.text, textSize * textScale, Modifier.weight(1f), color)
     }
 }
 
