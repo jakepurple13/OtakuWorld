@@ -85,6 +85,8 @@ open class TranslatedReaderTest {
     private lateinit var vm: ReadViewModel
     private var show by mutableStateOf(NovelShow.Translation)
     private var windowWidth by mutableStateOf(400)
+    private var narrower by mutableStateOf(0.dp)
+    private var textSize by mutableStateOf(16)
     private val opened = mutableListOf<String>()
 
     @AfterTest
@@ -130,11 +132,11 @@ open class TranslatedReaderTest {
                         ReaderChapters(
                             viewModel = vm,
                             livePage = rememberReaderPage(vm),
-                            textSize = 16,
+                            textSize = textSize,
                             viewportHeight = 600.dp,
                             topSpace = 80.dp,
                             bottomSpace = 100.dp,
-                            modifier = Modifier.requiredSize(width, 600.dp).background(Color.White).testTag("reader"),
+                            modifier = Modifier.requiredSize(width - narrower, 600.dp).background(Color.White).testTag("reader"),
                             translation = translator,
                             translationShow = show,
                         )
@@ -547,6 +549,62 @@ open class TranslatedReaderTest {
         translation.enabled.value = false
         waitForIdle()
         assertStays(before, plainLineTop(cutOff), "Back")
+    }
+
+    @Test
+    fun `a plain chapter turned on in another display option doesn't go back to the place in the old one`() = runComposeUiTest {
+        show = NovelShow.Both
+        translation.enabled.value = true
+        show(longPlain(12), reduced = true)
+        repeat(12) { translation.block(it).value = done(it, .5f) }
+        waitForIdle()
+        scrollBy(2_600)
+        val first = translation.positions.last().first
+        val before = top(first)
+        assertTrue(before < -100f, "At $before")
+        translation.enabled.value = false
+        waitForIdle()
+        assertStays(before, plainLineTop(first), "Off")
+        val next = plainLineTop(first + 1)
+        show = NovelShow.Translation
+        waitForIdle()
+        translation.enabled.value = true
+        waitForIdle()
+        // The paragraph is too short now to reach the screen. An empty line is 24 dp high, and the space between blocks 12 dp
+        assertStays(next - 12f, top(first + 1), "Next")
+    }
+
+    private fun ComposeUiTest.assertKeepsPlaceAfter(what: String, change: () -> Unit) {
+        show(longPlain(12), reduced = true)
+        repeat(12) { translation.block(it).value = done(it, 7f) }
+        translation.enabled.value = true
+        waitForIdle()
+        scrollBy(2_600)
+        translation.enabled.value = false
+        waitForIdle()
+        val old = translation.positions.last().first
+        val oldTop = plainLineTop(old)
+        change()
+        waitForIdle()
+        val first = translation.positions.last().first
+        val before = plainLineTop(first)
+        assertTrue(first != old || abs(before - oldTop) > 20f, "$what changed nothing")
+        translation.enabled.value = true
+        waitForIdle()
+        assertStays(before, top(first), "$what, on")
+        translation.enabled.value = false
+        waitForIdle()
+        assertStays(before, plainLineTop(first), "$what, off again")
+    }
+
+    @Test
+    fun `a plain chapter turned on after the width changed keeps what is read then`() = runComposeUiTest {
+        assertKeepsPlaceAfter("Narrower") { narrower = 100.dp }
+    }
+
+    @Test
+    fun `a plain chapter turned on after the text size changed keeps what is read then`() = runComposeUiTest {
+        assertKeepsPlaceAfter("Larger") { textSize = 20 }
     }
 
     @Test

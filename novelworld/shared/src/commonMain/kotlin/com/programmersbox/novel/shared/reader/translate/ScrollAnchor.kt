@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Constraints
 import com.programmersbox.novel.shared.reader.ReaderPage
 import com.programmersbox.novel.shared.translate.ReadPosition
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** What is above the chapter's blocks and may change its height too. */
@@ -52,6 +53,10 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
 
     /** The text size in pixels. A block with less than a line left on screen isn't the one being read. */
     internal var em = 0f
+        set(value) {
+            if (value != field) placeBefore = null
+            field = value
+        }
 
     /** The page when it is plain text, which is one text while translation is off and blocks while it is on. */
     internal var plain: ReaderPage.Plain? = null
@@ -112,7 +117,10 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
 
     private var place: Place? = null
 
-    /** The place before the last change between text and blocks, to go back to. Null once the reader has scrolled. */
+    /**
+     * The place before the last change between text and blocks, to go back to. Null once the reader has scrolled, or the
+     * width or the text size has changed.
+     */
     private var placeBefore: Place? = null
 
     /** The paragraph that was read when a plain chapter was last on screen as one text, or null when it is blocks. */
@@ -211,6 +219,7 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
 
     internal fun beforeMeasure(constraints: Constraints) {
         resized = width != 0 && width != constraints.maxWidth
+        if (resized) placeBefore = null
         width = constraints.maxWidth
         height = constraints.maxHeight
     }
@@ -272,7 +281,7 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
         val page = plain?.takeIf { it.text.isNotEmpty() }
         val textNode = text
         if (page != null && textNode != null) {
-            remember(textLayout?.let { placeInText(page, it, textNode, value, covered) })
+            remember(layoutOf(page)?.let { placeInText(page, it, textNode, value, covered) })
             place?.let { onPosition(ReadPosition(it.paragraph, Int.MAX_VALUE)) }
             return
         }
@@ -316,6 +325,9 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
         return Place(page, inText = false, first, top, bottom = top + textHeight(node), origin = top(blocks[0] ?: return null))
     }
 
+    /** [textLayout], unless it is still that of older text. */
+    private fun layoutOf(page: ReaderPage.Plain) = textLayout?.takeIf { it.layoutInput.text.length == page.text.length }
+
     private fun TextLayoutResult.topOf(page: ReaderPage.Plain, paragraph: Int) =
         getLineTop(getLineForOffset(page.paragraphStarts[paragraph])).roundToInt()
 
@@ -333,19 +345,23 @@ class ScrollAnchor(private val scroll: ScrollState, private val onPosition: (Rea
         val textNode = text
         if (place.page !== page || place.inText == (textNode != null)) return null
         val now = scroll.value
-        val back = placeBefore?.takeIf { it.page === page && it.inText == (textNode != null) && now == lastValue }
+        val layout = if (textNode != null) layoutOf(page) ?: return null else null
+        fun height(paragraph: Int): Int? =
+            if (layout != null) layout.bottomOf(page, paragraph) - layout.topOf(page, paragraph)
+            else blocks.getOrNull(paragraph)?.let(::textHeight)
+
+        val back = placeBefore?.takeIf { before ->
+            before.page === page && before.inText == (textNode != null) && now == lastValue &&
+                    // The display option may be another one now, or a translation has arrived
+                    height(before.paragraph)?.let { abs(it - (before.bottom - before.top)) <= 1 } == true
+        }
         if (now == 0 && back == null) return 0
         val kept = back ?: place
-        val top: Int
-        val height: Int
-        if (textNode != null) {
-            val layout = textLayout?.takeIf { it.layoutInput.text.length == page.text.length } ?: return null
-            top = place.origin + textNode.padding + layout.topOf(page, kept.paragraph)
-            height = layout.bottomOf(page, kept.paragraph) - layout.topOf(page, kept.paragraph)
+        val height = height(kept.paragraph) ?: return null
+        val top = place.origin + if (textNode != null && layout != null) {
+            textNode.padding + layout.topOf(page, kept.paragraph)
         } else {
-            val node = blocks.getOrNull(kept.paragraph) ?: return null
-            top = place.origin + (0 until kept.paragraph).sumOf { blocks[it]?.height ?: 0 }
-            height = textHeight(node)
+            (0 until kept.paragraph).sumOf { blocks[it]?.height ?: 0 }
         }
         // The reader may have scrolled since the last frame
         val moved = now - lastValue
