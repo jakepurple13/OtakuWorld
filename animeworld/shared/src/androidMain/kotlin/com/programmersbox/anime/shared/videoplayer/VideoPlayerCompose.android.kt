@@ -781,7 +781,11 @@ fun VideoPlayer(
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class UpscalingApplier {
     private val mode = UpscalingModeHolder(Upscaling.Off)
-    private var installed: Triple<ExoPlayer, IntSize, Boolean>? = null
+    private var installed: EffectsKey? = null
+    private var wanted: EffectsKey? = null
+    private var waitingForPlay: ExoPlayer? = null
+
+    private data class EffectsKey(val player: ExoPlayer, val screen: IntSize, val hdr: Boolean)
 
     /**
      * [redrawIfPaused] shows a mode flip on a paused player's frame; false when the caller redraws
@@ -790,13 +794,37 @@ class UpscalingApplier {
     fun apply(player: ExoPlayer, mode: Upscaling, screen: IntSize, hdr: Boolean, redrawIfPaused: Boolean = true) {
         val flipped = this.mode.mode != mode
         this.mode.mode = mode
-        val key = Triple(player, screen, hdr)
-        if (key != installed) {
-            installed = key
-            player.setVideoEffects(if (hdr) emptyList() else upscalingEffects(this.mode, screen.width, screen.height))
+        val key = EffectsKey(player, screen, hdr)
+        wanted = key
+        val onlyResized = installed?.copy(screen = screen) == key
+        if (key != installed && !(onlyResized && !player.playWhenReady)) {
+            install(key)
             return
         }
+        if (key != installed) installOncePlaying(player)
         if (flipped && !hdr && redrawIfPaused) player.redrawIfPaused()
+    }
+
+    private fun install(key: EffectsKey) {
+        installed = key
+        key.player.setVideoEffects(if (key.hdr) emptyList() else upscalingEffects(mode, key.screen.width, key.screen.height))
+    }
+
+    /**
+     * Media3 takes a second new list only after the frames of the first are drawn. A paused player draws none, so two
+     * sizes in a row, as when the app goes to the background and returns, would block its playback thread for good.
+     */
+    private fun installOncePlaying(player: ExoPlayer) {
+        if (waitingForPlay === player) return
+        waitingForPlay = player
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) return
+                player.removeListener(this)
+                if (waitingForPlay === player) waitingForPlay = null
+                wanted?.takeIf { it.player === player && it != installed }?.let(::install)
+            }
+        })
     }
 }
 
