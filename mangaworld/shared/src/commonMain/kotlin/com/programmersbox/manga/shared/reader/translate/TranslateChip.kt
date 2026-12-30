@@ -34,8 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.PageStage
-import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine

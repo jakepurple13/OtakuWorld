@@ -1,11 +1,16 @@
 package com.programmersbox.desktop
 
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
+import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.novel.shared.ChapterHolder
 import com.programmersbox.kmpuiviews.tabs.TabHandoff
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.tabs.DownloadsDestination
 import com.programmersbox.kmpuiviews.tabs.NavKeySerializers
+import com.programmersbox.novel.shared.reader.translate.novelReaderShortcutSection
+import com.programmersbox.novel.shared.translate.NovelTextDestination
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
@@ -20,11 +25,13 @@ import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ExtensionWatcher
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.desktopSetup
+import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import com.programmersbox.desktop.motion.novelMotionCatalog
 import com.programmersbox.lnreader.lnReaderModule
 import com.programmersbox.novel.shared.novelSharedModule
+import com.programmersbox.novel.shared.translate.novelTranslationModule
 import dev.nucleusframework.systeminfo.SystemInfo
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.navigation3.navigation
@@ -103,6 +110,19 @@ fun main(args: Array<String>) {
             navigation<PlatformSettings> { JvmSettingsScreen() }
 
             includes(novelSharedModule(), lnReaderModule)
+            single {
+                NovelTextDestination(get<DesktopTranslationSettings>().engineKindFlow().map { it != EngineKind.Bergamot })
+            }
+            single<ShortcutSection>(named("novelReaderShortcuts")) { novelReaderShortcutSection() }
+
+            // Always there on desktop; with no engine set up, turning it on asks for one.
+            includes(
+                novelTranslationModule(
+                    dir = { get<AppDirs>().getUserDataDir() },
+                    available = { true },
+                    engineReady = { get<DesktopTranslationSettings>().isEngineConfigured() },
+                )
+            )
         }
     )
 }

@@ -28,10 +28,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
@@ -49,17 +51,63 @@ import com.programmersbox.kmpuiviews.utils.OnboardingAppConfig
 import com.programmersbox.novel.shared.onboarding.readingComfortStep
 import com.programmersbox.novel.shared.reader.NovelReadView
 import com.programmersbox.novel.shared.reader.ReadViewModel
+import com.programmersbox.novel.shared.translate.NovelTitlePrefs
+import com.programmersbox.novel.shared.translate.NovelTranslationAvailability
+import com.programmersbox.novel.shared.translate.NovelTranslationStore
+import com.programmersbox.novel.shared.translate.titleTarget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.component.KoinComponent
 import org.koin.core.parameter.parametersOf
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.text_size_header
 
 abstract class GenericSharedNovel(
     private val chapterHolder: ChapterHolder,
-) : KmpGenericInfo {
+) : KmpGenericInfo, KoinComponent {
 
     override val sourceType: String get() = "novel"
+
+    /** False where there is no translator: iOS doesn't bind it, noFirebase Android has none. */
+    private fun canTranslate(): Boolean = getKoin().getOrNull<NovelTranslationAvailability>()?.isAvailable == true
+
+    /** Details only shows which chapters are saved translated; [supportsChapterTranslation] stays false. */
+    override val showsChapterTranslationStatus: Flow<Boolean>
+        get() = flow { emit(canTranslate()) }.flowOn(Dispatchers.IO)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeChapterTranslationStates(
+        chapters: List<KmpChapterModel>,
+        mangaTitle: String,
+    ): Flow<Map<String, ChapterTranslationUiState>> = flow {
+        // The reader saves under the chapters' source url, not the title
+        val itemUrl = chapters.firstOrNull()?.sourceUrl
+        if (itemUrl == null || !canTranslate()) return@flow emit(emptyMap())
+        val prefs = getKoin().get<NovelTitlePrefs>()
+        val defaultTarget = getKoin().get<NewSettingsHandling>().translationTargetLanguage.asFlow()
+        emitAll(
+            getKoin().get<NovelTranslationStore>().completeTargets(itemUrl).flatMapLatest { complete ->
+                if (complete.isEmpty()) flowOf(emptyMap())
+                else combine(prefs.observe(itemUrl), defaultTarget) { title, default ->
+                    val target = titleTarget(title?.target, default)
+                    chapters
+                        .filter { target in complete[it.url].orEmpty() }
+                        .associate { it.url to ChapterTranslationUiState.Translated(target) }
+                }
+            }
+        )
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override fun composeCustomPreferences(): ComposeSettingsDsl.() -> Unit = {
         novelPreferences()

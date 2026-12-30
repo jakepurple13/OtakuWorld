@@ -118,6 +118,9 @@ interface KmpGenericInfo {
     /** True when this app can translate whole chapters from Details. */
     val supportsChapterTranslation: Flow<Boolean> get() = flowOf(false)
 
+    /** True when Details shows which chapters are translated, with or without offering to translate them. */
+    val showsChapterTranslationStatus: Flow<Boolean> get() = supportsChapterTranslation
+
     /** Translation state per chapter url; chapters missing from the map have none. */
     fun observeChapterTranslationStates(
         chapters: List<KmpChapterModel>,

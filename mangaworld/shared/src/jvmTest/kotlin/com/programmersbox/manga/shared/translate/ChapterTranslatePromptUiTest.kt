@@ -12,11 +12,11 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.programmersbox.kmpuiviews.presentation.components.translate.AUTO_DETECT_KEY
+import com.programmersbox.kmpuiviews.presentation.components.translate.FROM_OPTION_TAG
+import com.programmersbox.kmpuiviews.presentation.components.translate.TO_OPTION_TAG
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
-import com.programmersbox.manga.shared.reader.translate.AUTO_DETECT_KEY
-import com.programmersbox.manga.shared.reader.translate.FROM_OPTION_TAG
-import com.programmersbox.manga.shared.reader.translate.TO_OPTION_TAG
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

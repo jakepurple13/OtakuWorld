@@ -1,7 +1,7 @@
 package com.programmersbox.manga.pagetranslate.di
 
-import com.programmersbox.manga.pagetranslate.LanguagePacks
-import com.programmersbox.manga.pagetranslate.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
@@ -97,7 +97,8 @@ class PageTranslateAvailability(
  * bound [StageFactory]; called by platforms that have one.
  */
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
-    // Apps whose translator has packs bind LanguagePacks (Android: ML Kit; desktop: Bergamot's library and models).
+    // LanguagePacks is bound once for every app by the shared modules (Android: ML Kit; desktop:
+    // Bergamot's library and models). Don't bind it here or in an app.
     single { PagePipeline(get<StageFactory>(), get(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
     single {
         val loader = get<PageImageLoader>()

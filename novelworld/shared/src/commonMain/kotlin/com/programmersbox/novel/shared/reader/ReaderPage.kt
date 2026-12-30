@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.novel.shared.reader.html.ChapterBlock
 import com.programmersbox.novel.shared.reader.html.chapterTap
 import com.programmersbox.novel.shared.reader.html.tapAction
+import com.programmersbox.novel.shared.translate.splitPlainText
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.details_retry
@@ -44,7 +45,17 @@ import otakuworld.kmpuiviews.generated.resources.reader_chapter_error_title
 /** What one chapter page shows. Not data classes: comparing thousands of blocks on each change is slow. */
 internal sealed interface ReaderPage {
     /** Also a chapter of a plain source that is still loading, which has no text. */
-    class Plain(val text: String) : ReaderPage
+    class Plain(val text: String) : ReaderPage {
+        /** The text as blocks, with the indexes that translation uses. */
+        val paragraphs: List<ChapterBlock.Paragraph> by lazy(LazyThreadSafetyMode.NONE) { splitPlainText(text) }
+
+        /** Where each of [paragraphs] starts in [text]. */
+        val paragraphStarts: List<Int> by lazy(LazyThreadSafetyMode.NONE) {
+            var end = 0
+            paragraphs.map { paragraph -> text.indexOf(paragraph.text.text, end).also { end = it + paragraph.text.length } }
+        }
+    }
+
     class Blocks(val blocks: List<ChapterBlock>, val headers: Map<String, String>) : ReaderPage
     data object Loading : ReaderPage
     data object Empty : ReaderPage
