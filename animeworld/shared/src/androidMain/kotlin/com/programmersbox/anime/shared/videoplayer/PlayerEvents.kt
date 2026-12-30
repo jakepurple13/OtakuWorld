@@ -2,6 +2,8 @@ package com.programmersbox.anime.shared.videoplayer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Size
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -18,12 +20,15 @@ import org.koin.compose.koinInject
 /**
  * What [exoPlayer]'s events lead to, whatever draws its picture. Call it after the player is opened, in the same
  * composition, so no event is missed. [onFirstFrame] also gets the first frame on each new surface.
+ *
+ * @param staysOnError Keeps the player open after an error, which is then in [VideoViewModel.playbackError].
  */
 @Composable
-internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, onFirstFrame: () -> Unit) {
+internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, staysOnError: Boolean, onFirstFrame: () -> Unit) {
     val navController = LocalNavActions.current
     val notifier = koinInject<InAppNotifier>()
     val errorAnalytics = koinInject<Analytics>()
+    val currentStaysOnError by rememberUpdatedState(staysOnError)
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -33,8 +38,16 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, onFir
                 runCatching {
                     errorAnalytics.log(PlaybackError(viewModel.sourceName?.let(::koinSourceName) ?: "unknown", error.errorCodeName))
                 }
-                notifier.error("Playback failed", error.message)
-                navController.popBackStack()
+                if (currentStaysOnError) {
+                    viewModel.playbackError = listOfNotNull("Playback failed", error.message).joinToString(": ")
+                } else {
+                    notifier.error("Playback failed", error.message)
+                    navController.popBackStack()
+                }
+            }
+
+            override fun onPlayerErrorChanged(error: PlaybackException?) {
+                if (error == null) viewModel.playbackError = null
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -54,6 +67,7 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, onFir
                 viewModel.pictureZoom.video = videoSize.toPixels()
             }
         }
+        if (exoPlayer.playerError == null) viewModel.playbackError = null
         viewModel.hdrVideo = exoPlayer.currentTracks.hasHdrVideo()
         viewModel.trackAspectRatio = exoPlayer.currentTracks.videoAspectRatio()
         viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -66,5 +67,19 @@ class SpaceSwitchTest {
         onNodeWithText("Home Space").assertIsDisplayed().performClick()
 
         assertEquals(listOf(Space.Full, Space.Home), controller.calls)
+    }
+
+    @Test
+    fun icon_says_where_it_goes_and_is_disabled_while_switching() = runComposeUiTest {
+        setContent { SpaceSwitchIcon(controller) }
+
+        onNodeWithContentDescription("Enter Full Space").assertIsDisplayed().performClick()
+
+        controller.space = Space.Full
+        onNodeWithContentDescription("Home Space").assertIsDisplayed().performClick()
+        assertEquals(listOf(Space.Full, Space.Home), controller.calls)
+
+        controller.switching = true
+        onNodeWithContentDescription("Home Space").assertIsNotEnabled()
     }
 }

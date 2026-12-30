@@ -70,7 +70,7 @@ class VideoViewModel(
     val posterUrl = storageHolder.posterUrl.takeUnless { videoScreen.downloadOrStream }
     val sourceName = storageHolder.sourceName.takeUnless { videoScreen.downloadOrStream }
 
-    private val session = PlaybackSession(
+    internal val session = PlaybackSession(
         videoScreen,
         context,
         storage,
@@ -149,14 +149,8 @@ class VideoViewModel(
         return if (downloadOrStream) request.about(session.sidecar()) else request
     }
 
-    fun playPause() {
-        quickSeekAction = if (exoPlayer?.isPlaying == true) {
-            exoPlayer?.pause()
-            QuickSeekAction.pause()
-        } else {
-            exoPlayer?.play()
-            QuickSeekAction.play()
-        }
+    fun playPause(whileBuffering: Boolean = false) {
+        quickSeekAction = if (exoPlayer?.playPause(whileBuffering) == true) QuickSeekAction.pause() else QuickSeekAction.play()
     }
 
     fun fastForward() {
@@ -189,6 +183,12 @@ class VideoViewModel(
     var videoInfo by mutableStateOf(VideoInfo(0L, 0L, 0L))
 
     var isPlaying by mutableStateOf(false)
+
+    /** Whether it plays or will as soon as it can. Unlike [isPlaying], it stays true while buffering. */
+    var isPlayingOrBuffering by mutableStateOf(false)
+
+    /** Why playback stopped, while Full Space shows that instead of closing the player. */
+    var playbackError by mutableStateOf<String?>(null)
 
     var batteryColor by mutableStateOf(Color.White)
     var batteryIcon by mutableStateOf(BatteryInformation2.BatteryViewType.UNKNOWN)
@@ -240,6 +240,27 @@ class VideoViewModel(
     }
 }
 
+/** Whether [Player.play] would change nothing. */
+@get:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal val Player.isPlayingOrBuffering: Boolean get() = !Util.shouldShowPlayButton(this)
+
+/**
+ * Pauses, or plays on from the same place, also after an error.
+ *
+ * @param whileBuffering Whether it can pause while it waits for data. Otherwise that only asks it to play again.
+ * @return Whether it paused.
+ */
+internal fun Player.playPause(whileBuffering: Boolean): Boolean {
+    val pauses = if (whileBuffering) isPlayingOrBuffering else isPlaying
+    if (pauses) {
+        pause()
+    } else {
+        if (playerError != null) prepare()
+        play()
+    }
+    return pauses
+}
+
 /** [pollPosition]: whether the progress bar is showing; the position is only polled while it is. */
 @Composable
 fun ExoPlayerAttributes(exoPlayer: ExoPlayer, viewModel: VideoViewModel, pollPosition: Boolean) {
@@ -260,7 +281,12 @@ fun ExoPlayerAttributes(exoPlayer: ExoPlayer, viewModel: VideoViewModel, pollPos
 
     DisposableEffect(exoPlayer) {
         viewModel.isPlaying = exoPlayer.isPlaying
+        viewModel.isPlayingOrBuffering = exoPlayer.isPlayingOrBuffering
         val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                viewModel.isPlayingOrBuffering = player.isPlayingOrBuffering
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 viewModel.isPlaying = isPlaying
             }

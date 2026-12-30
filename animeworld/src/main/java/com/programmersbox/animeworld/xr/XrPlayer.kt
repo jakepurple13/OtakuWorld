@@ -1,21 +1,14 @@
 package com.programmersbox.animeworld.xr
 
 import androidx.compose.animation.EnterExitState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.keepScreenOn
@@ -29,9 +22,11 @@ import androidx.xr.compose.subspace.layout.requiredHeight
 import androidx.xr.compose.subspace.layout.requiredWidth
 import com.programmersbox.anime.shared.videoplayer.LocalSpatialPlayer
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayer
+import com.programmersbox.anime.shared.videoplayer.SpatialPlayerControls
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerState
 import com.programmersbox.anime.shared.videoplayer.fitted
 import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
+import com.programmersbox.kmpuiviews.spatial.SpatialEdge
 import com.programmersbox.kmpuiviews.xr.LocalXrScene
 import com.programmersbox.kmpuiviews.xr.XrVideoSurface
 
@@ -65,7 +60,11 @@ private object XrPlayer : SpatialPlayer {
         // screen otherwise, because the next screen has asked for its own place by then.
         val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
         if (!leaving) {
-            LocalSpatialLayout.current?.Panels(main = ControlsSize, lowered = ControlsLowered)
+            LocalSpatialLayout.current?.let { layout ->
+                layout.Panels(main = ControlsSize, lowered = ControlsLowered)
+                // The way back to Home Space is in the same bar
+                layout.FloatingBar(SpatialEdge.Top) { Back(state) }
+            }
             LocalXrScene.current?.Content {
                 val screen = ScreenSize.fitted(state.videoAspectRatio)
                 XrVideoSurface(
@@ -76,26 +75,13 @@ private object XrPlayer : SpatialPlayer {
                 )
             }
         }
-        Controls(state)
+        SpatialPlayerControls(state, Modifier.keepScreenOn())
     }
 }
 
 @Composable
-private fun Controls(state: SpatialPlayerState) {
-    Surface(Modifier.fillMaxSize().keepScreenOn()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = state::back, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-            FilledIconButton(onClick = state::playPause, modifier = Modifier.size(72.dp)) {
-                Icon(
-                    if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                )
-            }
-        }
+private fun Back(state: SpatialPlayerState) {
+    IconButton(onClick = state::back, modifier = Modifier.padding(end = 8.dp).size(56.dp)) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
     }
 }

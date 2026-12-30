@@ -27,7 +27,11 @@ val LocalSpatialPlayer: ProvidableCompositionLocal<SpatialPlayer?> = staticCompo
 
 /** What a [SpatialPlayer] shows and what its controls do. */
 @Stable
-class SpatialPlayerState internal constructor(private val viewModel: VideoViewModel, private val onBack: () -> Unit) {
+class SpatialPlayerState internal constructor(
+    internal val viewModel: VideoViewModel,
+    private val hasFirstFrame: () -> Boolean,
+    private val onBack: () -> Unit,
+) {
     /** Where to hand over the surface for the picture. */
     val output: PlayerOutput get() = viewModel.playerHolder.output
 
@@ -37,12 +41,8 @@ class SpatialPlayerState internal constructor(private val viewModel: VideoViewMo
             ?: viewModel.pictureZoom.video.takeIf { it.minDimension > 0f }?.let { it.width / it.height }
             ?: (16 / 9f)
 
-    val isPlaying: Boolean get() = viewModel.isPlaying
-
-    fun playPause() {
-        val player = viewModel.exoPlayer ?: return
-        if (player.isPlaying) player.pause() else player.play()
-    }
+    /** Whether the player has shown a picture yet, here or in the app window. */
+    internal val firstFrame: Boolean get() = hasFirstFrame()
 
     /** Leaves the player. */
     fun back() = onBack()

@@ -30,13 +30,12 @@ internal fun testSession(context: Context, scope: CoroutineScope) = PlaybackSess
     continueWatching = testContinueWatching(context),
 )
 
-internal fun testReadMarker(context: Context): DownloadReadMarker {
-    val settings = object : DataStore<Settings> {
-        override val data = flowOf(Settings())
-        override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
-    }
-    return DownloadReadMarker(testFavorites(context), NewSettingsHandling(settings))
-}
+internal fun testReadMarker(context: Context) = DownloadReadMarker(testFavorites(context), testSettings())
+
+internal fun testSettings() = NewSettingsHandling(object : DataStore<Settings> {
+    override val data = flowOf(Settings())
+    override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
+})
 
 internal fun testContinueWatching(context: Context) =
     ContinueWatchingLog(proxy<HistoryDao> { method, _ -> error(method.name) }, testFavorites(context))

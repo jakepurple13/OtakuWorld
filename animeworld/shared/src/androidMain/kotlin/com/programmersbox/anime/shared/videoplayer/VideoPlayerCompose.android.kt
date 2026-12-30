@@ -2,6 +2,8 @@ package com.programmersbox.anime.shared.videoplayer
 
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.components.SpaceSwitchIcon
+import com.programmersbox.kmpuiviews.spatial.LocalSpaceController
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.telemetry.CrashReporter
 import kotlin.time.TimeSource
@@ -160,6 +162,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -309,7 +312,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         action()
     }
 
-    viewModel.exoPlayer?.let { ExoPlayerAttributes(exoPlayer = it, viewModel = viewModel, pollPosition = overlayVisibility) }
+    val spatialPlayer = LocalSpatialPlayer.current
+    viewModel.exoPlayer?.let {
+        ExoPlayerAttributes(exoPlayer = it, viewModel = viewModel, pollPosition = overlayVisibility || spatialPlayer != null)
+    }
 
     // Null until DataStore emits; the player waits for it since the PlayerView's surface type is fixed when it's created.
     val useBlur by remember { videoPlayerBlur.asFlow() }.collectAsStateWithLifecycle(null)
@@ -390,7 +396,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     // surface only the rebuffer shows, not the poster again.
     var firstFrame by remember { mutableStateOf(false) }
     viewModel.exoPlayer?.let {
-        PlayerEvents(viewModel, it) {
+        PlayerEvents(viewModel, it, staysOnError = spatialPlayer != null) {
             firstFrame = true
             if (!playbackLogged) {
                 playbackLogged = true
@@ -405,9 +411,15 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         }
     }
 
-    val spatialPlayer = LocalSpatialPlayer.current
+    // The window has no place for an error that Full Space was showing. It tries again, and closes as usual if that fails.
+    LaunchedEffect(spatialPlayer == null) {
+        if (spatialPlayer == null && viewModel.playbackError != null) viewModel.exoPlayer?.prepare()
+    }
+
     if (spatialPlayer != null) {
-        spatialPlayer.Content(remember(viewModel, navController) { SpatialPlayerState(viewModel, navController::popBackStack) })
+        spatialPlayer.Content(
+            remember(viewModel, navController) { SpatialPlayerState(viewModel, { firstFrame }, navController::popBackStack) }
+        )
     } else Box(Modifier.testTag(ProfileTags.Reader)) {
         Box {
             val player = viewModel.exoPlayer
@@ -504,6 +516,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                             )
                         }
                     }
+                    // The navigation rail, which has the usual switch, is hidden
+                    LocalSpaceController.current?.let { SpaceSwitchIcon(it) }
                     BatteryIndicator(viewModel)
                 },
             )
@@ -574,34 +588,46 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 /** Poster + percent while the player buffers; the poster stays until the first frame renders. */
 @Composable
 private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, firstFrame: Boolean) {
-    var buffering by remember(exoPlayer) { mutableStateOf(exoPlayer.playbackState == Player.STATE_BUFFERING) }
-    var percent by remember(exoPlayer) { mutableStateOf(0) }
+    val buffering = rememberBuffering(exoPlayer, firstFrame)
+    PlayerBufferingOverlay(
+        visible = buffering.active || !firstFrame,
+        percent = buffering.percent,
+        posterUrl = posterUrl,
+        showPoster = !firstFrame,
+    )
+}
+
+@Stable
+internal class Buffering(active: Boolean) {
+    var active by mutableStateOf(active)
+
+    /** The last one stays after buffering ends. */
+    var percent by mutableIntStateOf(0)
+}
+
+@Composable
+internal fun rememberBuffering(exoPlayer: ExoPlayer, firstFrame: Boolean): Buffering {
+    val buffering = remember(exoPlayer) { Buffering(exoPlayer.playbackState == Player.STATE_BUFFERING) }
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                buffering = playbackState == Player.STATE_BUFFERING
+                buffering.active = playbackState == Player.STATE_BUFFERING
             }
         }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(exoPlayer, buffering) {
-        while (buffering) {
+    LaunchedEffect(exoPlayer, buffering.active) {
+        while (buffering.active) {
             // The default LoadControl starts playback at 2.5 s buffered and rebuffers to 5 s.
             val targetMs = if (firstFrame) 5_000L else 2_500L
-            percent = bufferPercent(exoPlayer.bufferedPosition, exoPlayer.currentPosition, targetMs)
+            buffering.percent = bufferPercent(exoPlayer.bufferedPosition, exoPlayer.currentPosition, targetMs)
             delay(250)
         }
     }
-
-    PlayerBufferingOverlay(
-        visible = buffering || !firstFrame,
-        percent = percent,
-        posterUrl = posterUrl,
-        showPoster = !firstFrame,
-    )
+    return buffering
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -922,7 +948,7 @@ private suspend fun ExoPlayer.awaitNextVideoFrame(onListening: () -> Unit = {}) 
 
 
 @Composable
-private fun BatteryIndicator(viewModel: VideoViewModel) {
+internal fun BatteryIndicator(viewModel: VideoViewModel) {
     Row(
         modifier = Modifier.padding(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1238,7 +1264,7 @@ private fun resetWindowBrightness(activity: Activity) {
 
 /** Reads [VideoViewModel.videoInfo] in its own scope, so its 10 Hz updates recompose only [content]. */
 @Composable
-private fun WithVideoInfo(viewModel: VideoViewModel, content: @Composable (VideoInfo) -> Unit) {
+internal fun WithVideoInfo(viewModel: VideoViewModel, content: @Composable (VideoInfo) -> Unit) {
     content(viewModel.videoInfo)
 }
 
