@@ -102,6 +102,9 @@ class VideoViewModel(
     /** Whether the video that plays is HDR; false until its tracks are known. */
     var hdrVideo by mutableStateOf(false)
 
+    /** The picture's shape as the video track tells it; null until its tracks are known, or if it doesn't say. */
+    var trackAspectRatio by mutableStateOf<Float?>(null)
+
     val playerHolder = PlayerHolder(session) { request ->
         hdrVideo = false
         buildExoPlayer(context, session, request, upscalingApplier)

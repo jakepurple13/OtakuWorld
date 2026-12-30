@@ -1,0 +1,158 @@
+package com.programmersbox.anime.shared.videoplayer
+
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.view.Surface
+import android.view.SurfaceHolder
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntSize
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.ExoPlayer
+
+/** Draws the player around the app window instead of in it. */
+interface SpatialPlayer {
+    @Composable
+    fun Content(state: SpatialPlayerState)
+}
+
+/** Null draws the player as today. */
+val LocalSpatialPlayer: ProvidableCompositionLocal<SpatialPlayer?> = staticCompositionLocalOf { null }
+
+/** What a [SpatialPlayer] shows and what its controls do. */
+@Stable
+class SpatialPlayerState internal constructor(private val viewModel: VideoViewModel, private val onBack: () -> Unit) {
+    /** Where to hand over the surface for the picture. */
+    val output: PlayerOutput get() = viewModel.playerHolder.output
+
+    /** The picture's width divided by its height. 16:9 until it is known. */
+    val videoAspectRatio: Float
+        get() = viewModel.trackAspectRatio
+            ?: viewModel.pictureZoom.video.takeIf { it.minDimension > 0f }?.let { it.width / it.height }
+            ?: (16 / 9f)
+
+    val isPlaying: Boolean get() = viewModel.isPlaying
+
+    fun playPause() {
+        val player = viewModel.exoPlayer ?: return
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    /** Leaves the player. */
+    fun back() = onBack()
+}
+
+/**
+ * Where the picture goes when it isn't in the app window. Clearing an output that isn't the current one does nothing.
+ * Main thread only.
+ *
+ * @param hasPipeline Whether [player] has the upscaling pipeline, which draws a paused frame again by itself.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class PlayerOutput(private val hasPipeline: () -> Boolean = { false }, private val player: () -> ExoPlayer?) {
+    private var holder: SizedHolder? = null
+
+    /** Shows the picture on [surface], which has [pixels] already. Call it again with the same surface for new pixels. */
+    fun show(surface: Surface, pixels: IntSize) {
+        val current = holder
+        if (current?.surface === surface) {
+            current.resize(pixels)
+            return
+        }
+        holder = SizedHolder(surface, pixels)
+        attach()
+    }
+
+    /** Lets go of [surface], which still has to be valid. */
+    fun clear(surface: Surface) {
+        if (holder?.surface !== surface) return
+        holder = null
+        player()?.clearVideoSurface(surface)
+    }
+
+    /** Gives a player that was just built the current surface. */
+    internal fun attach() {
+        val holder = holder ?: return
+        val player = player() ?: return
+        player.setVideoSurfaceHolder(holder)
+        showPausedFrame(player)
+        player.addListener(object : Player.Listener {
+            override fun onSurfaceSizeChanged(width: Int, height: Int) {
+                // Not the window's surface yet: this one is resized, replaced or gone
+                if (this@PlayerOutput.holder != null || width == 0 || height == 0) return
+                player.removeListener(this)
+                showPausedFrame(player)
+            }
+        })
+    }
+
+    /**
+     * On a new surface a paused player draws the frame after the one it stands on, so the picture would run ahead with
+     * every move. A seek to where it already is does nothing, so this goes one millisecond further.
+     */
+    private fun showPausedFrame(player: ExoPlayer) {
+        if (hasPipeline() || player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        val position = player.currentPosition + 1
+        // The end would close the player
+        if (player.duration != C.TIME_UNSET && position >= player.duration) return
+        player.seekTo(position)
+    }
+}
+
+/** A surface with a size, which the upscaling pipeline can't do without. A bare [Surface] doesn't tell its own. */
+private class SizedHolder(private val surface: Surface, private var pixels: IntSize) : SurfaceHolder {
+    private val callbacks = mutableListOf<SurfaceHolder.Callback>()
+
+    fun resize(pixels: IntSize) {
+        if (pixels == this.pixels) return
+        this.pixels = pixels
+        callbacks.toList().forEach { it.surfaceChanged(this, 0, pixels.width, pixels.height) }
+    }
+
+    override fun getSurface() = surface
+    override fun getSurfaceFrame() = Rect(0, 0, pixels.width, pixels.height)
+    override fun isCreating() = false
+
+    override fun addCallback(callback: SurfaceHolder.Callback) {
+        callbacks += callback
+    }
+
+    override fun removeCallback(callback: SurfaceHolder.Callback) {
+        callbacks -= callback
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun setType(type: Int) = Unit
+    override fun setFixedSize(width: Int, height: Int) = Unit
+    override fun setSizeFromLayout() = Unit
+    override fun setFormat(format: Int) = Unit
+    override fun setKeepScreenOn(screenOn: Boolean) = Unit
+    override fun lockCanvas(): Canvas? = null
+    override fun lockCanvas(dirty: Rect?): Canvas? = null
+    override fun unlockCanvasAndPost(canvas: Canvas?) = Unit
+}
+
+/** The picture's shape from the selected video track; `player.videoSize` stays empty with upscaling. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+fun Tracks.videoAspectRatio(): Float? = groups
+    .filter { it.type == C.TRACK_TYPE_VIDEO }
+    .firstNotNullOfOrNull { group ->
+        (0 until group.length).filter(group::isTrackSelected).firstNotNullOfOrNull { group.getTrackFormat(it).aspectRatio() }
+    }
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun Format.aspectRatio(): Float? {
+    if (width <= 0 || height <= 0) return null
+    val ratio = width * pixelWidthHeightRatio / height
+    return if (rotationDegrees % 180 == 0) ratio else 1 / ratio
+}
+
+/** The largest size of this shape that fits inside. */
+fun Size.fitted(aspectRatio: Float): Size =
+    if (aspectRatio >= width / height) Size(width, width / aspectRatio) else Size(height * aspectRatio, height)

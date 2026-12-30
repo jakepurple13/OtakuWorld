@@ -71,7 +71,8 @@ internal val LocalSceneAlpha = compositionLocalOf { 1f }
 
 /**
  * A flat panel for scene content. Its content is disposed when it leaves, like a side panel's. It has no background, and
- * its content fills it.
+ * its content fills it. Size it with `requiredWidth` and `requiredHeight`: a Subspace limits `width` and `height` to what
+ * the system recommends.
  */
 @Composable
 @SubspaceComposable

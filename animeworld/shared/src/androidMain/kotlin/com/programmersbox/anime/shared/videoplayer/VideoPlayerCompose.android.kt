@@ -102,7 +102,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -372,38 +371,58 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         )
     }
 
-    Box(Modifier.testTag(ProfileTags.Reader)) {
+    // Opened up here and not where the picture is drawn, so changing between the window and Full Space never touches it.
+    // The subtitle style picks the default track the media source is built with.
+    val useTextureView = useBlur
+    val ignoreSsl = ignoreSslEnabled
+    val support = upscalingSupport
+    val upscaling = savedUpscaling
+    val ready = useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null
+    val source = if (ready) remember { viewModel.mediaSource(ignoreSsl) } else null
+    val windowSize = LocalWindowInfo.current.containerSize
+    fun request(mode: Upscaling) =
+        PlayerRequest(checkNotNull(source), viewModel.loadPosition(), playWhenReady = true, mode, windowSize)
+    // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
+    if (ready && viewModel.exoPlayer == null) {
+        remember { viewModel.playerHolder.open(request(upscaling.effective(support))) }
+    }
+    // The poster stays until the first frame. Not keyed on the player: after an upscaling rebuild or a move to another
+    // surface only the rebuffer shows, not the poster again.
+    var firstFrame by remember { mutableStateOf(false) }
+    viewModel.exoPlayer?.let {
+        PlayerEvents(viewModel, it) {
+            firstFrame = true
+            if (!playbackLogged) {
+                playbackLogged = true
+                analytics.log(
+                    PlaybackStarted(
+                        playerStyle = playerStyle.name.lowercase(),
+                        casting = false,
+                        ttff = Buckets.durationMs(playerOpenedAt.elapsedNow().inWholeMilliseconds),
+                    )
+                )
+            }
+        }
+    }
+
+    val spatialPlayer = LocalSpatialPlayer.current
+    if (spatialPlayer != null) {
+        spatialPlayer.Content(remember(viewModel, navController) { SpatialPlayerState(viewModel, navController::popBackStack) })
+    } else Box(Modifier.testTag(ProfileTags.Reader)) {
         Box {
-            val useTextureView = useBlur
-            val ignoreSsl = ignoreSslEnabled
-            val support = upscalingSupport
-            val upscaling = savedUpscaling
-            // The subtitle style picks the default track the media source is built with.
-            if (useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null) {
+            val player = viewModel.exoPlayer
+            if (ready && player != null) {
                 VideoPlayer(
-                    source = remember { viewModel.mediaSource(ignoreSsl) },
                     viewModel = viewModel,
+                    exoPlayer = player,
+                    request = { request(it) },
                     useTextureView = useTextureView,
                     upscalingSupport = support,
                     initialUpscaling = upscaling.effective(support),
                     modifier = Modifier.playerBlurSource(blur, playerStyle)
                 )
             }
-            viewModel.exoPlayer?.let { PlayerEvents(viewModel, it) }
-            viewModel.exoPlayer?.let {
-                BufferingOverlay(it, storageHolder.posterUrl) {
-                    if (!playbackLogged) {
-                        playbackLogged = true
-                        analytics.log(
-                            PlaybackStarted(
-                                playerStyle = playerStyle.name.lowercase(),
-                                casting = false,
-                                ttff = Buckets.durationMs(playerOpenedAt.elapsedNow().inWholeMilliseconds),
-                            )
-                        )
-                    }
-                }
-            }
+            player?.let { BufferingOverlay(it, storageHolder.posterUrl, firstFrame) }
             var draggingProgress: DraggingProgress? by remember { mutableStateOf(null) }
             val haptics = LocalHapticFeedback.current
             MediaControlGestures(
@@ -554,21 +573,14 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 
 /** Poster + percent while the player buffers; the poster stays until the first frame renders. */
 @Composable
-private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, onFirstFrame: () -> Unit = {}) {
+private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, firstFrame: Boolean) {
     var buffering by remember(exoPlayer) { mutableStateOf(exoPlayer.playbackState == Player.STATE_BUFFERING) }
-    // Not keyed on the player: after an upscaling rebuild only the rebuffer shows, not the poster again.
-    var firstFrame by remember { mutableStateOf(false) }
     var percent by remember(exoPlayer) { mutableStateOf(0) }
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
-            }
-
-            override fun onRenderedFirstFrame() {
-                if (!firstFrame) onFirstFrame()
-                firstFrame = true
             }
         }
         exoPlayer.addListener(listener)
@@ -596,7 +608,8 @@ private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, onFirstFr
 @Composable
 fun VideoPlayer(
     viewModel: VideoViewModel,
-    source: MediaSource,
+    exoPlayer: ExoPlayer,
+    request: (Upscaling) -> PlayerRequest,
     useTextureView: Boolean,
     upscalingSupport: UpscalingSupport,
     initialUpscaling: Upscaling,
@@ -607,10 +620,6 @@ fun VideoPlayer(
     val upscalingApplier = viewModel.upscalingApplier
     val playerHolder = viewModel.playerHolder
 
-    fun request(mode: Upscaling) = PlayerRequest(source, viewModel.loadPosition(), playWhenReady = true, mode, windowSize)
-
-    // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
-    val exoPlayer = viewModel.exoPlayer ?: remember { playerHolder.open(request(initialUpscaling)) }
     val hdrVideo = viewModel.hdrVideo
 
     var styledSubtitleView by remember { mutableStateOf<SubtitleView?>(null) }

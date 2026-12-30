@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
@@ -41,6 +42,7 @@ import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.typeface.library.googlematerial.GoogleMaterial
 import com.mikepenz.iconics.utils.colorInt
 import com.mikepenz.iconics.utils.sizePx
+import com.programmersbox.anime.shared.videoplayer.isXrDevice
 import com.programmersbox.animeworld.R
 import com.programmersbox.animeworld.databinding.ActivityVideoPlayerBinding
 import com.programmersbox.animeworld.databinding.ExoControlsBinding
@@ -184,6 +186,8 @@ class VideoPlayerActivity : AppCompatActivity() {
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Takes back the manifest's landscape: a window in space has no orientation
+        if (isXrDevice()) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         videoBinding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(videoBinding.root)
         enableImmersiveMode()
@@ -444,7 +448,7 @@ class VideoPlayerActivity : AppCompatActivity() {
                                 if (x <= playerView.videoSurfaceView!!.width / 2) {  // adjust the volume
                                     mChangeVolume = true
                                     mGestureDownVolume = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                } else {  // adjust the light
+                                } else if (!isXrDevice()) {  // adjust the light
                                     mChangeLight = true
                                     mGestureDownBrightness = getScreenBrightness(this)
                                 }

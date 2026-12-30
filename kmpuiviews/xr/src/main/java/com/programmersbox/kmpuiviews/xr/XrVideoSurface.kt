@@ -24,6 +24,7 @@ import androidx.xr.scenecore.scene
 /**
  * A flat screen for video, as large in space as [modifier] says. The surface always has [pixels] pixels, whatever its
  * size in space, and stretches the picture to its own shape. `SpatialExternalSurface` can't be given a size in pixels.
+ * Size it with `requiredWidth` and `requiredHeight`: a Subspace limits `width` and `height` to what the system recommends.
  *
  * @param onCreated Gets the surface once it has its pixels, and the same surface again when [pixels] changes.
  * @param onDestroyed The surface is still valid during the call.

@@ -18,10 +18,10 @@ import org.koin.compose.koinInject
 
 /**
  * What [exoPlayer]'s events lead to, whatever draws its picture. Call it after the player is opened, in the same
- * composition, so no event is missed.
+ * composition, so no event is missed. [onFirstFrame] also gets the first frame on each new surface.
  */
 @Composable
-internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer) {
+internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, onFirstFrame: () -> Unit) {
     val navController = LocalNavActions.current
     val notifier = koinInject<InAppNotifier>()
     val errorAnalytics = koinInject<Analytics>()
@@ -47,13 +47,17 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer) {
             override fun onTracksChanged(tracks: Tracks) {
                 viewModel.updateTextTracks(tracks)
                 viewModel.hdrVideo = tracks.hasHdrVideo()
+                viewModel.trackAspectRatio = tracks.videoAspectRatio()
             }
+
+            override fun onRenderedFirstFrame() = onFirstFrame()
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 viewModel.pictureZoom.video = videoSize.toPixels()
             }
         }
         viewModel.hdrVideo = exoPlayer.currentTracks.hasHdrVideo()
+        viewModel.trackAspectRatio = exoPlayer.currentTracks.videoAspectRatio()
         viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()
         viewModel.playerHolder.addListener(listener)
         onDispose { viewModel.playerHolder.removeListener(listener) }

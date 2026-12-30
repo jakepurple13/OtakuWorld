@@ -34,6 +34,9 @@ class PlayerHolder(private val session: PlaybackSession, private val build: (Pla
     var hasUpscalingPipeline = false
         private set
 
+    /** Where the picture goes in Full Space. A new player gets the surface that is shown there. */
+    val output = PlayerOutput(hasPipeline = { hasUpscalingPipeline }) { player }
+
     // Dropped before a player is released: a release that times out reports an error, which would show
     // "Playback failed" and close the screen.
     private val listeners = mutableListOf<Player.Listener>()
@@ -54,6 +57,7 @@ class PlayerHolder(private val session: PlaybackSession, private val build: (Pla
     fun open(request: PlayerRequest): ExoPlayer = player ?: build(request).also {
         session.player = it
         hasUpscalingPipeline = request.upscaling != Upscaling.Off
+        output.attach()
     }
 
     /**

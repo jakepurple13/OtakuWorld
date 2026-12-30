@@ -90,6 +90,7 @@ dependencies {
     implementation(projects.uiViews)
     implementation(projects.kmpmodels)
     implementation(projects.kmpuiviews.xr)
+    implementation(androidLibs.androidx.compose.xr)
     // R8 needs to see these classes. The headset provides them, so they must not be in the APK.
     compileOnly(androidLibs.android.extensions.xr)
     implementation(projects.sourceUtilities.aniyomi)
