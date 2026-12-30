@@ -422,7 +422,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     modifier = Modifier.playerBlurSource(blur, playerStyle)
                 )
             }
-            player?.let { BufferingOverlay(it, storageHolder.posterUrl, firstFrame) }
+            player?.let { BufferingOverlay(it, viewModel.posterUrl, firstFrame) }
             var draggingProgress: DraggingProgress? by remember { mutableStateOf(null) }
             val haptics = LocalHapticFeedback.current
             MediaControlGestures(

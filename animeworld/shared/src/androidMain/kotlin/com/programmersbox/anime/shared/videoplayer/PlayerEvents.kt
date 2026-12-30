@@ -8,7 +8,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
-import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -25,7 +24,6 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, onFir
     val navController = LocalNavActions.current
     val notifier = koinInject<InAppNotifier>()
     val errorAnalytics = koinInject<Analytics>()
-    val errorStorage = koinInject<StorageHolder>()
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -33,7 +31,7 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, onFir
                 super.onPlayerError(error)
                 // The episode's source (incognito-safe) and the ExoPlayer error code, never the message
                 runCatching {
-                    errorAnalytics.log(PlaybackError(errorStorage.sourceName?.let(::koinSourceName) ?: "unknown", error.errorCodeName))
+                    errorAnalytics.log(PlaybackError(viewModel.sourceName?.let(::koinSourceName) ?: "unknown", error.errorCodeName))
                 }
                 notifier.error("Playback failed", error.message)
                 navController.popBackStack()

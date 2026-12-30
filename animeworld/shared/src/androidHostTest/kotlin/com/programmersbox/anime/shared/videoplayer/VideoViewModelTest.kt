@@ -50,6 +50,11 @@ class VideoViewModelTest {
         assertEquals("/videos/other.mp4", viewModel.showPath)
         assertNull(viewModel.mimeType)
         assertEquals("/videos/other.mp4", viewModel.resumeKey)
+        // Its picture size would be saved for the wrong show
+        assertNull(viewModel.pictureZoom.showUrl)
+        assertNull(viewModel.showTitle)
+        assertNull(viewModel.posterUrl)
+        assertNull(viewModel.sourceName)
     }
 
     @Test
@@ -66,6 +71,10 @@ class VideoViewModelTest {
     fun a_stream_plays_what_is_held_and_clears_it() {
         val viewModel = open(VideoScreen("https://old.example/1.mp4", "Episode 1", downloadOrStream = false, referer = "", episodeUrl = episode.url))
         assertEquals("https://cdn/1.mp4", viewModel.showPath)
+        assertEquals("https://site/show", viewModel.pictureZoom.showUrl)
+        assertEquals("Show", viewModel.showTitle)
+        assertEquals("https://site/cover.jpg", viewModel.posterUrl)
+        assertEquals("SITE", viewModel.sourceName)
 
         viewModels.clear()
 

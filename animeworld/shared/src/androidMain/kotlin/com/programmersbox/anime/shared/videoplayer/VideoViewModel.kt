@@ -65,6 +65,10 @@ class VideoViewModel(
     // nothing, so what is there belongs to another player.
     private val storage = storageHolder.storageModel.takeUnless { videoScreen.downloadOrStream }
     private val nowPlaying = storageHolder.nowPlaying.takeUnless { videoScreen.downloadOrStream }
+    private val showUrl = storageHolder.showUrl.takeUnless { videoScreen.downloadOrStream }
+    val showTitle = storageHolder.showTitle.takeUnless { videoScreen.downloadOrStream }
+    val posterUrl = storageHolder.posterUrl.takeUnless { videoScreen.downloadOrStream }
+    val sourceName = storageHolder.sourceName.takeUnless { videoScreen.downloadOrStream }
 
     private val session = PlaybackSession(
         videoScreen,
@@ -126,9 +130,9 @@ class VideoViewModel(
                 ?: defaultSubtitle
         }
         val request = CastRequest(
-            showTitle = storageHolder.showTitle.orEmpty(),
+            showTitle = showTitle.orEmpty(),
             episodeName = showName,
-            posterUrl = storageHolder.posterUrl,
+            posterUrl = posterUrl,
             url = localFile?.path ?: showPath,
             mimeType = mimeType,
             headers = if (downloadOrStream) emptyMap() else requestHeaders,
@@ -192,7 +196,7 @@ class VideoViewModel(
     val batteryInformation by lazy { BatteryInformation2(context) }
 
     /** Picture size and pan; kept here so a recreated activity keeps them. */
-    val pictureZoom = PinchZoomState(storageHolder.showUrl)
+    val pictureZoom = PinchZoomState(showUrl)
 
     init {
         viewModelScope.launch { pictureZoom.persist() }
