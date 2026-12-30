@@ -332,8 +332,6 @@ private fun DetailsScreenInternal(
                     is DetailState.Success -> {
                         val infoModel = target.info
 
-                        suspend fun insertRecent() = historyDao.saveRecentlyViewed(infoModel, favoritesRepository, dataStoreHandling)
-
                         DetailContent(
                             dao = dao,
                             details = details,
@@ -349,14 +347,15 @@ private fun DetailsScreenInternal(
                                     onClick = { model ->
                                         scope.launch(Dispatchers.IO) {
                                             genericInfo.openChapter(model, infoModel, navActions, currentPaletteSeed?.toArgb()) {
-                                                insertRecent()
-                                                heatMapDao.upsertHeatMap()
+                                                historyDao.saveVisit(infoModel, heatMapDao, favoritesRepository, dataStoreHandling)
                                             }
                                         }
                                     },
                                     onDownload = { model ->
                                         genericInfo.downloadChapter(model, target.info.chapters, infoModel, navActions)
-                                        scope.launch(Dispatchers.IO) { insertRecent() }
+                                        scope.launch(Dispatchers.IO) {
+                                            historyDao.saveRecentlyViewed(infoModel, favoritesRepository, dataStoreHandling)
+                                        }
                                     },
                                     onDeleteDownload = { model ->
                                         genericInfo.deleteDownloadedChapter(model, infoModel)
@@ -447,7 +446,7 @@ private fun DetailsScreenInternal(
 }
 
 /** Opens [model], then runs [recordVisit] if this app can open chapters at all. */
-internal suspend fun KmpGenericInfo.openChapter(
+suspend fun KmpGenericInfo.openChapter(
     model: KmpChapterModel,
     infoModel: KmpInfoModel,
     navActions: NavigationActions,

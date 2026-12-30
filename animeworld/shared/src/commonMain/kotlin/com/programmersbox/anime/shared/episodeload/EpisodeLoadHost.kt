@@ -86,14 +86,18 @@ import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderC
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-/** Renders [loader]'s state: a full-screen overlay for Play, and the source sheet for both actions. */
+/**
+ * Renders [loader]'s state: a full-screen overlay for Play, and the source sheet for both actions.
+ *
+ * @param hidesStopping Whether a cancelled load is gone at once, although its source may still keep the loader busy.
+ */
 @Composable
-fun EpisodeLoadHost(loader: EpisodeLoader) = EpisodeLoadHost(loader, COVER_DIVE_MS)
+fun EpisodeLoadHost(loader: EpisodeLoader, hidesStopping: Boolean = false) = EpisodeLoadHost(loader, COVER_DIVE_MS, hidesStopping)
 
 /** [diveMs] is the cover dive's length; tests stretch it past the failsafe to stand in for a dive that never ends. */
 @Composable
-internal fun EpisodeLoadHost(loader: EpisodeLoader, diveMs: Int) {
-    val state = loader.state
+internal fun EpisodeLoadHost(loader: EpisodeLoader, diveMs: Int, hidesStopping: Boolean = false) {
+    val state = loader.state?.takeUnless { hidesStopping && loader.isStopping }
 
     // After a finished hand-off the overlay stays for the cover dive into the player. Decided in the same
     // composition the state clears in, so the Dialog window is never torn down and rebuilt.

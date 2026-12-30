@@ -127,6 +127,31 @@ class PlayerEventsTest {
         assertEquals(16 / 9f, viewModel.videoAspectRatio)
     }
 
+    @Test
+    fun a_rebuilt_player_keeps_the_shape_that_only_the_picture_told() {
+        val viewModel = open()
+        compose.runOnIdle {
+            player.finds(videoTracks(Format.NO_VALUE, Format.NO_VALUE))
+            player.shows(VideoSize(640, 480))
+        }
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+
+        val rebuilt = FakePlayer()
+        compose.runOnIdle { viewModel.session.player = rebuilt.exo }
+        compose.waitForIdle()
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+        // With upscaling, the picture never tells its size
+        compose.runOnIdle { rebuilt.finds(videoTracks(Format.NO_VALUE, Format.NO_VALUE)) }
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+
+        val again = FakePlayer()
+        compose.runOnIdle { viewModel.session.player = again.exo }
+        compose.waitForIdle()
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+        compose.runOnIdle { again.shows(VideoSize(1280, 720)) }
+        assertEquals(16 / 9f, viewModel.videoAspectRatio)
+    }
+
     private fun videoTracks(width: Int, height: Int) = Tracks(
         listOf(
             Tracks.Group(
@@ -179,6 +204,8 @@ class PlayerEventsTest {
         private fun self() = exo
 
         fun finds(tracks: Tracks) = listeners.toList().forEach { it.onTracksChanged(tracks) }
+
+        fun shows(size: VideoSize) = listeners.toList().forEach { it.onVideoSizeChanged(size) }
 
         fun fails(message: String) = show(ExoPlaybackException.createForSource(IOException(message), PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
 

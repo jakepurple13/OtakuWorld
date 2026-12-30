@@ -15,6 +15,10 @@ import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.showsInWindow
+import com.programmersbox.anime.shared.videoplayer.spatial.PlayerEpisodes
 import com.programmersbox.anime.shared.videoplayer.spatial.PlayerMenus
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
@@ -51,6 +55,8 @@ class SpatialPlayerState internal constructor(
     private val upscalingMode: () -> Upscaling,
     private val upscalingSupport: () -> UpscalingSupport,
     internal val pickUpscaling: (Upscaling) -> Unit,
+    internal val episodes: PlayerEpisodes? = null,
+    private val loader: EpisodeLoader? = null,
 ) {
     internal val menus = PlayerMenus()
     internal val support: UpscalingSupport get() = upscalingSupport()
@@ -70,9 +76,18 @@ class SpatialPlayerState internal constructor(
     /** Whether the player has shown a picture yet, here or in the app window. */
     internal val firstFrame: Boolean get() = hasFirstFrame()
 
-    /** Closes the open menu, or leaves the player if there is none. */
+    /** Whether there is a list of episodes, for [SpatialPlayerEpisodes]. */
+    val hasEpisodes: Boolean get() = episodes != null
+
+    /** Whether another episode is loading, which needs the app window to show how it goes and to choose a source. */
+    val isLoadingEpisode: Boolean get() = loader?.showsInWindow == true
+
+    /** Stops loading another episode, closes the open menu, or leaves the player. */
     fun back() {
-        if (!menus.close()) onBack()
+        when {
+            isLoadingEpisode -> loader?.decide(EpisodeLoadDecision.Cancel)
+            !menus.close() -> onBack()
+        }
     }
 }
 

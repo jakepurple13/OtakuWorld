@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared.episodeload
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -9,7 +10,11 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -156,4 +161,44 @@ class EpisodeLoadHostTest {
         mainClock.advanceTimeBy(DIVE_FAILSAFE_MARGIN_MS + 100L)
         onNodeWithText("Ep 1").assertDoesNotExist()
     }
+
+    /** Doesn't notice that it is cancelled. */
+    private class BlockingSource : KmpApiService {
+        override val baseUrl = "http://test"
+        val answer = CountDownLatch(1)
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
+            answer.await()
+            return emptyList()
+        }
+    }
+
+    private fun shownAfterCancel(hidesStopping: Boolean): Boolean {
+        val source = BlockingSource()
+        val loader = EpisodeLoader()
+        var shown = false
+        runComposeUiTest {
+            setContent { EpisodeLoadHost(loader, hidesStopping) }
+            val load = CoroutineScope(Dispatchers.Default).launch {
+                loader.load(
+                    EpisodeAction.Play,
+                    KmpChapterModel("Ep 1", "u", "", "u", source),
+                    KmpInfoModel("Show", "", "u", "", emptyList(), emptyList(), emptyList(), source),
+                    onResolved = {},
+                )
+            }
+            waitUntil { onAllNodesWithText("Ep 1").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Cancel").performClick()
+            waitForIdle()
+            shown = onAllNodesWithText("Ep 1").fetchSemanticsNodes().isNotEmpty()
+            source.answer.countDown()
+            runBlocking { load.join() }
+        }
+        return shown
+    }
+
+    @Test
+    fun aCancelledLoadStaysUntilItsSourceLetsGo() = assertTrue(shownAfterCancel(hidesStopping = false))
+
+    @Test
+    fun aCancelledLoadCanGoAtOnce() = assertFalse(shownAfterCancel(hidesStopping = true))
 }

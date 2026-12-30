@@ -1,8 +1,10 @@
 package com.programmersbox.anime.shared
 
+import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 
 /** The player entry that streams [storage], the resolved stream of [model]. */
 fun episodeVideoScreen(
@@ -21,6 +23,15 @@ fun episodeVideoScreen(
     episodeName = model.name,
     source = runCatching { model.source.serviceName }.getOrNull(),
 )
+
+/** Only the type counts for [NavigationActions.isOnTop]. */
+private val AnyPlayer = VideoScreen("", "", false, "")
+
+/** Opens [page], in place of the player if that is on top, so that Back still leads to where the first episode was picked. */
+fun NavigationActions.openInsteadOfPlayer(page: NavKey) {
+    if (isOnTop(AnyPlayer)) popBackStack()
+    navigate(page)
+}
 
 /** Keeps what the player needs but [VideoScreen] can't carry. Call before navigating to it. */
 fun StorageHolder.hold(storage: KmpStorage, model: KmpChapterModel, infoModel: KmpInfoModel) {

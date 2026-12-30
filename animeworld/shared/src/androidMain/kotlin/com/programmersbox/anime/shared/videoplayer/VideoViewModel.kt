@@ -40,6 +40,7 @@ import com.programmersbox.anime.shared.cast.closestSubtitleIndex
 import com.programmersbox.anime.shared.clear
 import com.programmersbox.anime.shared.downloads.subtitleFormatFromUrl
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.helpfulutils.audioManager
 import com.programmersbox.helpfulutils.battery
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
@@ -64,7 +65,7 @@ class VideoViewModel(
     // The episode that is this player's own: by the time it closes, the holder may have the next one. A download holds
     // nothing, so what is there belongs to another player.
     private val storage = storageHolder.storageModel.takeUnless { videoScreen.downloadOrStream }
-    private val nowPlaying = storageHolder.nowPlaying.takeUnless { videoScreen.downloadOrStream }
+    internal val nowPlaying = storageHolder.nowPlaying.takeUnless { videoScreen.downloadOrStream }
     private val showUrl = storageHolder.showUrl.takeUnless { videoScreen.downloadOrStream }
     val showTitle = storageHolder.showTitle.takeUnless { videoScreen.downloadOrStream }
     val posterUrl = storageHolder.posterUrl.takeUnless { videoScreen.downloadOrStream }
@@ -109,11 +110,20 @@ class VideoViewModel(
     /** The picture's shape as the video track tells it; null until its tracks are known, or if it doesn't say. */
     var trackAspectRatio by mutableStateOf<Float?>(null)
 
+    private var lastAspectRatio = 16 / 9f
+
     /** The picture's width divided by its height. 16:9 until it is known. */
     internal val videoAspectRatio: Float
         get() = trackAspectRatio
             ?: pictureZoom.video.takeIf { it.minDimension > 0f }?.let { it.width / it.height }
-            ?: (16 / 9f)
+            ?: lastAspectRatio
+
+    /** For before a rebuilt player takes over, which may not tell its picture's shape at first, or at all. */
+    internal fun keepAspectRatio() {
+        lastAspectRatio = videoAspectRatio
+    }
+
+    internal val originalVolume = OriginalVolume(context.audioManager)
 
     val playerHolder = PlayerHolder(session) { request ->
         hdrVideo = false
@@ -242,6 +252,7 @@ class VideoViewModel(
         super.onCleared()
         // Normally closed when the player leaves composition; kept when the activity is recreated, so closed here otherwise.
         playerHolder.close()
+        originalVolume.leave()
         if (!downloadOrStream) storageHolder.clear(nowPlaying, storage)
     }
 }

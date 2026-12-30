@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -169,6 +170,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
+import com.programmersbox.anime.shared.episodeload.showsInWindow
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingModeHolder
 import com.programmersbox.anime.shared.videoplayer.upscaling.PlayerUpscaling
@@ -220,6 +222,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val activity = LocalActivity.current
     val navController = LocalNavActions.current
     val isXrDevice = remember(context) { context.isXrDevice() }
+    val episodeLoader = (genericInfo as? GenericSharedAnime)?.episodeLoader
 
     // The loading overlay stays up until the player has drawn a frame where it will stay: in landscape, or wherever
     // the landscape request is ignored (multi-window, large screens). See shouldFinishHandoff.
@@ -231,12 +234,9 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             // Each frame callback runs only after the previous frame was drawn.
             withFrameNanos { }
             withFrameNanos { }
-            (genericInfo as? GenericSharedAnime)?.episodeLoader?.finishHandoff()
+            episodeLoader?.finishHandoff()
         }
     }
-
-    val audioManager = remember { context.audioManager }
-    val originalAudioLevel = rememberSaveable { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }
 
     HideSystemBarsWhileOnScreen()
     HideNavBarWhileOnScreen()
@@ -269,15 +269,17 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             // Home or screen off: nothing is on screen to control playback, so don't keep playing.
             viewModel.exoPlayer?.pause()
             resetOrientationAndBrightness()
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalAudioLevel, 0)
+            val appLifecycle = (activity as? LifecycleOwner)?.lifecycle
+            viewModel.originalVolume.stop(appIsAway = appLifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true)
         }
     }
 
     DisposableEffect(Unit) {
+        viewModel.originalVolume.enter()
         onDispose {
             if (activity?.isChangingConfigurations != true) {
                 resetOrientationAndBrightness()
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalAudioLevel, 0)
+                viewModel.originalVolume.leave()
             }
         }
     }
@@ -427,6 +429,15 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                 request = { request(it) },
             )
         }
+        // What the window had open would be open again on the way back there
+        LaunchedEffect(Unit) {
+            viewModel.subtitleSheetOpen = false
+            upscalingSettingsOpen = false
+        }
+        // The next episode takes the place of this one, or this one goes on once the user is back
+        val isLoadingEpisode = episodeLoader?.showsInWindow == true
+        LaunchedEffect(isLoadingEpisode) { if (isLoadingEpisode) viewModel.exoPlayer?.pause() }
+        val episodes = rememberPlayerEpisodes(viewModel, videoScreen.seedColor, genericInfo, episodeLoader, navController)
         spatialPlayer.Content(
             remember(viewModel, navController) {
                 SpatialPlayerState(
@@ -437,6 +448,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     upscalingMode = { savedUpscaling ?: Upscaling.Off },
                     upscalingSupport = { upscalingSupport ?: UpscalingSupport.None },
                     pickUpscaling = { mode -> upscalingScope.launch { videoPlayerUpscaling.set(mode) } },
+                    episodes = episodes,
+                    loader = episodeLoader,
                 )
             }
         )
