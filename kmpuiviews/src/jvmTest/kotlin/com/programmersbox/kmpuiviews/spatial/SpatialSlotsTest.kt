@@ -246,4 +246,37 @@ class SpatialSlotsTest {
         assertNotSame(panels, slots.panels)
         assertNotSame(end, slots.panels?.end)
     }
+
+    @Test
+    fun the_latest_episode_says_whether_it_plays() = runComposeUiTest {
+        var next by mutableStateOf(false)
+        var playing by mutableStateOf(true)
+        host {
+            if (!next) it.Watching(isPlaying = playing) else key("next") { it.Watching(isPlaying = true) }
+        }
+        assertEquals(true, slots.isPlaying)
+
+        playing = false
+        waitForIdle()
+        assertEquals(false, slots.isPlaying)
+
+        next = true
+        waitForIdle()
+        assertEquals(true, slots.isPlaying)
+    }
+
+    @Test
+    fun no_episode_is_open_once_its_screen_has_left() = runComposeUiTest {
+        var open by mutableStateOf(false)
+        host { if (open) it.Watching(isPlaying = false) }
+        assertNull(slots.isPlaying)
+
+        open = true
+        waitForIdle()
+        assertEquals(false, slots.isPlaying)
+
+        open = false
+        waitForIdle()
+        assertNull(slots.isPlaying)
+    }
 }

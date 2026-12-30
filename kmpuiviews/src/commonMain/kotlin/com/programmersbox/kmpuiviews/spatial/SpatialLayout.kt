@@ -29,6 +29,10 @@ interface SpatialLayout {
         sideWidth: Dp = 360.dp,
         lowered: Dp = 0.dp,
     )
+
+    /** Says that an episode is open, and whether it plays or is about to. The room may get darker for it. */
+    @Composable
+    fun Watching(isPlaying: Boolean)
 }
 
 /** Null means "draw the screen as today". */

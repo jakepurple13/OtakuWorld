@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared.videoplayer.spatial
 
 import androidx.compose.runtime.Stable
 import com.programmersbox.anime.shared.NowPlaying
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadState
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.isStopping
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -24,7 +25,7 @@ internal class PlayerEpisodes(
     val listState = episodeListState(playing.show, playing.episode)
 
     /** The episode that the loader is busy with, whoever asked for it. Another one can't load until then. */
-    val loadingUrl: String? get() = loader.state?.episodeUrl
+    val loading: EpisodeLoadState? get() = loader.state
 
     /** Whether that one was cancelled. */
     val isStopping: Boolean get() = loader.isStopping

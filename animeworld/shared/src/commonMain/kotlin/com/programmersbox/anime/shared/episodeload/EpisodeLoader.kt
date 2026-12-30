@@ -351,6 +351,14 @@ fun EpisodeLoader.isWatching(page: NavKey?): Boolean =
 /** Whether the load in [EpisodeLoader.state] was cancelled and its source hasn't noticed yet. Reads snapshot state. */
 val EpisodeLoader.isStopping: Boolean get() = state != null && loadNumber == cancelledLoad
 
+/** Whether the next episode starts by itself, unless something goes wrong. Reads snapshot state. */
+val EpisodeLoader.isAboutToPlay: Boolean
+    get() {
+        val load = state ?: return false
+        val asksUser = load.step is EpisodeLoadStep.ChooseSource || load.step is EpisodeLoadStep.Failed
+        return load.action == EpisodeAction.Play && !isStopping && !asksUser
+    }
+
 /**
  * Whether [EpisodeLoadHost] needs the app's window for a load that isn't over: to show how it goes, or to choose a source.
  * False from the moment the player opens. Reads snapshot state.

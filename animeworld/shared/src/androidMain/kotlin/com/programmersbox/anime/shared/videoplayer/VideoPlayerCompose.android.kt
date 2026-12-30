@@ -131,6 +131,7 @@ import com.programmersbox.helpfulutils.audioManager
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
+import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import com.programmersbox.sharedcomponents.components.HideSystemBarsWhileOnScreen
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -239,6 +240,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     }
 
     HideSystemBarsWhileOnScreen()
+    if (isXrDevice) HideNavBarFromTransitionStart()
     HideNavBarWhileOnScreen()
     RecordTimeSpentDoing()
 

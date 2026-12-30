@@ -41,11 +41,22 @@ class SlotContent(locals: CompositionLocalContext, content: @Composable () -> Un
         internal set
 }
 
+/** An open episode. */
+@Stable
+internal class WatchRequest(isPlaying: Boolean) {
+    var isPlaying by mutableStateOf(isPlaying)
+}
+
 /** What screens have registered, in the order they registered. */
 @Stable
 class SpatialSlots {
     internal val panelRequests = mutableStateListOf<PanelRequest>()
     internal val bars = SpatialEdge.entries.associateWith { mutableStateListOf<SlotContent>() }
+
+    internal val watchRequests = mutableStateListOf<WatchRequest>()
+
+    /** Whether the open episode plays, or null without one. */
+    val isPlaying: Boolean? get() = watchRequests.lastOrNull()?.isPlaying
 
     val panels: PanelRequest? get() = panelRequests.lastOrNull()
 
@@ -76,6 +87,13 @@ class RegisteringSpatialLayout(private val slots: SpatialSlots) : SpatialLayout 
         request.sideWidth = sideWidth
         request.lowered = lowered
         Register(slots.panelRequests, request)
+    }
+
+    @Composable
+    override fun Watching(isPlaying: Boolean) {
+        val request = remember(slots) { WatchRequest(isPlaying) }
+        request.isPlaying = isPlaying
+        Register(slots.watchRequests, request)
     }
 
     @Composable

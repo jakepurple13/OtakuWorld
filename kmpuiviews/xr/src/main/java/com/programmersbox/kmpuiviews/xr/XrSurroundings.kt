@@ -6,14 +6,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.xr.compose.platform.LocalSession
 import androidx.xr.runtime.Session
 import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.SpatialEnvironment
 import androidx.xr.scenecore.SpatialEnvironment.SpatialEnvironmentPreference
 import androidx.xr.scenecore.scene
+import com.programmersbox.kmpuiviews.spatial.PausedOpacity
+import com.programmersbox.kmpuiviews.spatial.SpatialSlots
 import com.programmersbox.kmpuiviews.spatial.SurroundingsEnvironment
 import com.programmersbox.kmpuiviews.spatial.applySurroundings
+import com.programmersbox.kmpuiviews.spatial.roomLight
+import com.programmersbox.kmpuiviews.spatial.xrDimWhileWatching
 import com.programmersbox.kmpuiviews.spatial.xrSurroundings
 import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlin.io.path.Path
@@ -21,14 +26,21 @@ import kotlin.io.path.Path
 /** Each app has its own scene here, in its assets. `scripts/xr/make_scenes.py` writes them. */
 private const val ScenePath = "xr/surroundings.glb"
 
-/** Shows the saved surroundings. Only for Full Space: leaving it gives the system its environment back. */
+/**
+ * Shows the saved surroundings, darker while an episode of [slots] plays. Only for Full Space: leaving it gives the
+ * system its environment back.
+ */
 @Composable
-internal fun XrSurroundings() {
+internal fun XrSurroundings(slots: SpatialSlots) {
     val session = LocalSession.current ?: return
     val activity = LocalActivity.current as ComponentActivity
-    LaunchedEffect(session, activity) {
+    LaunchedEffect(session, activity, slots) {
         // The saved choice itself, because the controller's says "My room" until it has been read.
-        applySurroundings(xrSurroundings.asFlow(), SceneCoreEnvironment(session, activity))
+        applySurroundings(
+            choices = xrSurroundings.asFlow(),
+            environment = SceneCoreEnvironment(session, activity),
+            light = roomLight(xrDimWhileWatching.asFlow(), snapshotFlow { slots.isPlaying }),
+        )
     }
 }
 
@@ -53,6 +65,16 @@ private class SceneCoreEnvironment(
     override fun showScene(scene: GltfModel?) {
         environment.preferredSpatialEnvironment = scene?.let { SpatialEnvironmentPreference(null, it) }
         environment.preferredPassthroughOpacity = 0f
+    }
+
+    /** Set even if nothing else was up: without an environment of the app the system shows its own instead of black. */
+    override fun showDimmableRoom() {
+        environment.preferredSpatialEnvironment = SpatialEnvironmentPreference(null, null)
+        environment.preferredPassthroughOpacity = PausedOpacity
+    }
+
+    override fun dimRoom(opacity: Float) {
+        environment.preferredPassthroughOpacity = opacity
     }
 
     override fun clear() {

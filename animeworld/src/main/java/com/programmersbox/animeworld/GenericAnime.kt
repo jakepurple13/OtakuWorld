@@ -139,6 +139,7 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
+import com.programmersbox.animeworld.xr.isWindowGrowingForLoad
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
@@ -678,7 +679,11 @@ class GenericAnime(
         // A cancelled load covers the app until its source lets go, except for one that was started beside a player: that
         // player goes on.
         val startedInPlayer = remember(episodeLoader.loadNumber) { (navController as? Navigation3Actions)?.backStack?.lastOrNull() is VideoScreen }
-        EpisodeLoadHost(episodeLoader, hidesStopping = startedInPlayer)
+        EpisodeLoadHost(
+            loader = episodeLoader,
+            hidesStopping = startedInPlayer,
+            isTooSmall = startedInPlayer && isWindowGrowingForLoad(episodeLoader.loadNumber),
+        )
         TypeOnTvSheet(koinInject())
         BackupFromTvDialog(koinInject(), koinInject())
     }

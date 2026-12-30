@@ -71,7 +71,7 @@ private fun XrHost(content: @Composable () -> Unit) {
         // Beside the content, so that switching never rebuilds the app's screens.
         if (inFullSpace) {
             XrSpatialRoot(slots, scene, controller.leavingFullSpace, onLowered = { lowered.value = it })
-            XrSurroundings()
+            XrSurroundings(slots)
         }
     }
 }

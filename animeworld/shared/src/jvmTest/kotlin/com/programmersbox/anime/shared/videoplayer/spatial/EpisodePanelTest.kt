@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -21,6 +22,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadState
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -34,7 +38,7 @@ class EpisodePanelTest {
         override val serviceName = "SITE"
     }
 
-    private var loadingUrl by mutableStateOf<String?>(null)
+    private var loading by mutableStateOf<EpisodeLoadState?>(null)
     private var isStopping by mutableStateOf(false)
     private var watched by mutableStateOf(emptySet<String>())
     private val played = mutableListOf<KmpChapterModel>()
@@ -96,7 +100,7 @@ class EpisodePanelTest {
     fun other_rows_wait_while_one_is_loading() = runComposeUiTest {
         val episodes = listOf(episode("Episode 3"), episode("Episode 2"), episode("Episode 1"))
         show(episodes, current = episodes[2])
-        loadingUrl = episodes[1].url
+        loading = load(episodes[1])
         waitForIdle()
 
         onNodeWithText("Episode 3").performClick()
@@ -110,7 +114,7 @@ class EpisodePanelTest {
         onNodeWithText("Episode 3").performClick()
         assertEquals(emptyList(), played)
 
-        loadingUrl = null
+        loading = null
         isStopping = false
         waitForIdle()
         onNodeWithText("Episode 3").performClick()
@@ -135,13 +139,28 @@ class EpisodePanelTest {
         assertEquals(listOf(episodes[4]), played)
     }
 
+    @Test
+    fun only_the_loading_one_of_episodes_with_the_same_link_shows_it() = runComposeUiTest {
+        val episodes = listOf(episode("Dub", "https://site/1"), episode("Sub", "https://site/1"), episode("Next"))
+        show(episodes, current = episodes[2])
+
+        loading = load(episodes[1])
+        waitForIdle()
+
+        onNode(hasContentDescription("Loading")).assertIsDisplayed()
+        onNode(hasText("Sub") and hasAnyDescendant(hasContentDescription("Loading"))).assertIsDisplayed()
+    }
+
+    private fun load(episode: KmpChapterModel) =
+        EpisodeLoadState(EpisodeAction.Play, episode.url, episode.name, "The Show", null, EpisodeLoadStep.FetchingSources)
+
     private fun ComposeUiTest.show(episodes: List<KmpChapterModel>, current: KmpChapterModel) {
         val show = show(episodes)
         val listState: LazyListState = episodeListState(show, current)
         setContent {
             MaterialTheme {
                 Box(Modifier.requiredSize(360.dp, 554.dp)) {
-                    EpisodePanel(show, current, watched, loadingUrl, listState, onPlay = { played += it }, isStopping = isStopping)
+                    EpisodePanel(show, current, watched, loading, listState, onPlay = { played += it }, isStopping = isStopping)
                 }
             }
         }

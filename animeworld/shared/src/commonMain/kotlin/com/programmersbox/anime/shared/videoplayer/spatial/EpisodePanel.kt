@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadState
 import com.programmersbox.anime.shared.gridItemKeys
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -43,10 +44,12 @@ internal fun episodeListState(show: KmpInfoModel, current: KmpChapterModel) =
 /** Sources may give several episodes the same link. The date may differ if [other] comes from History. */
 private fun KmpChapterModel.isSameAs(other: KmpChapterModel) = url == other.url && name == other.name
 
+private fun KmpChapterModel.isIn(load: EpisodeLoadState) = url == load.episodeUrl && name == load.episodeName
+
 /**
  * The episodes of [show] in the order of Details, for a panel beside the screen.
  *
- * @param loadingUrl the episode that is loading. None can be picked until it is null again.
+ * @param loading the episode that is loading. None can be picked until it is null again.
  * @param listState from [episodeListState]. Keep it in the screen: what a panel in space remembers is lost.
  * @param isStopping whether the one that is loading was cancelled and its source hasn't noticed yet
  */
@@ -55,7 +58,7 @@ fun EpisodePanel(
     show: KmpInfoModel,
     current: KmpChapterModel,
     watchedUrls: Set<String>,
-    loadingUrl: String?,
+    loading: EpisodeLoadState?,
     listState: LazyListState,
     onPlay: (KmpChapterModel) -> Unit,
     modifier: Modifier = Modifier,
@@ -80,14 +83,14 @@ fun EpisodePanel(
                 ) {
                     itemsIndexed(show.chapters, key = { index, _ -> keys[index] }) { _, episode ->
                         val isCurrent = episode.isSameAs(current)
-                        val isLoading = episode.url == loadingUrl
+                        val isLoading = loading != null && episode.isIn(loading)
                         EpisodeRow(
                             episode = episode,
                             isCurrent = isCurrent,
                             isWatched = episode.url in watchedUrls,
                             isLoading = isLoading,
                             isStopping = isLoading && isStopping,
-                            enabled = loadingUrl == null,
+                            enabled = loading == null,
                             onClick = { if (!isCurrent) onPlay(episode) },
                             modifier = Modifier.animateItem(),
                         )

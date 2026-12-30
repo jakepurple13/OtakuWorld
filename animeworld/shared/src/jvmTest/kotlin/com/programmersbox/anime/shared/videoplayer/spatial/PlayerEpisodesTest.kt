@@ -5,6 +5,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.isAboutToPlay
 import com.programmersbox.anime.shared.episodeload.showsInWindow
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -59,8 +60,9 @@ class PlayerEpisodesTest {
         panel.play(episodes[2])
         until { loader.state != null }
 
-        assertEquals("https://site/1", panel.loadingUrl)
+        assertEquals("https://site/1", panel.loading?.episodeUrl)
         assertTrue(loader.showsInWindow)
+        assertTrue(loader.isAboutToPlay)
         assertFalse(panel.isStopping)
 
         source.answer.countDown()
@@ -68,6 +70,7 @@ class PlayerEpisodesTest {
         assertEquals(EpisodeLoadStep.OpeningPlayer, loader.state?.step)
         // The next player has the window to itself from here
         assertFalse(loader.showsInWindow)
+        assertTrue(loader.isAboutToPlay)
         assertEquals(listOf("Episode 1"), asked)
     }
 
@@ -79,14 +82,15 @@ class PlayerEpisodesTest {
         loader.decide(EpisodeLoadDecision.Cancel)
 
         assertFalse(loader.showsInWindow)
+        assertFalse(loader.isAboutToPlay)
         assertTrue(panel.isStopping)
-        assertEquals("https://site/1", panel.loadingUrl)
+        assertEquals("https://site/1", panel.loading?.episodeUrl)
         panel.play(episodes[2])
         assertEquals(listOf("Episode 1"), asked)
 
         source.answer.countDown()
         until { !loader.isBusy }
-        assertNull(panel.loadingUrl)
+        assertNull(panel.loading)
         assertFalse(panel.isStopping)
         assertEquals(emptyList(), opened)
     }

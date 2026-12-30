@@ -1,6 +1,10 @@
 package com.programmersbox.anime.shared.episodeload
 
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +14,7 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -201,4 +206,73 @@ class EpisodeLoadHostTest {
 
     @Test
     fun aCancelledLoadCanGoAtOnce() = assertFalse(shownAfterCancel(hidesStopping = true))
+
+    /** Answers when it is told to. */
+    private class WaitingSource : KmpApiService {
+        override val baseUrl = "http://test"
+        val answer = CompletableDeferred<Unit>()
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
+            answer.await()
+            return listOf(KmpStorage(link = "http://v/1", source = "src"))
+        }
+    }
+
+    private val waiting = WaitingSource()
+    private val loader = EpisodeLoader()
+    private var isTooSmall by mutableStateOf(true)
+
+    /** Starts a load in a window that is too small, and runs [block] once the loader has it. */
+    private fun whileTooSmall(block: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent { EpisodeLoadHost(loader, isTooSmall = isTooSmall) }
+        val load = CoroutineScope(Dispatchers.Default).launch {
+            loader.load(
+                EpisodeAction.Play,
+                KmpChapterModel("Ep 1", "u", "", "u", waiting),
+                KmpInfoModel("Show", "", "u", "", emptyList(), emptyList(), emptyList(), waiting),
+                onResolved = {},
+            )
+        }
+        waitUntil { loader.state != null }
+        waitForIdle()
+        onNodeWithText("Ep 1").assertDoesNotExist()
+        block()
+        loader.decide(EpisodeLoadDecision.Cancel)
+        runBlocking { load.join() }
+    }
+
+    @Test
+    fun aLoadShowsOnceTheWindowIsLargeEnough() = whileTooSmall {
+        isTooSmall = false
+        waitForIdle()
+        onNodeWithText("Ep 1").assertExists()
+
+        // The window gets small again for the player
+        isTooSmall = true
+        waitForIdle()
+        onNodeWithText("Ep 1").assertExists()
+    }
+
+    @Test
+    fun aLoadThatIsOverBeforeThatNeverShows() = whileTooSmall {
+        mainClock.autoAdvance = false
+        waiting.answer.complete(Unit)
+        waitUntil { loader.state?.step == EpisodeLoadStep.OpeningPlayer }
+        // The size it asked for comes late
+        isTooSmall = false
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Ep 1").assertDoesNotExist()
+
+        loader.finishHandoff()
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Ep 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLoadCanBeCancelledBeforeItShows() = whileTooSmall {
+        loader.decide(EpisodeLoadDecision.Cancel)
+        waitUntil { loader.state == null }
+        isTooSmall = false
+        waitForIdle()
+        onNodeWithText("Ep 1").assertDoesNotExist()
+    }
 }

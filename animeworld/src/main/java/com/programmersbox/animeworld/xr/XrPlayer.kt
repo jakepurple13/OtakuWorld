@@ -1,6 +1,11 @@
 package com.programmersbox.animeworld.xr
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.AnimationVector4D
+import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateValueAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +15,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -23,8 +34,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.xr.compose.spatial.SpatialPopup
+import androidx.xr.compose.subspace.draw.alpha
 import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.offset
 import androidx.xr.compose.subspace.layout.requiredHeight
@@ -37,12 +50,18 @@ import com.programmersbox.anime.shared.videoplayer.SpatialPlayerEpisodes
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerState
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerSubtitles
 import com.programmersbox.anime.shared.videoplayer.fitted
+import com.programmersbox.anime.shared.videoplayer.spatial.ScreenSize
+import com.programmersbox.anime.shared.videoplayer.spatial.playerScreenSize
+import com.programmersbox.anime.shared.videoplayer.spatial.playerSidePanel
 import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
 import com.programmersbox.kmpuiviews.spatial.SpatialEdge
 import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionModifier
 import com.programmersbox.kmpuiviews.xr.LocalXrScene
 import com.programmersbox.kmpuiviews.xr.XrScenePanel
 import com.programmersbox.kmpuiviews.xr.XrVideoSurface
+import com.programmersbox.kmpuiviews.xr.rememberHasWindowSize
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 /** Far enough back for the whole screen to be in view. */
 private val ScreenDepth = (-700).dp
@@ -51,15 +70,31 @@ private val ScreenDepth = (-700).dp
 private val ViewerDistance = 700.dp
 
 /**
+ * How far the centers of the screen and the episodes are above the center of the space. That is about where the viewer's
+ * eyes are, so both stay level at different distances, and it keeps the largest screen clear of an open menu.
+ */
+private val ScreenRaised = 60.dp
+
+/**
  * The largest space the picture takes, in dp, and the place of the episodes beside it. They are nearer than the picture,
  * which makes them easier to read, but not so near that they cover it or leave the view.
  */
-private class ScreenLayout(val screen: Size, val episodesX: Dp, val episodesZ: Dp) {
+private data class ScreenLayout(val screen: Size, val episodesX: Dp, val episodesZ: Dp) {
     /** Looks as high as the picture, which is further away. */
     val episodesHeight: Dp get() = screen.height.dp * ((ViewerDistance - episodesZ) / (ViewerDistance - ScreenDepth))
 }
 
-private val Medium = ScreenLayout(Size(1200f, 675f), episodesX = 690.dp, episodesZ = (-450).dp)
+private val ScreenSize.layout: ScreenLayout
+    get() = when (this) {
+        ScreenSize.Small -> ScreenLayout(Size(900f, 506f), episodesX = 530.dp, episodesZ = (-300).dp)
+        ScreenSize.Medium -> ScreenLayout(Size(1200f, 675f), episodesX = 690.dp, episodesZ = (-450).dp)
+        ScreenSize.Large -> ScreenLayout(Size(1500f, 844f), episodesX = 892.dp, episodesZ = (-600).dp)
+    }
+
+private val ScreenLayoutConverter = TwoWayConverter<ScreenLayout, AnimationVector4D>(
+    convertToVector = { AnimationVector4D(it.screen.width, it.screen.height, it.episodesX.value, it.episodesZ.value) },
+    convertFromVector = { ScreenLayout(Size(it.v1, it.v2), it.v3.dp, it.v4.dp) },
+)
 
 private val EpisodesWidth = 360.dp
 
@@ -75,6 +110,9 @@ private val ControlsSize = DpSize(900.dp, 220.dp)
 /** In the center instead of the controls, for what the app shows in its window while another episode loads. */
 private val LoadingSize = DpSize(620.dp, 700.dp)
 
+/** How long to wait for the window to get [LoadingSize] before a load shows in whatever there is. */
+private val LoadingSizeTimeout = 2.seconds
+
 /** Keeps the controls and the bar above them clear of the screen. */
 private val ControlsLowered = 405.dp
 
@@ -88,10 +126,25 @@ fun ProvideXrPlayer(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSpatialPlayer provides XrPlayer.takeIf { inFullSpace }, content = content)
 }
 
+/** Whether the app window is still about to grow for a load, the one with this [loadNumber], that started in the player. */
+@Composable
+fun isWindowGrowingForLoad(loadNumber: Int): Boolean {
+    if (LocalXrScene.current == null) return false
+    var waited by remember(loadNumber) { mutableStateOf(false) }
+    LaunchedEffect(loadNumber) {
+        delay(LoadingSizeTimeout)
+        waited = true
+    }
+    return !rememberHasWindowSize()(LoadingSize) && !waited
+}
+
 /** The episode on a large screen of its own, with the app window as a small bar below it. */
 private object XrPlayer : SpatialPlayer {
     @Composable
     override fun Content(state: SpatialPlayerState) {
+        // Null until they are known, so the screen never opens with one size and changes to another
+        val size by remember { playerScreenSize.asFlow() }.collectAsStateWithLifecycle(null)
+        val showsEpisodes by remember { playerSidePanel.asFlow() }.collectAsStateWithLifecycle(null)
         // Gives the space back as soon as the player starts to leave. The window would move back up in front of the
         // screen otherwise, because the next screen has asked for its own place by then.
         if (!isLeaving()) {
@@ -103,10 +156,25 @@ private object XrPlayer : SpatialPlayer {
                 }
                 // The way back to Home Space is in the same bar
                 layout.FloatingBar(SpatialEdge.Top) { Back(state) }
+                layout.Watching(isPlaying = state.isPlaying)
             }
             LocalXrScene.current?.Content {
-                val screen = Medium.screen.fitted(state.videoAspectRatio)
-                fun place(z: Dp) = SubspaceModifier.offset(z = z).requiredWidth(screen.width.dp).requiredHeight(screen.height.dp)
+                val screenSize = size ?: return@Content
+                val episodesShown = showsEpisodes ?: return@Content
+                val layout by animateValueAsState(
+                    targetValue = screenSize.layout,
+                    typeConverter = ScreenLayoutConverter,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                )
+                val episodesAlpha by animateFloatAsState(
+                    targetValue = if (episodesShown) 1f else 0f,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                )
+                val screen = layout.screen.fitted(state.videoAspectRatio)
+                fun place(z: Dp) = SubspaceModifier
+                    .offset(y = ScreenRaised, z = z)
+                    .requiredWidth(screen.width.dp)
+                    .requiredHeight(screen.height.dp)
                 XrVideoSurface(
                     pixels = pictureSize(state.videoAspectRatio),
                     modifier = place(ScreenDepth),
@@ -114,17 +182,20 @@ private object XrPlayer : SpatialPlayer {
                     onDestroyed = state.output::clear,
                 )
                 if (state.hasSubtitles) XrScenePanel(place(ScreenDepth + SubtitleGap)) { SpatialPlayerSubtitles(state) }
-                if (state.hasEpisodes) {
+                if (state.hasEpisodes && episodesAlpha > 0f) {
                     XrScenePanel(
                         SubspaceModifier
-                            .offset(x = Medium.episodesX, z = Medium.episodesZ)
+                            .offset(x = layout.episodesX, y = ScreenRaised, z = layout.episodesZ)
+                            .alpha(episodesAlpha)
                             .requiredWidth(EpisodesWidth)
-                            .requiredHeight(Medium.episodesHeight)
+                            .requiredHeight(layout.episodesHeight)
                     ) { SpatialPlayerEpisodes(state) }
                 }
             }
         }
         if (state.isLoadingEpisode) {
+            // For as long as the window is still growing and nothing is shown there that takes it
+            BackHandler(onBack = state::back)
             // Behind what is shown there, which is black too
             Box(Modifier.fillMaxSize().background(Color.Black))
         } else {

@@ -5,7 +5,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -30,6 +32,10 @@ class ApplySurroundingsTest {
 
         override fun showScene(scene: String?) = call("scene $scene")
 
+        override fun showDimmableRoom() = call("dimmable room")
+
+        override fun dimRoom(opacity: Float) = call("dim $opacity")
+
         override fun clear() = call("clear")
 
         override fun release(scene: String) = call("release $scene")
@@ -41,6 +47,29 @@ class ApplySurroundingsTest {
     }
 
     private val environment = FakeEnvironment()
+
+    private val surroundings = MutableStateFlow(Surroundings.MyRoom)
+    private val dims = MutableStateFlow(true)
+
+    /** Null while no episode is open. */
+    private val playing = MutableStateFlow<Boolean?>(null)
+
+    /** In two steps with a second between them. */
+    private suspend fun fadeInTwo(from: Float, to: Float, onOpacity: (Float) -> Unit) {
+        onOpacity((from + to) / 2)
+        delay(1_000)
+        onOpacity(to)
+    }
+
+    private fun TestScope.applyAll() = launch {
+        applySurroundings(surroundings, environment, roomLight(dims, playing), ::fadeInTwo)
+    }
+
+    /** The calls since the last time. */
+    private fun TestScope.newCalls(): List<String> {
+        advanceUntilIdle()
+        return environment.calls.toList().also { environment.calls.clear() }
+    }
 
     @Test
     fun my_room_loads_nothing() = runTest {
@@ -245,5 +274,152 @@ class ApplySurroundingsTest {
         runCurrent()
 
         assertEquals(listOf("load", "scene lake", "clear"), environment.calls)
+    }
+
+    @Test
+    fun the_room_dims_while_playing_and_brightens_on_pause() = runTest {
+        playing.value = false
+        val job = applyAll()
+        assertEquals(listOf("dimmable room"), newCalls())
+
+        playing.value = true
+        assertEquals(listOf("dim 0.645", "dim 0.3"), newCalls())
+        playing.value = false
+        assertEquals(listOf("dim 0.645", "dim 0.99"), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun opening_and_leaving_the_player_each_change_the_environment_once() = runTest {
+        val job = applyAll()
+        assertEquals(listOf("room"), newCalls())
+
+        playing.value = true
+        assertEquals(listOf("dimmable room", "dim 0.645", "dim 0.3"), newCalls())
+        playing.value = null
+        assertEquals(listOf("room"), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun entering_full_space_with_an_open_episode_never_shows_the_plain_room() = runTest {
+        playing.value = true
+        val job = applyAll()
+
+        assertEquals(listOf("dimmable room", "dim 0.645", "dim 0.3"), newCalls())
+        job.cancel()
+        assertEquals(listOf("clear"), newCalls())
+    }
+
+    /** At exactly 1 the system blacks out the whole view, the video included. */
+    @Test
+    fun pausing_never_uses_full_opacity() = runTest {
+        playing.value = true
+        val job = applyAll()
+        repeat(3) {
+            advanceUntilIdle()
+            playing.value = playing.value != true
+        }
+        val opacities = newCalls().mapNotNull { it.removePrefix("dim ").toFloatOrNull() }
+
+        assertEquals(0.99f, opacities.max())
+        assertEquals(0.3f, opacities.min())
+        job.cancel()
+    }
+
+    @Test
+    fun a_pause_in_the_middle_goes_on_from_there() = runTest {
+        playing.value = false
+        val job = applyAll()
+        newCalls()
+        playing.value = true
+        advanceTimeBy(500)
+        playing.value = false
+
+        assertEquals(listOf("dim 0.645", "dim 0.8175", "dim 0.99"), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun the_light_goes_down_after_the_systems_fade() = runTest {
+        playing.value = true
+        val job = applyAll()
+        advanceTimeBy(1_499)
+        assertEquals(listOf("dimmable room"), environment.calls)
+
+        advanceTimeBy(2)
+        assertEquals(listOf("dimmable room", "dim 0.645"), environment.calls)
+        job.cancel()
+    }
+
+    @Test
+    fun turning_the_setting_off_brings_the_room_back() = runTest {
+        playing.value = true
+        val job = applyAll()
+        newCalls()
+
+        dims.value = false
+        assertEquals(listOf("room"), newCalls())
+        playing.value = false
+        playing.value = null
+        assertEquals(emptyList(), newCalls())
+
+        playing.value = false
+        dims.value = true
+        assertEquals(listOf("dimmable room"), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun a_virtual_scene_is_not_dimmed() = runTest {
+        surroundings.value = Surroundings.Virtual
+        environment.loaded.complete("lake")
+        val job = applyAll()
+        assertEquals(listOf("load", "scene lake"), newCalls())
+
+        playing.value = true
+        assertEquals(emptyList(), newCalls())
+        playing.value = false
+        playing.value = null
+        assertEquals(emptyList(), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun surroundings_can_change_while_an_episode_plays() = runTest {
+        environment.loaded.complete("lake")
+        playing.value = true
+        val job = applyAll()
+        newCalls()
+
+        surroundings.value = Surroundings.Virtual
+        assertEquals(listOf("load", "scene lake"), newCalls())
+        surroundings.value = Surroundings.MyRoom
+        assertEquals(listOf("dimmable room", "dim 0.645", "dim 0.3"), newCalls())
+        job.cancel()
+    }
+
+    @Test
+    fun leaving_full_space_while_the_light_changes_clears_it() = runTest {
+        playing.value = false
+        val job = applyAll()
+        newCalls()
+        playing.value = true
+        advanceTimeBy(500)
+        job.cancel()
+
+        assertEquals(listOf("dim 0.645", "clear"), newCalls())
+    }
+
+    @Test
+    fun a_room_that_cannot_be_dimmed_is_left_alone() = runTest {
+        environment.broken += "dimmable room"
+        playing.value = true
+        val job = applyAll()
+        assertEquals(listOf("dimmable room"), newCalls())
+
+        playing.value = null
+        assertEquals(listOf("room"), newCalls())
+        job.cancel()
     }
 }

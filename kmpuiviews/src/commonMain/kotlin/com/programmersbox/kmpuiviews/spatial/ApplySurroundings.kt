@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.spatial
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -10,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
@@ -26,6 +30,12 @@ interface SurroundingsEnvironment<Scene : Any> {
     /** Null shows the system's own environment. */
     fun showScene(scene: Scene?)
 
+    /** The room at [PausedOpacity] with nothing but black behind it, which is what [dimRoom] lets through. */
+    fun showDimmableRoom()
+
+    /** After [showDimmableRoom], and always below 1: a change to or from that blacks out the whole view. */
+    fun dimRoom(opacity: Float)
+
     /** Leaves the choice to the system, as it was before the app asked for anything. */
     fun clear()
 
@@ -33,33 +43,83 @@ interface SurroundingsEnvironment<Scene : Any> {
     fun release(scene: Scene)
 }
 
-/** The system fades the whole view to black and back for each change, one after the other. */
+/** How bright the room is. All but [Full] need [SurroundingsEnvironment.showDimmableRoom]. */
+enum class RoomLight { Full, Paused, Playing }
+
+/** How much of the room is there while an episode is paused. It looks the same as all of it. */
+const val PausedOpacity = 0.99f
+
+/** How much of the room is left while an episode plays. */
+private const val PlayingOpacity = 0.3f
+
+/** The light for an open episode if the user [dims] the room for it. [playing] is null while none is open. */
+fun roomLight(dims: Flow<Boolean>, playing: Flow<Boolean?>): Flow<RoomLight> = combine(dims, playing) { dim, isPlaying ->
+    when {
+        !dim || isPlaying == null -> RoomLight.Full
+        isPlaying -> RoomLight.Playing
+        else -> RoomLight.Paused
+    }
+}
+
+private suspend fun fadeLight(from: Float, to: Float, onOpacity: (Float) -> Unit) =
+    animate(from, to, animationSpec = tween(durationMillis = 800)) { value, _ -> onOpacity(value) }
+
+private enum class Shown { Room, DimmableRoom, Scene }
+
+/** The system fades the whole view to black and back for each change of [Shown], one after the other. */
 private val SystemFade = 1.5.seconds
 
 /**
  * Shows the latest of [choices] until it is cancelled. Quick changes don't pile up: after one, the next waits for the
  * system's fade. The scene is loaded when it is first needed, and then kept.
+ *
+ * @param light For the room only: a scene can't get darker, because the room would show through it.
+ * @param fade Calls back with each opacity on the way, the last one included.
  */
-suspend fun <Scene : Any> applySurroundings(choices: Flow<Surroundings>, environment: SurroundingsEnvironment<Scene>) {
+suspend fun <Scene : Any> applySurroundings(
+    choices: Flow<Surroundings>,
+    environment: SurroundingsEnvironment<Scene>,
+    light: Flow<RoomLight> = flowOf(RoomLight.Full),
+    fade: suspend (from: Float, to: Float, onOpacity: (Float) -> Unit) -> Unit = ::fadeLight,
+) {
     var loaded: Scene? = null
     try {
         coroutineScope {
             // Outside collectLatest, so that a new choice doesn't start the loading over.
             val scene = async(start = CoroutineStart.LAZY) { orNull("load the scene") { environment.load() }.also { loaded = it } }
-            var shown: Surroundings? = null
-            var fade: Job? = null
-            choices.collectLatest { choice ->
-                fade?.join()
-                if (choice == shown) return@collectLatest
-                // Null after a failure: part of the choice may show, so any choice is worth asking for again.
-                shown = orNull("show $choice") {
-                    when (choice) {
-                        Surroundings.MyRoom -> environment.showRoom()
-                        Surroundings.Virtual -> environment.showScene(scene.await())
-                    }
-                    choice
+            var shown: Shown? = null
+            var systemFade: Job? = null
+            var opacity = PausedOpacity
+            combine(choices, light, ::Pair).collectLatest { (choice, light) ->
+                systemFade?.join()
+                val wanted = when {
+                    choice == Surroundings.Virtual -> Shown.Scene
+                    light == RoomLight.Full -> Shown.Room
+                    else -> Shown.DimmableRoom
                 }
-                fade = launch { delay(SystemFade) }
+                if (wanted != shown) {
+                    // Null after a failure: part of it may show, so anything is worth asking for again.
+                    shown = orNull("show $wanted") {
+                        when (wanted) {
+                            Shown.Room -> environment.showRoom()
+                            Shown.DimmableRoom -> environment.showDimmableRoom()
+                            Shown.Scene -> environment.showScene(scene.await())
+                        }
+                        wanted
+                    }
+                    opacity = PausedOpacity
+                    systemFade = launch { delay(SystemFade) }
+                }
+                if (shown != Shown.DimmableRoom) return@collectLatest
+                val target = if (light == RoomLight.Playing) PlayingOpacity else PausedOpacity
+                if (opacity == target) return@collectLatest
+                systemFade?.join()
+                orNull("dim the room") {
+                    fade(opacity, target) {
+                        environment.dimRoom(it)
+                        opacity = it
+                    }
+                }
             }
         }
     } finally {

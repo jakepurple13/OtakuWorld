@@ -17,6 +17,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.isAboutToPlay
 import com.programmersbox.anime.shared.episodeload.showsInWindow
 import com.programmersbox.anime.shared.videoplayer.spatial.PlayerEpisodes
 import com.programmersbox.anime.shared.videoplayer.spatial.PlayerMenus
@@ -81,6 +82,9 @@ class SpatialPlayerState internal constructor(
 
     /** Whether another episode is loading, which needs the app window to show how it goes and to choose a source. */
     val isLoadingEpisode: Boolean get() = loader?.showsInWindow == true
+
+    /** Whether an episode plays or is about to, also while it buffers or while the next one loads. */
+    val isPlaying: Boolean get() = viewModel.isPlayingOrBuffering || loader?.isAboutToPlay == true
 
     /** Stops loading another episode, closes the open menu, or leaves the player. */
     fun back() {

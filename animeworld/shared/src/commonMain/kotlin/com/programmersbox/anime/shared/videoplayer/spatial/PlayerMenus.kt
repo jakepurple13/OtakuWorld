@@ -11,7 +11,7 @@ import kotlin.time.TimeSource
 /** Long enough for the click that comes with a press outside a menu. */
 private val DismissClickWindow = 300.milliseconds
 
-internal enum class PlayerMenu { Upscaling, UpscalingSettings, Cast, Subtitles }
+internal enum class PlayerMenu { Upscaling, UpscalingSettings, Cast, Subtitles, ScreenSize }
 
 /** The menus of the controls in Full Space, one open at a time. */
 @Stable

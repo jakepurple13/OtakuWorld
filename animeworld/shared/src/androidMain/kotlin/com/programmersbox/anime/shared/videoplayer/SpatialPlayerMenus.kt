@@ -7,10 +7,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.dp
@@ -23,16 +32,23 @@ import com.programmersbox.anime.shared.subtitles.SubtitleQuickSheetContent
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleTrackItem
 import com.programmersbox.anime.shared.videoplayer.spatial.PlayerMenu
+import com.programmersbox.anime.shared.videoplayer.spatial.ScreenSizeMenu
 import com.programmersbox.anime.shared.videoplayer.spatial.SpatialMenu
+import com.programmersbox.anime.shared.videoplayer.spatial.playerScreenSize
+import com.programmersbox.anime.shared.videoplayer.spatial.playerSidePanel
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingIconButton
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingPanelContent
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.datastore.asState
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-/** The buttons for upscaling, casting and subtitles, for the end of [SpatialPlayerControls], which draws their menus. */
+/**
+ * The buttons for upscaling, casting, subtitles, the screen's size and the episodes, for the end of
+ * [SpatialPlayerControls], which draws their menus.
+ */
 @Composable
 fun SpatialPlayerActions(state: SpatialPlayerState) {
     val menus = state.menus
@@ -47,6 +63,19 @@ fun SpatialPlayerActions(state: SpatialPlayerState) {
     )
     if (state.viewModel.textTracks.isNotEmpty()) {
         SubtitlesButton(state.viewModel, onClick = { menus.toggle(PlayerMenu.Subtitles) })
+    }
+    IconButton(onClick = { menus.toggle(PlayerMenu.ScreenSize) }) {
+        Icon(Icons.Default.FitScreen, contentDescription = "Screen size")
+    }
+    if (state.hasEpisodes) {
+        var showsEpisodes by playerSidePanel.asState()
+        IconButton(onClick = { showsEpisodes = !showsEpisodes }) {
+            Icon(
+                Icons.AutoMirrored.Filled.PlaylistPlay,
+                contentDescription = if (showsEpisodes) "Hide episodes" else "Show episodes",
+                tint = if (showsEpisodes) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
     }
 }
 
@@ -100,6 +129,11 @@ private fun MenuContent(menu: PlayerMenu, state: SpatialPlayerState) {
         )
 
         PlayerMenu.Subtitles -> SubtitlesMenu(state.viewModel, close)
+
+        PlayerMenu.ScreenSize -> {
+            var size by playerScreenSize.asState()
+            ScreenSizeMenu(size, onSizeChange = { size = it })
+        }
     }
 }
 

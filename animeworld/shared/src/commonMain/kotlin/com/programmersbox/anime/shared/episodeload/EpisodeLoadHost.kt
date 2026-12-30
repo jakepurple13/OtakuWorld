@@ -90,14 +90,19 @@ import kotlinx.coroutines.flow.first
  * Renders [loader]'s state: a full-screen overlay for Play, and the source sheet for both actions.
  *
  * @param hidesStopping Whether a cancelled load is gone at once, although its source may still keep the loader busy.
+ * @param isTooSmall Whether the window still has to grow for what is shown. A load that is over before that never shows.
  */
 @Composable
-fun EpisodeLoadHost(loader: EpisodeLoader, hidesStopping: Boolean = false) = EpisodeLoadHost(loader, COVER_DIVE_MS, hidesStopping)
+fun EpisodeLoadHost(loader: EpisodeLoader, hidesStopping: Boolean = false, isTooSmall: Boolean = false) =
+    EpisodeLoadHost(loader, COVER_DIVE_MS, hidesStopping, isTooSmall)
 
 /** [diveMs] is the cover dive's length; tests stretch it past the failsafe to stand in for a dive that never ends. */
 @Composable
-internal fun EpisodeLoadHost(loader: EpisodeLoader, diveMs: Int, hidesStopping: Boolean = false) {
-    val state = loader.state?.takeUnless { hidesStopping && loader.isStopping }
+internal fun EpisodeLoadHost(loader: EpisodeLoader, diveMs: Int, hidesStopping: Boolean = false, isTooSmall: Boolean = false) {
+    // Once shown it stays, because the window gets small again as soon as the player opens
+    val room = remember(loader.loadNumber) { WindowRoom(isTooSmall) }
+    if (!isTooSmall && loader.showsInWindow) room.isAwaited = false
+    val state = loader.state?.takeUnless { room.isAwaited || hidesStopping && loader.isStopping }
 
     // After a finished hand-off the overlay stays for the cover dive into the player. Decided in the same
     // composition the state clears in, so the Dialog window is never torn down and rebuilt.
@@ -174,6 +179,9 @@ internal const val COVER_DIVE_MS = 620
 internal const val DIVE_FAILSAFE_MARGIN_MS = 500
 
 private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** Whether a load still waits for the window to be large enough. */
+private class WindowRoom(var isAwaited: Boolean)
 
 private class DiveTracker {
     var last: EpisodeLoadState? = null

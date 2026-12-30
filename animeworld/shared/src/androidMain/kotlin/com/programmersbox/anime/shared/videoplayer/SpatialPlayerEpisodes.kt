@@ -35,7 +35,7 @@ fun SpatialPlayerEpisodes(state: SpatialPlayerState) {
         show = show,
         current = current,
         watchedUrls = watched,
-        loadingUrl = episodes.loadingUrl,
+        loading = episodes.loading,
         listState = episodes.listState,
         onPlay = {
             state.menus.close()

@@ -29,21 +29,32 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.CastUiRule
 import com.programmersbox.anime.shared.cast.CastUiState
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
+import com.programmersbox.anime.shared.videoplayer.spatial.PlayerEpisodes
+import com.programmersbox.anime.shared.videoplayer.spatial.ScreenSize
+import com.programmersbox.anime.shared.videoplayer.spatial.playerScreenSize
+import com.programmersbox.anime.shared.videoplayer.spatial.playerSidePanel
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -97,8 +108,9 @@ class SpatialPlayerMenusTest {
     @BeforeTest
     fun setUp() {
         otakuDataStore = object : DataStore<Preferences> {
-            override val data = flowOf(emptyPreferences())
-            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                transform(data.value).also { data.value = it }
         }
         // For the battery
         loadKoinModules(module { single { testSettings() } })
@@ -196,6 +208,38 @@ class SpatialPlayerMenusTest {
     }
 
     @Test
+    fun the_screen_size_menu_marks_the_current_size_and_changes_it() {
+        show()
+        press("Screen size")
+        compose.onNodeWithText("Medium").assertIsSelected()
+
+        compose.onNodeWithText("Large").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Large").assertIsSelected()
+        assertEquals(ScreenSize.Large, runBlocking { playerScreenSize.get() })
+        assertEquals(1, menus())
+    }
+
+    @Test
+    fun the_episodes_button_says_what_it_will_do() {
+        show(episodes = episodes())
+        press("Hide episodes")
+        assertFalse(runBlocking { playerSidePanel.get() })
+
+        press("Show episodes")
+        assertTrue(runBlocking { playerSidePanel.get() })
+        compose.onNodeWithContentDescription("Hide episodes").assertExists()
+    }
+
+    @Test
+    fun without_a_show_there_is_no_episodes_button() {
+        show()
+        compose.onNodeWithContentDescription("Hide episodes").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show episodes").assertDoesNotExist()
+    }
+
+    @Test
     fun one_menu_is_open_at_a_time() {
         show()
         press("Subtitles")
@@ -239,7 +283,16 @@ class SpatialPlayerMenusTest {
 
     private fun menus() = compose.onAllNodes(hasTestTag("menu")).fetchSemanticsNodes().size
 
-    private fun show(tracks: Tracks = tracks("en", "es")) {
+    private fun episodes(): PlayerEpisodes {
+        val source = object : KmpApiService {
+            override val baseUrl = "https://site"
+        }
+        val episode = KmpChapterModel("Episode 1", "https://site/1", "", "https://site/show", source)
+        val show = KmpInfoModel("Show", "", "https://site/show", "", listOf(episode), emptyList(), emptyList(), source)
+        return PlayerEpisodes(NowPlaying(show, episode), EpisodeLoader(), CoroutineScope(Dispatchers.Default)) { }
+    }
+
+    private fun show(tracks: Tracks = tracks("en", "es"), episodes: PlayerEpisodes? = null) {
         val context = compose.activity.applicationContext
         viewModel = VideoViewModel(
             VideoScreen("/videos/1.mp4", "Part 1", downloadOrStream = true, referer = ""),
@@ -256,6 +309,7 @@ class SpatialPlayerMenusTest {
             upscalingMode = { upscaling },
             upscalingSupport = { support },
             pickUpscaling = { upscaling = it },
+            episodes = episodes,
         )
         val nav = proxy<NavigationActions> { method, args ->
             calls += method.name

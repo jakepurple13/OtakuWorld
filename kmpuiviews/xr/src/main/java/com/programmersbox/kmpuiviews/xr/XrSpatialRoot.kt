@@ -124,15 +124,7 @@ private fun Panels(
     leaving: Boolean,
     onLowered: (Dp) -> Unit,
 ) {
-    val windowSize = rememberWindowSize()
-    val density = LocalDensity.current
-    val stage = rememberPanelStage(slots.panels?.arrangement(scene.latest), visible) { size ->
-        with(density) {
-            // The system rounds to whole pixels its own way.
-            abs(windowSize.value.width - size.width.coerceAtLeast(SmallestWindow).roundToPx()) <= 1 &&
-                abs(windowSize.value.height - size.height.coerceAtLeast(SmallestWindow).roundToPx()) <= 1
-        }
-    }
+    val stage = rememberPanelStage(slots.panels?.arrangement(scene.latest), visible, rememberHasWindowSize())
     val panels = stage.shown ?: return
     SideEffect { onLowered(panels.lowered) }
     val sideCount = if (panels.start != null || panels.end != null) 2 else 0
@@ -148,6 +140,22 @@ private fun Panels(
             Side(panels, panels.start, stage, isStart = true)
             SpatialMainPanel(SubspaceModifier.width(panels.main.width).height(panels.main.height))
             Side(panels, panels.end, stage, isStart = false)
+        }
+    }
+}
+
+/** Tells whether the app window has a size that a screen asked for, which the system takes a moment to give. */
+@Composable
+fun rememberHasWindowSize(): (DpSize) -> Boolean {
+    val windowSize = rememberWindowSize()
+    val density = LocalDensity.current
+    return remember(windowSize, density) {
+        { size ->
+            with(density) {
+                // The system rounds to whole pixels its own way.
+                abs(windowSize.value.width - size.width.coerceAtLeast(SmallestWindow).roundToPx()) <= 1 &&
+                    abs(windowSize.value.height - size.height.coerceAtLeast(SmallestWindow).roundToPx()) <= 1
+            }
         }
     }
 }

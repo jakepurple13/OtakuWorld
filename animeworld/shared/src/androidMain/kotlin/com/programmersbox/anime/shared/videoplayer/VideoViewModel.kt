@@ -200,8 +200,8 @@ class VideoViewModel(
 
     var isPlaying by mutableStateOf(false)
 
-    /** Whether it plays or will as soon as it can. Unlike [isPlaying], it stays true while buffering. */
-    var isPlayingOrBuffering by mutableStateOf(false)
+    /** Whether it plays or will as soon as it can. Unlike [isPlaying], it is true while buffering and before there is a player. */
+    var isPlayingOrBuffering by mutableStateOf(true)
 
     /** Why playback stopped, while Full Space shows that instead of closing the player. */
     var playbackError by mutableStateOf<String?>(null)
