@@ -430,3 +430,34 @@ Keep the button: FSR and Anime4K both work, and their output differs from Off an
 - Changing the space while buffering or right after the end.
 - Untagged video had slightly different colors in space than in the flat view (near-black was darker, greens less strong). Not explained.
 - `adb shell input mouse` and `input tap` don't reach a window in Full Space. `adb emu event mouse x y 0 1`, after a move with button 0, does. In one run the system's home window had taken the focus, and only restarting the app gave it back.
+
+## Left for later
+
+**Found in the walkthrough**
+
+- With FSR or Anime4K on, pausing at the very end (2:59 of 3:00) and then changing the space gives a black picture. Rewinding brings it back.
+- Once, moving to Full Space with FSR playing ended in "Playback failed: Unexpected runtime error". It didn't come back in ten more tries. The cause is unknown.
+- With upscaling on, a paused picture keeps its old size after the window is resized, until Play. That is the price of the fix for the frozen paused player.
+- After the system closes the activity in the background and brings it back, the episode panel is gone. The episode plays on return instead of staying paused.
+- After the app's task is cleared with an episode open, the navigation rail can show beside the player.
+- Closing a menu with a click on the control bar can leave a "0:00" bubble on the seek bar until the pointer moves over the window.
+- A local file opened in `VideoPlayerActivity` over an open episode gets a window as low as the control bar.
+- With an error showing, a long title is cut although there is still some room.
+- In light theme with upscaling, the flat player's dark buttons are hard to read on the black bars beside the picture.
+
+**Known from the build**
+
+- After the subtitle settings, a subtitle chosen by hand goes back to the default. It did so before this plan too.
+- A source that answers just after half a second makes the window grow and shrink at once.
+- After the app is killed in the background it starts on Browse, not in the player. The place in the episode is kept.
+- A paused stream loads again on each change of space, so its picture can come late on a slow connection.
+- The episode panel uses the source's order, because the Reverse button on Details isn't saved.
+- Downloaded videos have no episode panel.
+
+**Not checked**
+
+- A real headset: comfort, text size, brightness, frame rate (also with upscaling), what fits in view with a large screen, and input with eyes and hands.
+- Scrolling the episode panel or a menu by dragging, and a real back gesture. The emulator can do neither.
+- Casting to a real receiver. The Cast button stays hidden when none is near.
+- HDR, protected (DRM) and rotated video, and Anime4K on a phone.
+- Real sound, and a screen reader.

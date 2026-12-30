@@ -1,6 +1,6 @@
 # Android XR: Full Space for MangaWorld, AnimeWorld and NovelWorld
 
-Status: approved 2026-12-28.
+Status: approved 2026-12-28. The anime player section was corrected on 2026-12-30 to match what was built.
 
 Mockups (the visual reference):
 
@@ -79,14 +79,19 @@ interface SpatialLayout {
     @Composable
     fun FloatingBar(edge: SpatialEdge, content: @Composable () -> Unit)
 
-    /** Sizes the app window and adds a panel on either side of it, as tall as the window. */
+    /** Sizes the app window and adds a panel on either side of it, as tall as the window. All sit [lowered] below the center. */
     @Composable
     fun Panels(
         main: DpSize,
         start: (@Composable () -> Unit)? = null,
         end: (@Composable () -> Unit)? = null,
         sideWidth: Dp = 360.dp,
+        lowered: Dp = 0.dp,
     )
+
+    /** Says that an episode is open, and whether it plays or is about to. */
+    @Composable
+    fun Watching(isPlaying: Boolean)
 }
 
 val LocalSpatialLayout = staticCompositionLocalOf<SpatialLayout?> { null }
@@ -113,7 +118,9 @@ Android only. Depends on `:kmpuiviews` and `:kmpuiviews:designsystem`. It holds:
 - `RequestingSpaceController`: wraps `requestFullSpace()` and `requestHomeSpace()`, which are suspend functions and can fail. On
   failure the app stays where it is and shows an in-app banner.
 - `Surroundings`: passthrough ("My room") or the virtual scene.
-- `XrVideoSurface`: `SpatialExternalSurface` connected to an ExoPlayer.
+- `XrVideoSurface`: a `SurfaceEntity` that hands its surface to the player. `SpatialExternalSurface` can't be given a size in
+  pixels, and a paused picture with upscaling came out as one solid color on it.
+- `LocalXrScene`: lets a screen place content in the shared `Subspace`, such as the video screen and the episode panel.
 
 Only the three apps (`:mangaworld`, `:animeworld`, `:novelworld`) depend on it. `UIViews` and `:animeworld:shared` must
 not, because AnimeWorld TV uses both and would then carry the XR libraries.
@@ -163,8 +170,9 @@ within the central 41° of view.
 - A small bar floats above with the space switch. Screens keep their own top bars in the window *(my call)*. The mockup
   shows one combined bar, but every screen builds its own bar, and moving them all is a large change for little gain.
 - **The way back to Home Space is on every screen.** The top edge has one owner: when a screen floats its own top bar, as
-  the readers do, it replaces the shell's bar and `XrSpatialRoot` adds the switch to its end. The player has no
-  top bar, so it floats a bar with Back and the switch off the start edge of its controls.
+  the readers do, it replaces the shell's bar and `XrSpatialRoot` adds the switch to its end. The player floats a
+  top bar with only Back, so Back and the switch sit side by side above its controls. The screen is far enough back that
+  this bar covers nothing. In Home Space the player hides the rail, so it has a Full Space button among its top buttons.
 - The rail hides wherever it hides today, such as in readers and the player.
 - Dialogs, sheets, banners and the quick actions overlay stay inside the window *(my call)*.
 - Screens with no layout of their own (Settings, lists, search and the rest) use the Browse arrangement.
@@ -209,32 +217,36 @@ each at least twice as tall as wide while in two-page mode, a banner offers List
 
 ### Anime player
 
-- **Screen:** 1500 × 844 dp, set back 260 dp, drawn by `SpatialExternalSurface`. Size choices are Small, Medium and Large
-  *(my call)*, remembered. They replace pinch zoom and the picture size button.
-- **Window:** the app window shrinks to the control bar below the screen. Today's `PlayerChrome` styles each draw a top and a
+- **Screen:** set back 700 dp and raised 60 dp. The sizes are Small (900 × 506 dp), Medium (1200 × 675 dp, the default) and
+  Large (1500 × 844 dp) *(my call)*, remembered. They replace pinch zoom and the picture size button.
+- **Window:** the app window shrinks to the control bar, 900 × 220 dp, and sits 405 dp below the center. Android doesn't
+  allow a window lower than 220 dp. While an episode loads from a slow source, or a stream has to be chosen, the window
+  grows to 620 × 700 dp for that. Today's `PlayerChrome` styles each draw a top and a
   bottom bar over the video, which doesn't fit there. Full Space uses one new compact arrangement for all three styles,
   built from the same buttons, seek bar and state *(my call)*. It stays visible and doesn't hide on a timer *(my call)*.
 - **Subtitles:** the same `SubtitleView`, styling and cue handling on a transparent panel just in front of the lower part of
   the picture. The raise setting still applies.
-- **Episodes:** a new end panel listing the title's episodes, with the current one marked. Picking one goes through
+- **Episodes:** a new panel at the end of the screen, not of the window: 360 dp wide, as tall as the picture, and closer to the
+  viewer. It lists the title's episodes, with the current one marked. A button in the controls hides it. Picking one goes through
   the existing `EpisodeLoader`, including its source choice and error handling. The list comes from
   `StorageHolder.nowPlaying`. Downloaded episodes opened from the Videos screen have no show data there, so they get no
   panel in this version *(my call)*.
 - **Switching episodes:** `VideoViewModel.onCleared` clears the shared `StorageHolder`, which the next episode has already
   filled by then. It must clear only what belongs to its own episode.
-- **Menus:** speed stays a chip that steps on tap. Upscaling, subtitle and cast menus open as `SpatialPopup` or `SpatialDialog`, because they don't fit in
+- **Menus:** speed stays a chip that steps on tap. Upscaling, subtitle, screen size and cast menus open as `SpatialPopup`, because they don't fit in
   the control bar window.
 - **Dropped in Full Space:** swipe for volume, brightness and seeking, and double-tap seek. Volume becomes a button with
   a slider. Skip buttons and the seek bar remain.
 - **Upscaling** keeps FSR and Anime4K through the same effect chain, without the wipe. The chain is sized from the app
-  window today; in Full Space it takes the video surface's size. If the emulator shows the chain
-  doesn't work with this surface, upscaling is off in Full Space and the button is hidden.
+  window in the flat player; in Full Space it takes the video surface's size, at most 2560 × 1440 pixels for every screen
+  size. Both modes work on the emulator.
 - **Player lifetime:** `VideoViewModel` holds the ExoPlayer, but the `VideoPlayer` composable builds it and releases it when
   it leaves the screen. Swapping the flat player for the XR one would stop playback. First move building and releasing into
   the view model, with no change on phones. After that, switching space only changes the output surface.
   Position, speed, tracks and play state carry over. When the surface goes away, the player clears it.
 - **Buffering and errors** show in the control bar, with the poster on the end of it *(my call)*, since nothing can be drawn
-  on the video surface.
+  on the video surface. An error doesn't close the player as it does on a phone: it stays in the bar, and Play tries again.
+  Going to Home Space with an error showing tries once more there, and then behaves like a phone.
 - The separate `VideoPlayerActivity`, used for opening local files, stays flat.
 
 ### Novel reader
@@ -255,7 +267,11 @@ each at least twice as tall as wide while in two-page mode, a banner offers List
   novels. They are made for this project, so there are no license questions, and stay under 5 MB each.
 - If the scenes turn out to be hard to make well, Virtual ships as the system's own environment instead. That is the only
   part of this design that may be reduced without asking again.
-- The anime player asks for a dimmed room while a video plays, when the system allows it. A setting turns this off.
+- The anime player dims My room to 30% while a video plays, and brings it back when the video is paused or closed. A setting
+  turns this off. A virtual scene isn't dimmed, because the real room would show through it.
+- Any change to or from full brightness makes the system fade the whole view to black and back. So the room goes to 99% with
+  a black environment behind it once, when an episode opens, and moves between 99% and 30% after that. It goes back to
+  full brightness once, when the player closes.
 
 ### Motion
 
@@ -278,7 +294,7 @@ Settings › Appearance gets an "XR headset" group, visible only on XR devices a
 | Side panels *(added)* | Manga reader, novel reader, player | Shown (default), Hidden; one saved value for each of the three |
 | Reader type in Full Space | Manga reader settings | Two pages (default), List, Pager, Flip, Curl |
 | Reading direction, two-page mode | Manga reader settings | Right to left (default), Left to right |
-| Screen size | Player | Small, Medium, Large |
+| Screen size | Player | Small, Medium (default), Large |
 
 - "Open in: Full Space" is applied by asking for Full Space at launch. If that fails, the app stays in Home Space.
 - With side panels hidden, the chapter drawer and translations open the way they do in the flat layout, inside the window.

@@ -68,7 +68,21 @@ This is experimental. It has been tested on the emulator only, not on a real hea
 - **Settings › Appearance › XR headset** has the same switch. You can also choose which space the app
   opens in, and whether you see your own room or a virtual place around it in Full Space.
 
-The readers and the video player work in Full Space, but they show in the normal window for now.
+In AnimeWorld, an episode plays on a big screen of its own in Full Space:
+
+- **Controls** are in a window below the screen and stay visible. Swiping and double-tapping the
+  picture don't work there; use the buttons instead.
+- **Episodes** are on a panel beside the screen. Pick one to play it. A button in the controls hides
+  the panel. Downloaded videos opened from the Videos screen have no panel.
+- **Screen size** is small, medium, or large, from a button in the controls.
+- **Your room gets darker** while an episode plays, and bright again when you pause. Turn this off with
+  **Settings › Appearance › Dim the room while watching**. It does nothing when you see the virtual
+  place instead of your room.
+
+To change spaces during an episode, use the Full Space button at the top of the player, or **Home
+Space** above the controls. The episode goes on from the same place.
+
+The readers work in Full Space too, but they show in the normal window for now.
 
 ## iPhone and iPad
 
