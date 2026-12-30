@@ -20,6 +20,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   read its chapters with their formatting and images.
   [How to add them](https://jakepurple13.github.io/OtakuWorld/extensions/#lnreader-plugins)
   ([#2841](https://github.com/jakepurple13/OtakuWorld/pull/2841))
+- **NovelWorld translates chapters while you read**, in the `full` Android build and on Desktop. The
+  translation takes the original's place, or shows with it, stacked or side by side on wide screens.
+  The next chapter is translated ahead, and you can edit or retranslate any translated paragraph.
+  Translations are saved on your device, so a chapter opens translated the next time
+  ([#2851](https://github.com/jakepurple13/OtakuWorld/pull/2851))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
