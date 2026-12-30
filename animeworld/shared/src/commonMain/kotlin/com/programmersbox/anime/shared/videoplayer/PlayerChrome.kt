@@ -216,7 +216,7 @@ private fun BoxScope.ClassicChrome(visible: Boolean, bars: BarParts) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 RewindButton(bars.actions)
-                PlayPauseButton(bars.state, bars.actions, filled = false)
+                PlayPauseButton(bars.state.isPlaying, bars.actions, filled = false)
                 ForwardButton(bars.actions)
                 TextButton(onClick = bars.actions.onSkip) { Text("+1:30") }
                 Row(
@@ -289,7 +289,7 @@ private fun BoxScope.FloatingChrome(visible: Boolean, bars: BarParts) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                PlayPauseButton(bars.state, bars.actions, filled = true)
+                PlayPauseButton(bars.state.isPlaying, bars.actions, filled = true)
                 RewindButton(bars.actions)
                 ForwardButton(bars.actions)
                 Text(
@@ -359,7 +359,7 @@ private fun BoxScope.TheaterChrome(visible: Boolean, bars: BarParts) {
         ) {
             SeekBar(bars.state, bars.actions, Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PlayPauseButton(bars.state, bars.actions, filled = false)
+                PlayPauseButton(bars.state.isPlaying, bars.actions, filled = false)
                 RewindButton(bars.actions)
                 ForwardButton(bars.actions)
                 Text(
@@ -446,14 +446,14 @@ private fun TitleBlock(state: PlayerChromeState, compact: Boolean = false) {
 
 @Composable
 internal fun PlayPauseButton(
-    state: PlayerChromeState,
+    isPlaying: Boolean,
     actions: PlayerChromeActions,
     filled: Boolean,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
 ) {
-    val icon = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
-    val label = if (state.isPlaying) "Pause" else "Play"
+    val icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
+    val label = if (isPlaying) "Pause" else "Play"
     if (filled) {
         FilledIconButton(onClick = actions.onPlayPause, modifier = modifier) { Icon(icon, label, iconModifier) }
     } else {

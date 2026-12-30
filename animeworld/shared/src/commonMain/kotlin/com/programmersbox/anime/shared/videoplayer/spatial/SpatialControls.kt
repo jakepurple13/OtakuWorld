@@ -106,15 +106,19 @@ fun SpatialControls(
                 }
                 Poster(posterUrl)
             }
-            ButtonRow(state, actions, volume, onVolume, actionsEnd)
+            ButtonRow(state.isPlaying, state.speed, actions, volume, onVolume, actionsEnd)
         }
     }
 }
 
-/** Play is in the middle of the window, unless [actionsEnd] needs more than its half. */
+/**
+ * Play is in the middle of the window, unless [actionsEnd] needs more than its half. It doesn't take the whole state,
+ * whose position changes ten times a second.
+ */
 @Composable
 private fun ButtonRow(
-    state: PlayerChromeState,
+    isPlaying: Boolean,
+    speed: Float,
     actions: PlayerChromeActions,
     volume: Float,
     onVolume: (Float) -> Unit,
@@ -124,10 +128,10 @@ private fun ButtonRow(
         val side = (maxWidth - SeekButtonSize * 2 - PlayButtonSize) / 2
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                VolumeAndSkip(state, actions, volume, onVolume)
+                VolumeAndSkip(speed, actions, volume, onVolume)
             }
             RewindButton(actions)
-            PlayPauseButton(state, actions, filled = true, Modifier.size(PlayButtonSize), iconModifier = Modifier.size(32.dp))
+            PlayPauseButton(isPlaying, actions, filled = true, Modifier.size(PlayButtonSize), iconModifier = Modifier.size(32.dp))
             ForwardButton(actions)
             Row(
                 horizontalArrangement = Arrangement.End,
@@ -236,7 +240,7 @@ private fun Poster(url: String?) {
 
 /** The slider takes the place of skip and speed: a popup would be cut off at the window's edge. */
 @Composable
-private fun VolumeAndSkip(state: PlayerChromeState, actions: PlayerChromeActions, volume: Float, onVolume: (Float) -> Unit) {
+private fun VolumeAndSkip(speed: Float, actions: PlayerChromeActions, volume: Float, onVolume: (Float) -> Unit) {
     var volumeOpen by remember { mutableStateOf(false) }
     IconButton(onClick = { volumeOpen = !volumeOpen }) {
         Icon(
@@ -269,7 +273,7 @@ private fun VolumeAndSkip(state: PlayerChromeState, actions: PlayerChromeActions
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 4.dp)) {
                 TextAction("+1:30", "Skip 1:30", actions.onSkip)
-                actions.onSpeed?.let { TextAction(formatSpeed(state.speed), "Speed ${formatSpeed(state.speed)}", it) }
+                actions.onSpeed?.let { TextAction(formatSpeed(speed), "Speed ${formatSpeed(speed)}", it) }
             }
         }
     }

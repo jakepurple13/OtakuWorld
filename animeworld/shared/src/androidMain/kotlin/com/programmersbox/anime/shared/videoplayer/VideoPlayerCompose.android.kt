@@ -171,8 +171,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingModeHolder
-import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSwitch
-import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingSwitch
+import com.programmersbox.anime.shared.videoplayer.upscaling.PlayerUpscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.redrawIfPaused
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
@@ -186,8 +185,6 @@ import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWi
 import com.programmersbox.anime.shared.videoplayer.upscaling.snapshotVideo
 import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingEffects
 import com.programmersbox.anime.shared.videoplayer.upscaling.wipeSplit
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -339,9 +336,9 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val castController = koinInject<RemotePlayer>()
     val notifier = koinInject<InAppNotifier>()
     val castScope = rememberCoroutineScope()
-    var castPickerOpen by remember { mutableStateOf(false) }
+    var castPickerOpen by remember(spatialPlayer) { mutableStateOf(false) }
     var castInFlight by remember { mutableStateOf(false) }
-    val startCast = {
+    val startCast: () -> Unit = {
         if (!castInFlight) {
             castInFlight = true
             val progress = notifier.progress("Casting…")
@@ -385,9 +382,9 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val upscaling = savedUpscaling
     val ready = useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null
     val source = if (ready) remember { viewModel.mediaSource(ignoreSsl) } else null
-    val windowSize = LocalWindowInfo.current.containerSize
+    val outputSize = upscalingOutputSize(spatialPlayer, LocalWindowInfo.current.containerSize) { viewModel.videoAspectRatio }
     fun request(mode: Upscaling) =
-        PlayerRequest(checkNotNull(source), viewModel.loadPosition(), playWhenReady = true, mode, windowSize)
+        PlayerRequest(checkNotNull(source), viewModel.loadPosition(), playWhenReady = true, mode, outputSize)
     // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
     if (ready && viewModel.exoPlayer == null) {
         remember { viewModel.playerHolder.open(request(upscaling.effective(support))) }
@@ -417,8 +414,31 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     }
 
     if (spatialPlayer != null) {
+        val player = viewModel.exoPlayer
+        if (ready && player != null) {
+            PlayerUpscaling(
+                exoPlayer = player,
+                holder = viewModel.playerHolder,
+                applier = viewModel.upscalingApplier,
+                modes = videoPlayerUpscaling::asFlow,
+                support = support,
+                outputSize = outputSize,
+                hdr = viewModel.hdrVideo,
+                request = { request(it) },
+            )
+        }
         spatialPlayer.Content(
-            remember(viewModel, navController) { SpatialPlayerState(viewModel, { firstFrame }, navController::popBackStack) }
+            remember(viewModel, navController) {
+                SpatialPlayerState(
+                    viewModel = viewModel,
+                    hasFirstFrame = { firstFrame },
+                    onBack = navController::popBackStack,
+                    cast = startCast,
+                    upscalingMode = { savedUpscaling ?: Upscaling.Off },
+                    upscalingSupport = { upscalingSupport ?: UpscalingSupport.None },
+                    pickUpscaling = { mode -> upscalingScope.launch { videoPlayerUpscaling.set(mode) } },
+                )
+            }
         )
     } else Box(Modifier.testTag(ProfileTags.Reader)) {
         Box {
@@ -509,12 +529,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                         }
                     )
                     if (viewModel.textTracks.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.subtitleSheetOpen = true }) {
-                            Icon(
-                                if (viewModel.textTracks.any { it.selected }) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
-                                contentDescription = "Subtitles"
-                            )
-                        }
+                        SubtitlesButton(viewModel, onClick = { viewModel.subtitleSheetOpen = true })
                     }
                     // The navigation rail, which has the usual switch, is hidden
                     LocalSpaceController.current?.let { SpaceSwitchIcon(it) }
@@ -582,6 +597,16 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             // A recreated activity takes the player from the ViewModel, which closes it if never reused.
             if (activity?.isChangingConfigurations == true) viewModel.playerHolder.savePosition() else viewModel.playerHolder.close()
         }
+    }
+}
+
+@Composable
+internal fun SubtitlesButton(viewModel: VideoViewModel, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            if (viewModel.textTracks.any { it.selected }) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
+            contentDescription = "Subtitles"
+        )
     }
 }
 
@@ -668,48 +693,23 @@ fun VideoPlayer(
 
     val upscalingWipe = rememberUpscalingWipe(initialUpscaling)
     val upscalingOverlay = remember { UpscalingOverlay() }
-    // A new window size or HDR state reapplies the effects with no wipe; so does the first value
-    // (the stored setting). Only a later pick snapshots the frame and wipes to the new mode.
-    // A player started Off has no pipeline: turning upscaling on rebuilds it (a brief rebuffer, no wipe).
-    LaunchedEffect(exoPlayer, upscalingSupport, windowSize, hdrVideo) {
-        if (upscalingSupport == UpscalingSupport.None) return@LaunchedEffect
-        val hasPipeline = playerHolder.hasUpscalingPipeline
-        var loaded = false
-        videoPlayerUpscaling.asFlow()
-            .map { it.effective(upscalingSupport) }
-            .distinctUntilChanged()
-            // A pick mid-wipe cancels the running wipe, which ends it at once.
-            .collectLatest { mode ->
-                // After a rebuild this effect still holds the released player until it restarts on the new one.
-                if (viewModel.exoPlayer !== exoPlayer) return@collectLatest
-                val first = !loaded
-                loaded = true
-                when (upscalingSwitch(hasPipeline, mode, upscalingSupport, hdrVideo)) {
-                    UpscalingSwitch.Snap -> {
-                        upscalingWipe.snapTo(mode)
-                        return@collectLatest
-                    }
-                    UpscalingSwitch.Rebuild -> {
-                        upscalingWipe.snapTo(mode)
-                        // Media3 can't add effects mid-playback. The new player restarts this effect (it is keyed on
-                        // the player), which then applies live.
-                        playerHolder.rebuild(request(mode))
-                        return@collectLatest
-                    }
-                    UpscalingSwitch.Live -> Unit
-                }
-                if (first) {
-                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
-                    upscalingWipe.snapTo(mode)
-                    return@collectLatest
-                }
-                // HDR video gets no effects, so there is nothing to wipe between.
-                val frame = if (hdrVideo) null else upscalingOverlay.surface?.let { snapshotVideo(it) }
-                if (frame == null) {
-                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
-                    upscalingWipe.snapTo(mode)
-                    return@collectLatest
-                }
+    PlayerUpscaling(
+        exoPlayer = exoPlayer,
+        holder = playerHolder,
+        applier = upscalingApplier,
+        modes = videoPlayerUpscaling::asFlow,
+        support = upscalingSupport,
+        outputSize = windowSize,
+        hdr = hdrVideo,
+        request = request,
+        onShown = upscalingWipe::snapTo,
+        onPick = { mode ->
+            // HDR video gets no effects, so there is nothing to wipe between.
+            val frame = if (hdrVideo) null else upscalingOverlay.surface?.let { snapshotVideo(it) }
+            if (frame == null) {
+                upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
+                upscalingWipe.snapTo(mode)
+            } else {
                 // Cover the surface before the new effects can draw a frame on it.
                 upscalingOverlay.show(frame)
                 try {
@@ -722,7 +722,8 @@ fun VideoPlayer(
                     upscalingOverlay.hide()
                 }
             }
-    }
+        },
+    )
     // The snapshot keeps the old side of the divider.
     LaunchedEffect(upscalingWipe) {
         snapshotFlow { wipeSplit(upscalingWipe.progress, upscalingWipe.direction) }

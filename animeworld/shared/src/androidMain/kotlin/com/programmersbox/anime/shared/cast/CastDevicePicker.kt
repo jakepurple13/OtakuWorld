@@ -67,6 +67,17 @@ fun CastButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        CastDevicePicker(onDismiss, onConnected, Modifier.navigationBarsPadding())
+    }
+}
+
+/** What [CastDevicePickerSheet] shows. It looks for devices while it is composed. */
+@Composable
+internal fun CastDevicePicker(onDismiss: () -> Unit, onConnected: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val controller = koinInject<PlaybackTargets>()
     val state by controller.state.collectAsStateWithLifecycle()
@@ -102,79 +113,73 @@ fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
         onDispose { router.removeCallback(callback) }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Cast to", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Same Wi-Fi as this phone",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Text("Cast to", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Same Wi-Fi as this phone",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
-            AnimatedContent(
-                targetState = state.connection == CastConnection.Connected,
-                transitionSpec = stateSwapTransition(),
-            ) { connected ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (connected) {
-                        Text(
-                            "Connected to ${state.deviceName ?: "device"}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        OutlinedButton(onClick = { controller.stop(); onDismiss() }) { Text("Stop casting") }
-                    } else {
-                        val isConnecting = state.connection == CastConnection.Connecting
-                        CastDevices(
-                            tvs = tvs,
-                            routes = routes,
-                            connectingTv = chosenTv.takeIf { isConnecting },
-                            connectingRoute = state.deviceName.takeIf { isConnecting && chosenTv == null },
-                            onTv = { controller.chooseTv(it.deviceId) },
-                            onRoute = { route -> controller.chooseChromecast { router.selectRoute(route) } },
-                        )
-                        AnimatedVisibility(routes.isEmpty() && tvs.isEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    "No TVs found on this Wi-Fi",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
-                                OutlinedButton(
-                                    onClick = {
-                                        try {
-                                            context.startActivity(
-                                                Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                        } catch (_: ActivityNotFoundException) {
-                                            // Some devices (TV boxes, locked-down builds) have no Wi-Fi settings screen.
-                                        }
+        AnimatedContent(
+            targetState = state.connection == CastConnection.Connected,
+            transitionSpec = stateSwapTransition(),
+        ) { connected ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (connected) {
+                    Text(
+                        "Connected to ${state.deviceName ?: "device"}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    OutlinedButton(onClick = { controller.stop(); onDismiss() }) { Text("Stop casting") }
+                } else {
+                    val isConnecting = state.connection == CastConnection.Connecting
+                    CastDevices(
+                        tvs = tvs,
+                        routes = routes,
+                        connectingTv = chosenTv.takeIf { isConnecting },
+                        connectingRoute = state.deviceName.takeIf { isConnecting && chosenTv == null },
+                        onTv = { controller.chooseTv(it.deviceId) },
+                        onRoute = { route -> controller.chooseChromecast { router.selectRoute(route) } },
+                    )
+                    AnimatedVisibility(routes.isEmpty() && tvs.isEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "No TVs found on this Wi-Fi",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: ActivityNotFoundException) {
+                                        // Some devices (TV boxes, locked-down builds) have no Wi-Fi settings screen.
                                     }
-                                ) { Text("Wi-Fi settings") }
-                            }
+                                }
+                            ) { Text("Wi-Fi settings") }
                         }
-                        AnimatedVisibility(selector != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text(
-                                    "Looking for more devices…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    }
+                    AnimatedVisibility(selector != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(
+                                "Looking for more devices…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

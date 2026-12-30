@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.UiComposable
 import androidx.xr.compose.subspace.SpatialPanel
 import androidx.xr.compose.subspace.SubspaceComposable
 import androidx.xr.compose.subspace.layout.SubspaceModifier
@@ -76,7 +77,7 @@ internal val LocalSceneAlpha = compositionLocalOf { 1f }
  */
 @Composable
 @SubspaceComposable
-fun XrScenePanel(modifier: SubspaceModifier, content: @Composable () -> Unit) {
+fun XrScenePanel(modifier: SubspaceModifier, content: @Composable @UiComposable () -> Unit) {
     val host = rememberPanelHost()
     val locals = currentCompositionLocalContext
     val leaving = LocalSceneLeaving.current

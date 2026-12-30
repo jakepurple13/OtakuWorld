@@ -109,6 +109,12 @@ class VideoViewModel(
     /** The picture's shape as the video track tells it; null until its tracks are known, or if it doesn't say. */
     var trackAspectRatio by mutableStateOf<Float?>(null)
 
+    /** The picture's width divided by its height. 16:9 until it is known. */
+    internal val videoAspectRatio: Float
+        get() = trackAspectRatio
+            ?: pictureZoom.video.takeIf { it.minDimension > 0f }?.let { it.width / it.height }
+            ?: (16 / 9f)
+
     val playerHolder = PlayerHolder(session) { request ->
         hdrVideo = false
         buildExoPlayer(context, session, request, upscalingApplier)
@@ -149,8 +155,8 @@ class VideoViewModel(
         return if (downloadOrStream) request.about(session.sidecar()) else request
     }
 
-    fun playPause(whileBuffering: Boolean = false) {
-        quickSeekAction = if (exoPlayer?.playPause(whileBuffering) == true) QuickSeekAction.pause() else QuickSeekAction.play()
+    fun playPause(inFullSpace: Boolean = false) {
+        quickSeekAction = if (exoPlayer?.playPause(inFullSpace) == true) QuickSeekAction.pause() else QuickSeekAction.play()
     }
 
     fun fastForward() {
@@ -245,17 +251,18 @@ class VideoViewModel(
 internal val Player.isPlayingOrBuffering: Boolean get() = !Util.shouldShowPlayButton(this)
 
 /**
- * Pauses, or plays on from the same place, also after an error.
+ * Pauses or plays on.
  *
- * @param whileBuffering Whether it can pause while it waits for data. Otherwise that only asks it to play again.
+ * @param inFullSpace Whether it can also pause while it waits for data, and try again from the same place after an error,
+ * which only closes the player elsewhere.
  * @return Whether it paused.
  */
-internal fun Player.playPause(whileBuffering: Boolean): Boolean {
-    val pauses = if (whileBuffering) isPlayingOrBuffering else isPlaying
+internal fun Player.playPause(inFullSpace: Boolean): Boolean {
+    val pauses = if (inFullSpace) isPlayingOrBuffering else isPlaying
     if (pauses) {
         pause()
     } else {
-        if (playerError != null) prepare()
+        if (inFullSpace && playerError != null) prepare()
         play()
     }
     return pauses

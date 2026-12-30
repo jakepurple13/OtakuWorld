@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,7 +21,7 @@ import com.programmersbox.anime.shared.videoplayer.spatial.SpatialControls
 import com.programmersbox.helpfulutils.audioManager
 import kotlin.math.roundToInt
 
-/** The controls for the player of [state], for a window of 900 x 220 dp. [actionsEnd] go before the battery. */
+/** The controls for the player of [state] and its menus, for a window of 900 x 220 dp. [actionsEnd] go before the battery. */
 @Composable
 fun SpatialPlayerControls(
     state: SpatialPlayerState,
@@ -32,28 +33,37 @@ fun SpatialPlayerControls(
     val buffering = viewModel.exoPlayer?.let { rememberBuffering(it, state.firstFrame) }
     val volume = rememberMusicVolume()
     val actions = remember(viewModel) { spatialActions(viewModel) }
-    WithVideoInfo(viewModel) { videoInfo ->
-        SpatialControls(
-            state = PlayerChromeState(
-                title = viewModel.showName.orEmpty(),
-                positionMs = videoInfo.currentPosition,
-                durationMs = videoInfo.duration,
-                bufferedMs = videoInfo.buffered,
-                isPlaying = viewModel.isPlayingOrBuffering,
-                speed = viewModel.speed,
-            ),
-            actions = actions,
-            buffering = buffering?.takeIf { error == null && (it.active || !state.firstFrame) }?.percent,
-            error = error,
-            posterUrl = viewModel.posterUrl.takeUnless { state.firstFrame },
-            volume = volume.level,
-            onVolume = volume::set,
-            modifier = modifier,
-        ) {
-            actionsEnd()
-            BatteryIndicator(viewModel)
+    Box(modifier) {
+        WithVideoInfo(viewModel) { videoInfo ->
+            SpatialControls(
+                state = PlayerChromeState(
+                    title = viewModel.showName.orEmpty(),
+                    positionMs = videoInfo.currentPosition,
+                    durationMs = videoInfo.duration,
+                    bufferedMs = videoInfo.buffered,
+                    isPlaying = viewModel.isPlayingOrBuffering,
+                    speed = viewModel.speed,
+                ),
+                actions = actions,
+                buffering = buffering?.takeIf { error == null && (it.active || !state.firstFrame) }?.percent,
+                error = error,
+                posterUrl = viewModel.posterUrl.takeUnless { state.firstFrame },
+                volume = volume.level,
+                onVolume = volume::set,
+            ) {
+                actionsEnd()
+                BatteryIndicator(viewModel)
+            }
         }
+        SpatialPlayerMenus(state)
     }
+}
+
+/** The subtitles of [state]'s player in the style of the settings, for a panel in front of the picture. */
+@Composable
+fun SpatialPlayerSubtitles(state: SpatialPlayerState) {
+    val player = state.viewModel.exoPlayer ?: return
+    SubtitleOverlay(player, state.viewModel.subtitleSettings)
 }
 
 private fun spatialActions(viewModel: VideoViewModel): PlayerChromeActions {
@@ -63,7 +73,7 @@ private fun spatialActions(viewModel: VideoViewModel): PlayerChromeActions {
         viewModel.quickSeekAction = QuickSeekAction.none()
     }
     return PlayerChromeActions(
-        onPlayPause = withoutFlash { viewModel.playPause(whileBuffering = true) },
+        onPlayPause = withoutFlash { viewModel.playPause(inFullSpace = true) },
         onRewind = withoutFlash(viewModel::rewind),
         onFastForward = withoutFlash(viewModel::fastForward),
         onSkip = withoutFlash(viewModel::skipAhead),

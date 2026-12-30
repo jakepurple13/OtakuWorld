@@ -118,8 +118,9 @@ fun SubtitleQuickSheet(
     }
 }
 
+/** @param tracksScroll Whether the tracks scroll above the style. Otherwise nothing does, for a surface that scrolls all of it. */
 @Composable
-private fun SubtitleQuickSheetContent(
+internal fun SubtitleQuickSheetContent(
     tracks: List<SubtitleTrackItem>,
     onSelectTrack: (Int?) -> Unit,
     style: SubtitleStyle,
@@ -127,6 +128,7 @@ private fun SubtitleQuickSheetContent(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    tracksScroll: Boolean = true,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,8 +152,7 @@ private fun SubtitleQuickSheetContent(
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .then(if (tracksScroll) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier)
                 .selectableGroup(),
         ) {
             TrackRow("Off", tracks.none { it.selected }) { onSelectTrack(null) }

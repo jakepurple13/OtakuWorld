@@ -9,8 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlaybackException
@@ -91,7 +95,7 @@ class PlayerEventsTest {
         assertEquals("Playback failed: Source error", viewModel.playbackError)
         assertEquals(listOf("analytics log"), calls)
 
-        compose.runOnIdle { viewModel.playPause(whileBuffering = true) }
+        compose.runOnIdle { viewModel.playPause(inFullSpace = true) }
         assertNull(viewModel.playbackError)
     }
 
@@ -105,6 +109,34 @@ class PlayerEventsTest {
 
         assertEquals(listOf("analytics log", "notifier error", "nav popBackStack"), calls)
     }
+
+    @Test
+    fun a_rebuilt_player_keeps_the_shape_of_the_picture_until_it_knows_its_own() {
+        val viewModel = open()
+        compose.runOnIdle { player.finds(videoTracks(640, 480)) }
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+
+        val rebuilt = FakePlayer()
+        compose.runOnIdle { viewModel.session.player = rebuilt.exo }
+        compose.waitForIdle()
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+        compose.runOnIdle { rebuilt.finds(Tracks.EMPTY) }
+        assertEquals(4 / 3f, viewModel.videoAspectRatio)
+
+        compose.runOnIdle { rebuilt.finds(videoTracks(1280, 720)) }
+        assertEquals(16 / 9f, viewModel.videoAspectRatio)
+    }
+
+    private fun videoTracks(width: Int, height: Int) = Tracks(
+        listOf(
+            Tracks.Group(
+                TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(width).setHeight(height).build()),
+                false,
+                intArrayOf(C.FORMAT_HANDLED),
+                booleanArrayOf(true),
+            )
+        )
+    )
 
     private fun open(): VideoViewModel {
         val context = compose.activity.applicationContext
@@ -145,6 +177,8 @@ class PlayerEventsTest {
         }
 
         private fun self() = exo
+
+        fun finds(tracks: Tracks) = listeners.toList().forEach { it.onTracksChanged(tracks) }
 
         fun fails(message: String) = show(ExoPlaybackException.createForSource(IOException(message), PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
 

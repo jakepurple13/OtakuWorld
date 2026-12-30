@@ -58,7 +58,7 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, stays
             override fun onTracksChanged(tracks: Tracks) {
                 viewModel.updateTextTracks(tracks)
                 viewModel.hdrVideo = tracks.hasHdrVideo()
-                viewModel.trackAspectRatio = tracks.videoAspectRatio()
+                viewModel.keepAspectRatio(tracks)
             }
 
             override fun onRenderedFirstFrame() = onFirstFrame()
@@ -69,11 +69,16 @@ internal fun PlayerEvents(viewModel: VideoViewModel, exoPlayer: ExoPlayer, stays
         }
         if (exoPlayer.playerError == null) viewModel.playbackError = null
         viewModel.hdrVideo = exoPlayer.currentTracks.hasHdrVideo()
-        viewModel.trackAspectRatio = exoPlayer.currentTracks.videoAspectRatio()
+        viewModel.keepAspectRatio(exoPlayer.currentTracks)
         viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()
         viewModel.playerHolder.addListener(listener)
         onDispose { viewModel.playerHolder.removeListener(listener) }
     }
+}
+
+/** A rebuilt player has no tracks at first. Its picture has the shape it had, so the screen doesn't change size twice. */
+private fun VideoViewModel.keepAspectRatio(tracks: Tracks) {
+    if (!tracks.isEmpty) trackAspectRatio = tracks.videoAspectRatio()
 }
 
 private fun VideoSize.toPixels() = Size(width * pixelWidthHeightRatio, height.toFloat())

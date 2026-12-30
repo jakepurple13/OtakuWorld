@@ -43,10 +43,10 @@ class SpatialPlayerControlsTest {
     fun play_pauses_and_plays() {
         val player = FakePlayer(Player.STATE_READY, wantsToPlay = true)
 
-        assertTrue(player.exo.playPause(whileBuffering = true))
-        assertFalse(player.exo.playPause(whileBuffering = true))
-        assertTrue(player.exo.playPause(whileBuffering = false))
-        assertFalse(player.exo.playPause(whileBuffering = false))
+        assertTrue(player.exo.playPause(inFullSpace = true))
+        assertFalse(player.exo.playPause(inFullSpace = true))
+        assertTrue(player.exo.playPause(inFullSpace = false))
+        assertFalse(player.exo.playPause(inFullSpace = false))
 
         assertEquals(listOf("pause", "play", "pause", "play"), player.calls)
     }
@@ -55,10 +55,10 @@ class SpatialPlayerControlsTest {
     fun only_full_space_pauses_while_buffering() {
         val player = FakePlayer(Player.STATE_BUFFERING, wantsToPlay = true)
 
-        assertFalse(player.exo.playPause(whileBuffering = false))
+        assertFalse(player.exo.playPause(inFullSpace = false))
         assertEquals(listOf("play"), player.calls)
 
-        assertTrue(player.exo.playPause(whileBuffering = true))
+        assertTrue(player.exo.playPause(inFullSpace = true))
         assertEquals(listOf("play", "pause"), player.calls)
     }
 
@@ -68,9 +68,18 @@ class SpatialPlayerControlsTest {
         val player = FakePlayer(Player.STATE_IDLE, wantsToPlay = true, failed = true)
         assertFalse(player.exo.isPlayingOrBuffering)
 
-        assertFalse(player.exo.playPause(whileBuffering = true))
+        assertFalse(player.exo.playPause(inFullSpace = true))
 
         assertEquals(listOf("prepare", "play"), player.calls)
+    }
+
+    @Test
+    fun only_full_space_prepares_after_an_error() {
+        val player = FakePlayer(Player.STATE_IDLE, wantsToPlay = true, failed = true)
+
+        assertFalse(player.exo.playPause(inFullSpace = false))
+
+        assertEquals(listOf("play"), player.calls)
     }
 
     @Test

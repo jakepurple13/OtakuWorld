@@ -15,11 +15,27 @@ import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import com.programmersbox.anime.shared.videoplayer.spatial.PlayerMenus
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.effective
 
 /** Draws the player around the app window instead of in it. */
 interface SpatialPlayer {
     @Composable
     fun Content(state: SpatialPlayerState)
+
+    /** The pixels that a picture of this shape is shown on. */
+    fun pictureSize(videoAspectRatio: Float): IntSize
+
+    /**
+     * Draws [content] as a menu for the controls it is called in, where neither they nor the picture are covered.
+     *
+     * @param onDismiss Called for a click elsewhere and for Back.
+     * @param content Only the first one is used, so it has to read what changes itself.
+     */
+    @Composable
+    fun Menu(onDismiss: () -> Unit, content: @Composable () -> Unit)
 }
 
 /** Null draws the player as today. */
@@ -31,22 +47,38 @@ class SpatialPlayerState internal constructor(
     internal val viewModel: VideoViewModel,
     private val hasFirstFrame: () -> Boolean,
     private val onBack: () -> Unit,
+    internal val cast: () -> Unit,
+    private val upscalingMode: () -> Upscaling,
+    private val upscalingSupport: () -> UpscalingSupport,
+    internal val pickUpscaling: (Upscaling) -> Unit,
 ) {
+    internal val menus = PlayerMenus()
+    internal val support: UpscalingSupport get() = upscalingSupport()
+
+    /** The mode that is on, which may be a lower one than the stored one. */
+    internal val upscaling: Upscaling get() = upscalingMode().effective(support)
+
     /** Where to hand over the surface for the picture. */
     val output: PlayerOutput get() = viewModel.playerHolder.output
 
     /** The picture's width divided by its height. 16:9 until it is known. */
-    val videoAspectRatio: Float
-        get() = viewModel.trackAspectRatio
-            ?: viewModel.pictureZoom.video.takeIf { it.minDimension > 0f }?.let { it.width / it.height }
-            ?: (16 / 9f)
+    val videoAspectRatio: Float get() = viewModel.videoAspectRatio
+
+    /** Whether a subtitle track is on, for [SpatialPlayerSubtitles]. */
+    val hasSubtitles: Boolean get() = viewModel.textTracks.any { it.selected }
 
     /** Whether the player has shown a picture yet, here or in the app window. */
     internal val firstFrame: Boolean get() = hasFirstFrame()
 
-    /** Leaves the player. */
-    fun back() = onBack()
+    /** Closes the open menu, or leaves the player if there is none. */
+    fun back() {
+        if (!menus.close()) onBack()
+    }
 }
+
+/** The pixels that the picture is shown on: in the app [window], or on the screen of [spatialPlayer]. */
+internal fun upscalingOutputSize(spatialPlayer: SpatialPlayer?, window: IntSize, videoAspectRatio: () -> Float): IntSize =
+    spatialPlayer?.pictureSize(videoAspectRatio()) ?: window
 
 /**
  * Where the picture goes when it isn't in the app window. Clearing an output that isn't the current one does nothing.
