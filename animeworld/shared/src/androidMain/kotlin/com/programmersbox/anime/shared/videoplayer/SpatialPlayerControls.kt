@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -15,6 +18,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.programmersbox.anime.shared.videoplayer.spatial.SpatialControls
@@ -56,6 +60,20 @@ fun SpatialPlayerControls(
             }
         }
         SpatialPlayerMenus(state)
+    }
+}
+
+/**
+ * The app window beside the player of [state]: [controls], or black behind what the app shows there once another episode
+ * [needsWindow]. Back stops loading that one, whichever of them is there.
+ */
+@Composable
+fun SpatialPlayerWindow(state: SpatialPlayerState, needsWindow: Boolean, controls: @Composable () -> Unit) {
+    BackHandler(enabled = state.isLoadingEpisode, onBack = state::back)
+    if (needsWindow) {
+        Box(Modifier.fillMaxSize().background(Color.Black))
+    } else {
+        controls()
     }
 }
 

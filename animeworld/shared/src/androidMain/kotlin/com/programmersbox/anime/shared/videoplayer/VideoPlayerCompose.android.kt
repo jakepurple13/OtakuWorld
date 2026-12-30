@@ -129,6 +129,7 @@ import com.programmersbox.anime.shared.subtitles.toCaptionSpec
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.helpfulutils.audioManager
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
 import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
@@ -452,6 +453,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     pickUpscaling = { mode -> upscalingScope.launch { videoPlayerUpscaling.set(mode) } },
                     episodes = episodes,
                     loader = episodeLoader,
+                    onTop = { (navController as? Navigation3Actions)?.backStack?.lastOrNull() == videoScreen },
                 )
             }
         )

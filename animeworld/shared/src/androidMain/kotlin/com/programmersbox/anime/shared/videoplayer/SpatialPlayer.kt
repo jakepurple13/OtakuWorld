@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.isAboutToPlay
+import com.programmersbox.anime.shared.episodeload.needsWindow
 import com.programmersbox.anime.shared.episodeload.showsInWindow
 import com.programmersbox.anime.shared.videoplayer.spatial.PlayerEpisodes
 import com.programmersbox.anime.shared.videoplayer.spatial.PlayerMenus
@@ -58,6 +59,7 @@ class SpatialPlayerState internal constructor(
     internal val pickUpscaling: (Upscaling) -> Unit,
     internal val episodes: PlayerEpisodes? = null,
     private val loader: EpisodeLoader? = null,
+    private val onTop: () -> Boolean = { false },
 ) {
     internal val menus = PlayerMenus()
     internal val support: UpscalingSupport get() = upscalingSupport()
@@ -80,8 +82,15 @@ class SpatialPlayerState internal constructor(
     /** Whether there is a list of episodes, for [SpatialPlayerEpisodes]. */
     val hasEpisodes: Boolean get() = episodes != null
 
-    /** Whether another episode is loading, which needs the app window to show how it goes and to choose a source. */
+    /** Whether another episode is loading, from its first moment. */
     val isLoadingEpisode: Boolean get() = loader?.showsInWindow == true
+
+    /** Whether that load needs the app window by now, to show how it goes or to choose a source. */
+    @Composable
+    fun needsWindow(): Boolean = loader?.needsWindow() == true
+
+    /** Whether the player is still the page to go back from. It is until a back gesture is let go. */
+    val isOnTop: Boolean get() = onTop()
 
     /** Whether an episode plays or is about to, also while it buffers or while the next one loads. */
     val isPlaying: Boolean get() = viewModel.isPlayingOrBuffering || loader?.isAboutToPlay == true

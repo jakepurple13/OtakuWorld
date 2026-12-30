@@ -1,10 +1,12 @@
 package com.programmersbox.anime.shared.videoplayer
 
 import android.app.Application
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,8 +14,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,6 +39,7 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.CastUiRule
 import com.programmersbox.anime.shared.cast.CastUiState
+import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
@@ -49,12 +54,16 @@ import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
+import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -276,6 +285,36 @@ class SpatialPlayerMenusTest {
         assertEquals(listOf<Any?>("back"), calls)
     }
 
+    @Test
+    fun back_while_the_next_episode_loads_cancels_that_and_keeps_the_player() {
+        val loader = EpisodeLoader()
+        var needsWindow by mutableStateOf(false)
+        show(loader = loader) {
+            // The app's own, which closes the player
+            BackHandler { calls += "closed" }
+            SpatialPlayerWindow(state, needsWindow) { Text("controls") }
+        }
+        val scope = CoroutineScope(Dispatchers.Default)
+
+        // First with the controls still there, then with the window taken
+        listOf(false, true).forEach { taken ->
+            val load = scope.launch { loader.load(EpisodeAction.Play, episode, series, onResolved = {}) }
+            compose.waitUntil { loader.state != null }
+            compose.runOnIdle { needsWindow = taken }
+            compose.onAllNodesWithText("controls").assertCountEquals(if (taken) 0 else 1)
+
+            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil { load.isCompleted }
+            assertNull(loader.state)
+            assertEquals(emptyList(), calls)
+            compose.runOnIdle { needsWindow = false }
+        }
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals(listOf<Any?>("closed"), calls)
+        scope.cancel()
+    }
+
     private fun press(description: String) {
         compose.onNodeWithContentDescription(description).performClick()
         compose.waitForIdle()
@@ -283,16 +322,28 @@ class SpatialPlayerMenusTest {
 
     private fun menus() = compose.onAllNodes(hasTestTag("menu")).fetchSemanticsNodes().size
 
-    private fun episodes(): PlayerEpisodes {
-        val source = object : KmpApiService {
-            override val baseUrl = "https://site"
-        }
-        val episode = KmpChapterModel("Episode 1", "https://site/1", "", "https://site/show", source)
-        val show = KmpInfoModel("Show", "", "https://site/show", "", listOf(episode), emptyList(), emptyList(), source)
-        return PlayerEpisodes(NowPlaying(show, episode), EpisodeLoader(), CoroutineScope(Dispatchers.Default)) { }
+    /** Never answers. */
+    private val source = object : KmpApiService {
+        override val baseUrl = "https://site"
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> = awaitCancellation()
     }
+    private val episode = KmpChapterModel("Episode 1", "https://site/1", "", "https://site/show", source)
+    private val series = KmpInfoModel("Show", "", "https://site/show", "", listOf(episode), emptyList(), emptyList(), source)
 
-    private fun show(tracks: Tracks = tracks("en", "es"), episodes: PlayerEpisodes? = null) {
+    private fun episodes() =
+        PlayerEpisodes(NowPlaying(series, episode), EpisodeLoader(), CoroutineScope(Dispatchers.Default)) { }
+
+    private fun show(
+        tracks: Tracks = tracks("en", "es"),
+        episodes: PlayerEpisodes? = null,
+        loader: EpisodeLoader? = null,
+        content: @Composable () -> Unit = {
+            Column {
+                Row { SpatialPlayerActions(state) }
+                SpatialPlayerMenus(state)
+            }
+        },
+    ) {
         val context = compose.activity.applicationContext
         viewModel = VideoViewModel(
             VideoScreen("/videos/1.mp4", "Part 1", downloadOrStream = true, referer = ""),
@@ -310,6 +361,7 @@ class SpatialPlayerMenusTest {
             upscalingSupport = { support },
             pickUpscaling = { upscaling = it },
             episodes = episodes,
+            loader = loader,
         )
         val nav = proxy<NavigationActions> { method, args ->
             calls += method.name
@@ -319,10 +371,7 @@ class SpatialPlayerMenusTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalNavActions provides nav, LocalSpatialPlayer provides spatialPlayer) {
-                    Column {
-                        Row { SpatialPlayerActions(state) }
-                        SpatialPlayerMenus(state)
-                    }
+                    content()
                 }
             }
         }

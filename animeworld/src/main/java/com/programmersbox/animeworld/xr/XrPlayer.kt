@@ -1,14 +1,11 @@
 package com.programmersbox.animeworld.xr
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateValueAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -26,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -42,6 +38,8 @@ import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.offset
 import androidx.xr.compose.subspace.layout.requiredHeight
 import androidx.xr.compose.subspace.layout.requiredWidth
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.needsWindow
 import com.programmersbox.anime.shared.videoplayer.LocalSpatialPlayer
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayer
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerActions
@@ -49,6 +47,7 @@ import com.programmersbox.anime.shared.videoplayer.SpatialPlayerControls
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerEpisodes
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerState
 import com.programmersbox.anime.shared.videoplayer.SpatialPlayerSubtitles
+import com.programmersbox.anime.shared.videoplayer.SpatialPlayerWindow
 import com.programmersbox.anime.shared.videoplayer.fitted
 import com.programmersbox.anime.shared.videoplayer.spatial.ScreenSize
 import com.programmersbox.anime.shared.videoplayer.spatial.playerScreenSize
@@ -126,16 +125,19 @@ fun ProvideXrPlayer(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSpatialPlayer provides XrPlayer.takeIf { inFullSpace }, content = content)
 }
 
-/** Whether the app window is still about to grow for a load, the one with this [loadNumber], that started in the player. */
+/** Whether the app window doesn't have the size yet for what [loader] shows of a load that started in the player. */
 @Composable
-fun isWindowGrowingForLoad(loadNumber: Int): Boolean {
+fun isWindowTooSmall(loader: EpisodeLoader): Boolean {
     if (LocalXrScene.current == null) return false
-    var waited by remember(loadNumber) { mutableStateOf(false) }
-    LaunchedEffect(loadNumber) {
+    val needsWindow = loader.needsWindow()
+    var waited by remember(loader.loadNumber) { mutableStateOf(false) }
+    LaunchedEffect(loader.loadNumber, needsWindow) {
+        if (!needsWindow) return@LaunchedEffect
         delay(LoadingSizeTimeout)
         waited = true
     }
-    return !rememberHasWindowSize()(LoadingSize) && !waited
+    // The player only asks for the size once the load needs it
+    return !needsWindow || !rememberHasWindowSize()(LoadingSize) && !waited
 }
 
 /** The episode on a large screen of its own, with the app window as a small bar below it. */
@@ -145,11 +147,13 @@ private object XrPlayer : SpatialPlayer {
         // Null until they are known, so the screen never opens with one size and changes to another
         val size by remember { playerScreenSize.asFlow() }.collectAsStateWithLifecycle(null)
         val showsEpisodes by remember { playerSidePanel.asFlow() }.collectAsStateWithLifecycle(null)
+        val needsWindow = state.needsWindow()
         // Gives the space back as soon as the player starts to leave. The window would move back up in front of the
-        // screen otherwise, because the next screen has asked for its own place by then.
-        if (!isLeaving()) {
+        // screen otherwise, because the next screen has asked for its own place by then. A back gesture may still be
+        // cancelled, so the screen and the dimmed room stay until it is let go.
+        if (!isLeaving() || state.isOnTop) {
             LocalSpatialLayout.current?.let { layout ->
-                if (state.isLoadingEpisode) {
+                if (needsWindow) {
                     layout.Panels(main = LoadingSize)
                 } else {
                     layout.Panels(main = ControlsSize, lowered = ControlsLowered)
@@ -193,12 +197,7 @@ private object XrPlayer : SpatialPlayer {
                 }
             }
         }
-        if (state.isLoadingEpisode) {
-            // For as long as the window is still growing and nothing is shown there that takes it
-            BackHandler(onBack = state::back)
-            // Behind what is shown there, which is black too
-            Box(Modifier.fillMaxSize().background(Color.Black))
-        } else {
+        SpatialPlayerWindow(state, needsWindow) {
             SpatialPlayerControls(state, Modifier.keepScreenOn(), actionsEnd = { SpatialPlayerActions(state) })
         }
     }

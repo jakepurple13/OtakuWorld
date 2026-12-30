@@ -139,7 +139,8 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
-import com.programmersbox.animeworld.xr.isWindowGrowingForLoad
+import com.programmersbox.anime.shared.videoplayer.LocalSpatialPlayer
+import com.programmersbox.animeworld.xr.isWindowTooSmall
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
@@ -241,7 +242,9 @@ val appModule = module {
         // Library rows record a tap point; streams arrive from the loading overlay and get depth
         val origin = rememberChapterRevealOrigin(it.showPath)
         // The system fades to the rotated window, overlay included. Black, so Details doesn't show through meanwhile.
-        val behindOverlay = koinInject<GenericAnime>().episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer
+        // Nothing rotates in Full Space, and a quick switch to another episode has no overlay to be black behind.
+        val behindOverlay = LocalSpatialPlayer.current == null &&
+            koinInject<GenericAnime>().episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer
         Box(
             Modifier
                 .fillMaxSize()
@@ -682,7 +685,7 @@ class GenericAnime(
         EpisodeLoadHost(
             loader = episodeLoader,
             hidesStopping = startedInPlayer,
-            isTooSmall = startedInPlayer && isWindowGrowingForLoad(episodeLoader.loadNumber),
+            isTooSmall = startedInPlayer && isWindowTooSmall(episodeLoader),
         )
         TypeOnTvSheet(koinInject())
         BackupFromTvDialog(koinInject(), koinInject())
