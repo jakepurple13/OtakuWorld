@@ -461,6 +461,24 @@ class ChapterTranslationRunTest {
     }
 
     @Test
+    fun `edits of text that isn't there stay with their target and through another source`() = runTest {
+        val mine = "gone" to SavedBlock("mine", edited = true)
+        store.save(saved("a" to SavedBlock("saved a"), "old" to SavedBlock("old"), mine, complete = true))
+        val run = chapter(blocks("a"))
+
+        run.start()
+        assertEquals(saved("a" to SavedBlock("saved a"), mine, complete = true), store.saved())
+
+        run.start(source = "zh")
+        assertEquals(saved("a" to SavedBlock("a!"), mine, source = "zh", complete = true), store.saved())
+
+        run.start(source = "zh", target = "fr")
+        assertEquals(setOf("a#0"), store.saved("fr")?.blocks?.keys)
+        run.start(source = "zh")
+        assertEquals(setOf("a#0", "gone#0"), store.saved()?.blocks?.keys)
+    }
+
+    @Test
     fun `the target language is left alone`() = runTest {
         translator.detected = "en-US"
         val run = chapter(blocks("a"))

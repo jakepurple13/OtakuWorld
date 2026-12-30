@@ -47,7 +47,7 @@ private const val KEPT_CHAPTERS = 3
 /**
  * Translates what one reader shows: the open chapter, then the next one ahead.
  *
- * Call everything on [scope]'s thread, the main one. All work is made of jobs there, and a new one first waits for
+ * Call everything on [readerScope]'s thread, the main one. All work is made of jobs there, and a new one first waits for
  * the cancelled ones ([ending]), which may still be saving. So a chapter file never has two runs, and the open and
  * the next chapter never use [translator] at the same time.
  */
@@ -64,7 +64,7 @@ class NovelTranslationController(
     /** Checked each time translation turns on; false means [NovelSetup.NoEngine]. */
     private val engineReady: suspend () -> Boolean,
     private val onWifi: suspend () -> Boolean?,
-    scope: CoroutineScope,
+    readerScope: CoroutineScope,
     /** For parsing, hashing and the runs. */
     private val worker: CoroutineDispatcher = Dispatchers.Default,
     /** Runs before anything saved is read. */
@@ -75,11 +75,11 @@ class NovelTranslationController(
     private class Failure(val index: Int, val status: RunStatus.Stopped)
 
     /** Completes once everything here has stopped and is saved. */
-    internal val job: Job = SupervisorJob(scope.coroutineContext[Job])
-    private val scope = CoroutineScope(scope.coroutineContext + job)
+    internal val job: Job = SupervisorJob(readerScope.coroutineContext[Job])
+    private val scope = CoroutineScope(readerScope.coroutineContext + job)
 
     /** For loading the next chapter. Not under [job]: a source that doesn't stop mustn't hold up a reader opened after this one. */
-    private val loads = scope
+    private val loads = readerScope
 
     private val _enabled = MutableStateFlow(false)
     private val _setup = MutableStateFlow<NovelSetup?>(null)
@@ -132,6 +132,9 @@ class NovelTranslationController(
     private val acting = Mutex()
     private val saving = Mutex()
     private val editing = Mutex()
+
+    /** The last edit of each block that may not be in its run yet. */
+    private val edits = mutableMapOf<Pair<ChapterTranslationRun, Int>, BlockState.Done>()
     private var turningOn: Job? = null
     private var setupJob: Job? = null
 
@@ -163,17 +166,17 @@ class NovelTranslationController(
         DerivedStateFlow(titleBlock.map { it.doneText() }) { titleBlock.value.doneText() }
 
     init {
-        this.scope.launch {
+        scope.launch {
             defaultTarget.distinctUntilChanged().collect { act { if (langs != null) applyLanguages() } }
         }
-        this.scope.launch {
+        scope.launch {
             translateNext.distinctUntilChanged().collect { wanted ->
                 if (!wanted && !workingOnOpen()) stopWork()
                 if (wanted && _enabled.value && !workingOnOpen() && !_nextReady.value) startWork(openToo = false)
             }
         }
         @OptIn(ExperimentalCoroutinesApi::class)
-        this.scope.launch {
+        scope.launch {
             shown.flatMapLatest { it?.found ?: flowOf(null) }.collect {
                 // Asked again, as what is collected may be from the chapter before
                 val language = shown.value?.found?.value
@@ -340,7 +343,13 @@ class NovelTranslationController(
     override fun edit(index: Int, text: String) {
         val run = shown.value ?: return
         if (failure.value?.index == index) failure.value = null
-        ending += toEnd { editing.withLock { withContext(worker) { run.edit(index, text) } } }
+        val key = run to index
+        val edit = BlockState.Done(text.trim(), edited = true)
+        edits[key] = edit
+        ending += toEnd {
+            editing.withLock { withContext(worker) { run.edit(index, text) } }
+            if (edits[key] === edit) edits -= key
+        }
     }
 
     override fun retranslate(index: Int) {
@@ -350,9 +359,11 @@ class NovelTranslationController(
         val pauseNext = !workingOnOpen()
         if (pauseNext) stopWork()
         val before = ending.toList()
+        // What the reader sees now. An edit that comes before the retranslation starts wins
+        val asked = edits[run to index] ?: run.block(index).value
         fixes.launch {
             before.joinAll()
-            withContext(worker) { run.retranslate(index) }?.let { failure.value = Failure(index, it) }
+            withContext(worker) { run.retranslate(index, asked) }?.let { failure.value = Failure(index, it) }
         }
         if (pauseNext) startWork(openToo = false)
     }

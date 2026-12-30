@@ -329,7 +329,7 @@ class ReadViewModelTest {
         fixture.translationFactory = NovelTranslationFactory { scope ->
             NovelTranslationController(
                 translator, NoLanguagePacks, store, prefs, flowOf("en"), flowOf(true),
-                engineReady = { true }, onWifi = { null }, scope = scope,
+                engineReady = { true }, onWifi = { null }, readerScope = scope,
             )
         }
         fixture.onLoad = { flowOf(listOf(html("<p>text of ${it.name}</p>"))) }

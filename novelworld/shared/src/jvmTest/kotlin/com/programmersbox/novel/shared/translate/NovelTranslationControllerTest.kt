@@ -154,7 +154,7 @@ class NovelTranslationControllerTest {
         val scope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext.job) + main)
         return NovelTranslationController(
             translator, packs, store, prefs, defaultTarget, nextSwitch,
-            engineReady = { engineFailure?.let { throw it }; engine }, onWifi = { wifi }, scope = scope, worker = worker,
+            engineReady = { engineFailure?.let { throw it }; engine }, onWifi = { wifi }, readerScope = scope, worker = worker,
         )
     }
 
@@ -617,6 +617,70 @@ class NovelTranslationControllerTest {
     }
 
     @Test
+    fun `an edit comes back when the source has served other text`() = onDisk { files ->
+        readBefore(files, "ja", "a")
+        val listed = mapOf("a" to setOf("en"))
+        val error = files.reopened()
+        reader(store = error).also { it.open() }.let { reader ->
+            reader.show(chapter("a", "Error"), null)
+            settle()
+            assertEquals("Error!", reader.text(0))
+            assertEquals(RunStatus.Finished, reader.status.value)
+            assertEquals(listed, error.complete())
+            reader.job.cancelAndJoin()
+        }
+
+        val gate = CompletableDeferred<Unit>()
+        translator.reply = { gate.await(); "$it?" }
+        val store = files.reopened()
+        assertEquals(listed, store.complete())
+        val reader = reader(store = store).also { it.open() }
+        reader.show(chapter("a", "a0", "a1"), null)
+        settle()
+        assertEquals(BlockState.Done("mine", edited = true), reader.block(1).value)
+        // Not edited, so it wasn't kept
+        assertEquals(BlockState.Working, reader.block(0).value)
+        assertEquals(emptyMap(), store.complete())
+        gate.complete(Unit)
+        settle()
+        assertEquals("a0?", reader.text(0))
+        assertEquals(listOf("Error", "a0"), translator.calls)
+        assertEquals(listed, store.complete())
+        assertEquals(listed, files.reopened().complete())
+        assertEquals(1, store.usage.first().chapters)
+        assertFalse("Error" in files.chapter("a").readText())
+    }
+
+    @Test
+    fun `preparing the next chapter with other text keeps its edit`() = onDisk { files ->
+        readBefore(files, "ja", "b")
+        nextSwitch.value = true
+        val reader = reader(store = files.reopened()).also { it.open() }
+        reader.show(chapter("a", "a0")) { chapter("b", "Error") }
+        settle()
+        assertTrue(reader.nextReady.value)
+        reader.show(chapter("b", "b0", "b1"), null)
+        settle()
+        assertEquals(BlockState.Done("mine", edited = true), reader.block(1).value)
+        assertEquals(listOf("a0", "Error", "b0"), translator.calls)
+    }
+
+    @Test
+    fun `retranslating the chapter also drops the edits of text that isn't there`() = onDisk { files ->
+        readBefore(files, "ja", "a")
+        val reader = reader(store = files.reopened()).also { it.open() }
+        reader.show(chapter("a", "Error"), null)
+        settle()
+        assertTrue("mine" in files.chapter("a").readText())
+        reader.retranslateChapter()
+        settle()
+        assertFalse("mine" in files.chapter("a").readText())
+        reader.show(chapter("a", "a0", "a1"), null)
+        settle()
+        assertEquals(listOf("a0!", "a1!"), List(2) { reader.text(it) })
+    }
+
+    @Test
     fun `the default target follows Settings until a title has its own`() = runTest {
         val reader = reader().also { it.open("ja") }
         reader.show(chapter("a", "one"), null)
@@ -777,6 +841,68 @@ class NovelTranslationControllerTest {
         gate.complete(Unit)
         settle()
         assertEquals(listOf("a0", "a1", "b0"), translator.calls.drop(3))
+        assertTrue(reader.nextReady.value)
+    }
+
+    /** A reader of "a" ("a0", "a1") whose translator is busy with the next chapter until [gate], cancelled or not. */
+    private suspend fun TestScope.busyReader(gate: CompletableDeferred<Unit>): NovelTranslationController {
+        translator.reply = {
+            if (it == "b0") withContext(NonCancellable) { gate.await() }
+            "$it${translator.calls.size}"
+        }
+        val reader = onReader()
+        reader.show(chapter("a", "a0", "a1")) { chapter("b", "b0") }
+        settle()
+        assertEquals(listOf("a0", "a1", "b0"), translator.calls)
+        return reader
+    }
+
+    @Test
+    fun `an edit made while a retranslate waits wins`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val reader = busyReader(gate)
+        reader.retranslate(0)
+        settle()
+        reader.edit(0, "x")
+        settle()
+        nextSwitch.value = false
+        gate.complete(Unit)
+        settle()
+        assertEquals(BlockState.Done("x", edited = true), reader.block(0).value)
+        assertEquals(listOf("a0", "a1", "b0"), translator.calls)
+        assertTrue(saved("a")?.blocks.orEmpty().values.contains(SavedBlock("x", edited = true)))
+        assertEquals(RunStatus.Finished, reader.status.value)
+    }
+
+    @Test
+    fun `a retranslate asked right after an edit replaces it`() = runTest {
+        val reader = onReader()
+        reader.show(chapter("a", "a0", "a1"), null)
+        settle()
+        translator.reply = { "$it?" }
+        reader.edit(0, "x")
+        reader.retranslate(0)
+        settle()
+        assertEquals(BlockState.Done("a0?", edited = false), reader.block(0).value)
+        // One edit before and one after: the last one stays
+        reader.edit(1, "x")
+        reader.retranslate(1)
+        reader.edit(1, "y")
+        settle()
+        assertEquals(BlockState.Done("y", edited = true), reader.block(1).value)
+    }
+
+    @Test
+    fun `a retranslate asked twice at once leaves a new text`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val reader = busyReader(gate)
+        repeat(2) { reader.retranslate(0) }
+        gate.complete(Unit)
+        settle()
+        val text = assertNotNull(reader.text(0))
+        assertTrue(text.startsWith("a0") && text != "a01", text)
+        assertTrue(saved("a")?.blocks.orEmpty().values.contains(SavedBlock(text)))
+        assertEquals(RunStatus.Finished, reader.status.value)
         assertTrue(reader.nextReady.value)
     }
 
@@ -1114,7 +1240,7 @@ class NovelTranslationControllerTest {
         remembered()
         val reader = NovelTranslationController(
             translator, packs, store, prefs, defaultTarget, nextSwitch,
-            engineReady = { true }, onWifi = { null }, scope = scope, worker = StandardTestDispatcher(testScheduler),
+            engineReady = { true }, onWifi = { null }, readerScope = scope, worker = StandardTestDispatcher(testScheduler),
         )
         reader.open()
         reader.show(chapter("a", "one"), null)

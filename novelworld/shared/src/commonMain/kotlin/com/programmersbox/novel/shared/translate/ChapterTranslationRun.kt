@@ -19,7 +19,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -86,6 +85,9 @@ class ChapterTranslationRun(
     /** What the store holds. */
     private var saved: SavedChapter? = null
 
+    /** Saved edits of text the chapter doesn't have now. A source may serve something else once, so they stay saved. */
+    private var otherEdits = emptyMap<String, SavedBlock>()
+
     /** The text a block had before [retranslate] made it [BlockState.Working]: saved until the new one is there. */
     private var replacing: Pair<Int, BlockState.Done>? = null
 
@@ -149,22 +151,23 @@ class ChapterTranslationRun(
     /**
      * Translates a block again, dropping its edit, after the block in progress. Returns why it failed, and
      * the block then keeps the translation it had. Null when it worked, and when it did nothing: no such
-     * block, no [run] has shown text yet, or the languages changed meanwhile.
+     * block, no [run] has shown text yet, or the languages or the block changed meanwhile. [asked] is the block's
+     * state when the reader asked for this, so an edit made while this waits stays.
      */
-    suspend fun retranslate(index: Int): RunStatus.Stopped? {
+    suspend fun retranslate(index: Int, asked: BlockState? = block(index).value): RunStatus.Stopped? {
         val block = byIndex[index] ?: return null
         return translating.withLock {
             val (from, to) = writing.withLock { textSource to target }
             if (from == null || to == null) return null
             preparePacksAgain(from, to)?.let { return it }
-            val before = writing.withLock {
+            writing.withLock {
                 // The languages changed meanwhile, so the block is translated again anyway
                 if (textSource != from || target != to) return null
-                states.getValue(index).getAndUpdate { BlockState.Working }
-                    .also { if (it is BlockState.Done) replacing = index to it }
+                if (!states.getValue(index).compareAndSet(asked, BlockState.Working)) return null
+                if (asked is BlockState.Done) replacing = index to asked
             }
             try {
-                translate(block, before, from, to)?.stopped()
+                translate(block, before = asked, from, to)?.stopped()
             } finally {
                 change { replacing = null }
             }
@@ -335,6 +338,8 @@ class ChapterTranslationRun(
             val usable = if (source == null) loaded else loaded?.validFor(source)
             textSource = usable?.source ?: source
             textDetected = usable?.detected == true || source != null && detected
+            val keys = blocks.mapTo(mutableSetOf()) { it.key }
+            otherEdits = usable?.blocks.orEmpty().filter { (key, block) -> block.edited && key !in keys }
             show(usable?.blocks.orEmpty())
         } else if (source != null) {
             use(source, detected)
@@ -372,7 +377,7 @@ class ChapterTranslationRun(
             chapterUrl = chapterUrl,
             source = source,
             target = target,
-            blocks = texts,
+            blocks = otherEdits + texts,
             complete = texts.size == blocks.size,
             detected = textDetected,
         )

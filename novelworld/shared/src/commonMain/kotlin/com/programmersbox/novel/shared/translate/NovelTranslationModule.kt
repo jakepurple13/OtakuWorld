@@ -70,7 +70,7 @@ fun novelTranslationModule(
                 translateNext = novelTranslateNext.asFlow(),
                 engineReady = { koinScope.engineReady() },
                 onWifi = { koinScope.onWifi() },
-                scope = scope,
+                readerScope = scope,
                 beforeOpen = {
                     // A reader that just closed may still be saving the same chapter
                     withTimeoutOrNull(CLOSING_LIMIT) { earlier.filter { it.isCancelled }.joinAll() }
