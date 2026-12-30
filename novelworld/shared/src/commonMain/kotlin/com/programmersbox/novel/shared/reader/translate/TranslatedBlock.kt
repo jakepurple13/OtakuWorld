@@ -213,10 +213,14 @@ internal fun ColumnScope.TranslatedBlock(
                         .drawBehind {
                             if (shared.held() == index) drawRoundRect(heldColor, cornerRadius = CornerRadius(8.dp.toPx()))
                         }
-                        .onHold {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onHold(index)
-                        }
+                        // The press that stops a fling isn't a hold
+                        .onHold(
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onHold(index)
+                            },
+                            skipConsumedDown = true,
+                        )
                         .onRightClick { onHold(index) }
                 }
             )

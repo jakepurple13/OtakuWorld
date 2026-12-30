@@ -63,14 +63,16 @@ fun TranslateAnchor(popover: @Composable () -> Unit, content: @Composable () -> 
 /**
  * Press and hold: [onHold] runs after the long-press timeout and the rest of the press is
  * swallowed, so the button's own click doesn't fire too. A short press is left alone.
+ * With [skipConsumedDown], a press that a parent already took, as a scroll does to stop a fling, never holds.
  */
 @Composable
-fun Modifier.onHold(onHold: (() -> Unit)?): Modifier {
+fun Modifier.onHold(onHold: (() -> Unit)?, skipConsumedDown: Boolean = false): Modifier {
     if (onHold == null) return this
     val hold by rememberUpdatedState(onHold)
-    return pointerInput(Unit) {
+    return pointerInput(skipConsumedDown) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (skipConsumedDown && down.isConsumed) return@awaitEachGesture
             val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 waitForUpOrCancellation(PointerEventPass.Initial)
                 true

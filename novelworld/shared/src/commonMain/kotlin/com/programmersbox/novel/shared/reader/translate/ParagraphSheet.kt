@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
@@ -46,12 +47,18 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -74,63 +81,91 @@ private const val COPIED_SWAP_MILLIS = 150
 
 private const val ORIGINAL = "Original"
 
-/** The paragraph the sheet is about: block [index] of chapter [chapter]. */
-internal data class HeldParagraph(val chapter: Int, val index: Int)
+/** The paragraph the sheet is about: block [index] of the chapter at [chapter] and [url]. */
+internal data class HeldParagraph(val chapter: Int, val url: String, val index: Int)
+
+/** Keeps the sheet through a rotation or a theme change. */
+internal val HeldParagraphSaver = Saver<HeldParagraph?, ArrayList<Any>>(
+    save = { held -> held?.let { arrayListOf(it.chapter, it.url, it.index) } },
+    restore = { (chapter, url, index) -> HeldParagraph(chapter as Int, url as String, index as Int) },
+)
 
 /**
  * The sheet of the [held] paragraph. It goes when the chapter changes, translation turns off or the block isn't
- * translated any more. [held] is read here, so that opening composes nothing of the page.
+ * translated any more, except that a changed draft stays while the block is translated again. After a restore it
+ * waits for the page. [held] is read here, so that opening composes nothing of the page.
  */
 @Composable
 internal fun HeldParagraphSheet(
     held: MutableState<HeldParagraph?>,
     translation: NovelTranslation,
     page: ReaderPage,
-    currentChapter: () -> Int,
+    isOpenChapter: (HeldParagraph) -> Boolean,
+    asDialog: Boolean = platform() == "Desktop",
 ) {
     val paragraph = held.value ?: return
     key(paragraph) {
         val enabled by translation.enabled.collectAsState()
         val state by remember(translation) { translation.block(paragraph.index) }.collectAsState()
         val languages by translation.languages.collectAsState()
+        val editor = rememberSaveable(saver = Editor.Saver) { Editor() }
         val blocks = when (page) {
             is ReaderPage.Blocks -> page.blocks
             is ReaderPage.Plain -> page.paragraphs
             else -> emptyList()
         }
+        val isLoading = page is ReaderPage.Loading || (page is ReaderPage.Plain && page.text.isEmpty())
         val original = blocks.getOrNull(paragraph.index)?.translatableText()
         val done = state as? BlockState.Done
-        if (!enabled || done == null || original == null || paragraph.chapter != currentChapter()) {
-            LaunchedEffect(Unit) { held.value = null }
-        } else {
-            ParagraphSheet(
+        // Saving the draft beats the translation that is on its way
+        val isKept = done != null || (state == BlockState.Working && editor.isChanged)
+        when {
+            !enabled || !isOpenChapter(paragraph) -> LaunchedEffect(Unit) { held.value = null }
+            isLoading -> Unit
+            original == null || !isKept -> LaunchedEffect(Unit) { held.value = null }
+            else -> ParagraphSheet(
                 original = original,
-                translation = done.text,
+                translation = done?.text ?: editor.before.orEmpty(),
                 sourceName = (languages?.source ?: languages?.detected)?.let(::languageName) ?: ORIGINAL,
                 targetName = languages?.let { languageName(it.target ?: it.globalTarget) }.orEmpty(),
                 // The sheet may still be on its way out when the chapter has changed
-                onEdit = { if (paragraph.chapter == currentChapter()) translation.edit(paragraph.index, it) },
-                onRetranslate = { if (paragraph.chapter == currentChapter()) translation.retranslate(paragraph.index) },
+                onEdit = { if (isOpenChapter(paragraph)) translation.edit(paragraph.index, it) },
+                onRetranslate = { if (isOpenChapter(paragraph)) translation.retranslate(paragraph.index) },
                 onDismiss = { held.value = null },
+                asDialog = asDialog,
+                editor = editor,
             )
         }
     }
 }
 
 /** The editor, while it is open: [before] is the text it opened with. */
-private class Editor {
+internal class Editor {
     var before by mutableStateOf<String?>(null)
     var draft by mutableStateOf("")
 
     /** Something was typed that a dismiss from outside would lose. */
     val isChanged get() = before != null && draft != before
+
+    companion object {
+        /** Nothing is saved while the editor is closed. */
+        val Saver = Saver<Editor, ArrayList<String>>(
+            save = { editor -> editor.before?.let { arrayListOf(it, editor.draft) } },
+            restore = { (before, draft) ->
+                Editor().also {
+                    it.before = before
+                    it.draft = draft
+                }
+            },
+        )
+    }
 }
 
 /**
  * A paragraph's original and translation, with copy, edit and retranslate: a bottom sheet, or a dialog [asDialog].
  * While an edit has changes, only Save and Cancel close it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun ParagraphSheet(
     original: String,
@@ -141,9 +176,8 @@ internal fun ParagraphSheet(
     onRetranslate: () -> Unit,
     onDismiss: () -> Unit,
     asDialog: Boolean = platform() == "Desktop",
+    editor: Editor = rememberSaveable(saver = Editor.Saver) { Editor() },
 ) {
-    val editor = remember { Editor() }
-
     // A lambda, not a local function: the compiler names one of those in a way the JVM refuses
     val content: @Composable (close: (then: () -> Unit) -> Unit, modifier: Modifier) -> Unit = { close, modifier ->
         ParagraphContent(original, translation, sourceName, targetName, editor, onEdit, onRetranslate, close, modifier)
@@ -175,7 +209,10 @@ internal fun ParagraphSheet(
                 if (editor.isChanged) scope.launch { sheetState.show() } else onDismiss()
             },
             sheetState = sheetState,
+            // A predictive back that is vetoed leaves the sheet shrunken, so with a draft it must not start
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !editor.isChanged),
         ) {
+            BackHandler(enabled = editor.isChanged) {}
             content(
                 { then ->
                     if (!leaving) {
@@ -250,7 +287,7 @@ private fun ParagraphContent(
                             copy(original)
                             copied = true
                         },
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(48.dp).announced(copied),
                     ) {
                         Icon(
                             if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
@@ -259,7 +296,10 @@ private fun ParagraphContent(
                     }
                 }
                 Quote(original)
-                Label("Translation · $targetName", Modifier.padding(top = 8.dp))
+                Label(
+                    listOf("Translation", targetName).filter { it.isNotEmpty() }.joinToString(" · "),
+                    Modifier.padding(top = 8.dp),
+                )
                 Quote(translation)
             }
         }
@@ -288,7 +328,7 @@ private fun ParagraphContent(
                         copy(translation)
                         copied = true
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).announced(copied),
                 ) {
                     AnimatedContent(
                         targetState = copied,
@@ -324,6 +364,9 @@ private fun Action(description: String, onClick: () -> Unit, modifier: Modifier,
     ) { content() }
 
 private fun Modifier.description(text: String) = semantics { contentDescription = text }
+
+/** A screen reader says the new description while [isNews], without moving to it. */
+private fun Modifier.announced(isNews: Boolean) = if (isNews) semantics { liveRegion = LiveRegionMode.Polite } else this
 
 /** True for a moment after it is set. */
 @Composable

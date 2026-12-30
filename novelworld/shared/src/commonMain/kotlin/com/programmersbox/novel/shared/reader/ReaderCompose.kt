@@ -106,6 +106,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.novel.shared.reader.translate.HeldParagraph
+import com.programmersbox.novel.shared.reader.translate.HeldParagraphSaver
 import com.programmersbox.novel.shared.reader.translate.HeldParagraphSheet
 import com.programmersbox.novel.shared.reader.translate.TranslateToggle
 import com.programmersbox.novel.shared.reader.translate.onChipAction
@@ -467,7 +468,7 @@ internal fun ReaderChapters(
     translation: NovelTranslation? = viewModel.translation,
     translationShow: NovelShow = NovelShow.Translation,
 ) {
-    val held = remember(translation) { mutableStateOf<HeldParagraph?>(null) }
+    val held = rememberSaveable(translation, stateSaver = HeldParagraphSaver) { mutableStateOf<HeldParagraph?>(null) }
     AnimatedContent(
         targetState = viewModel.currentChapter,
         transitionSpec = {
@@ -587,7 +588,9 @@ internal fun ReaderChapters(
                         show = translationShow,
                         anchor = anchor,
                         onHold = { index ->
-                            if (chapter == viewModel.currentChapter) held.value = HeldParagraph(chapter, index)
+                            if (chapter == viewModel.currentChapter) {
+                                held.value = HeldParagraph(chapter, viewModel.currentChapterModel?.url.orEmpty(), index)
+                            }
                         },
                         held = { held.value?.takeIf { it.chapter == chapter }?.index },
                         isLive = { chapter == viewModel.currentChapter },
@@ -651,7 +654,13 @@ internal fun ReaderChapters(
         }
     }
     if (translation != null) {
-        HeldParagraphSheet(held, translation, livePage, currentChapter = { viewModel.currentChapter })
+        HeldParagraphSheet(
+            held = held,
+            translation = translation,
+            page = livePage,
+            // By address too: after the process died, the same place can hold another chapter
+            isOpenChapter = { it.chapter == viewModel.currentChapter && it.url == viewModel.currentChapterModel?.url.orEmpty() },
+        )
     }
 }
 

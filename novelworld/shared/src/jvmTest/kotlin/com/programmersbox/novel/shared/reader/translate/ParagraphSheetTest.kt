@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -26,6 +28,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -56,6 +59,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
@@ -64,6 +68,8 @@ import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.novel.shared.reader.ReadViewModel
 import com.programmersbox.novel.shared.reader.ReadViewModelFixture
+import com.programmersbox.novel.shared.reader.ReaderPage
+import com.programmersbox.novel.shared.reader.html.ChapterBlock
 import com.programmersbox.novel.shared.reader.ReaderChapters
 import com.programmersbox.novel.shared.reader.html
 import com.programmersbox.novel.shared.reader.rememberReaderPage
@@ -84,6 +90,8 @@ class ParagraphSheetTest {
     private val opened = mutableListOf<String>()
     private val copied = mutableListOf<String>()
     private val haptics = mutableListOf<HapticFeedbackType>()
+    private var registry by mutableStateOf(SaveableStateRegistry(null) { true })
+    private var isShown by mutableStateOf(true)
     private var toggles = 0
     private var options = 0
 
@@ -91,6 +99,7 @@ class ParagraphSheetTest {
     fun tearDown() = fixture.close()
 
     private val chapter = html((0 until 40).joinToString("") { "<p>Original $it.</p>" })
+    private val blocks = (0 until 40).map { ChapterBlock.Paragraph(AnnotatedString("Original $it.")) }
 
     private fun done(index: Int, text: String = "Translated $index.") {
         translation.block(index).value = BlockState.Done(text, edited = false)
@@ -101,7 +110,8 @@ class ParagraphSheetTest {
         fixture.onLoad = { flowOf(listOf(content)) }
         vm = fixture.viewModel(2)
         setContent {
-            CompositionLocalProvider(
+            if (isShown) CompositionLocalProvider(
+                LocalSaveableStateRegistry provides registry,
                 LocalReducedMotionOverride provides true,
                 LocalUriHandler provides object : UriHandler {
                     override fun openUri(uri: String) {
@@ -528,6 +538,207 @@ class ParagraphSheetTest {
             button("Edit translation").performClick()
             button("Save translation").assertIsDisplayed()
             button("Cancel editing").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `a finger that stops a fling and rests doesn't open it`() = runComposeUiTest {
+        (0 until 40).forEach { done(it) }
+        show()
+        val reader = onNodeWithTag("reader")
+        fun top() = block("Translated 20.").getUnclippedBoundsInRoot().top
+        mainClock.autoAdvance = false
+        reader.performTouchInput { swipeUp(startY = 500f, endY = 300f, durationMillis = 60) }
+        mainClock.advanceTimeByFrame()
+        val early = top()
+        mainClock.advanceTimeByFrame()
+        assertTrue(top() < early, "It isn't flinging")
+        reader.performTouchInput { down(center) }
+        mainClock.advanceTimeBy(1_500)
+        reader.performTouchInput { up() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(0, sheets())
+        assertEquals(emptyList(), haptics)
+        // At rest it works again
+        reader.performTouchInput { longClick() }
+        waitForIdle()
+        assertEquals(1, sheets())
+    }
+
+    /** As a rotation does: save, throw the page away, and compose it again. StateRestorationTester can't on desktop. */
+    private fun ComposeUiTest.restore() {
+        val saved = runOnIdle { registry.performSave() }
+        isShown = false
+        waitForIdle()
+        registry = SaveableStateRegistry(saved) { true }
+        isShown = true
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.draft() =
+        button("Translation").fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    @Test
+    fun `the sheet and a draft survive a restore`() = runComposeUiTest {
+        done(3)
+        show()
+        hold("Translated 3.")
+        restore()
+        assertEquals(1, sheets())
+        button("Edit translation").performClick()
+        button("Translation").performTextReplacement("Half")
+        restore()
+        assertEquals(1, sheets())
+        assertEquals("Half", draft())
+        button("Save translation").performClick()
+        waitForIdle()
+        assertEquals(listOf("edit 3 Half"), translation.calls)
+    }
+
+    @Test
+    fun `after a restore it waits for the page`() = runComposeUiTest {
+        done(3)
+        var page by mutableStateOf<ReaderPage>(ReaderPage.Blocks(blocks, emptyMap()))
+        val held = mutableStateOf<HeldParagraph?>(null)
+        setContent {
+            MaterialTheme { HeldParagraphSheet(held, translation, page, isOpenChapter = { true }) }
+        }
+        held.value = HeldParagraph(chapter = 0, url = "a", index = 3)
+        waitForIdle()
+        button("Edit translation").performClick()
+        button("Translation").performTextReplacement("Half")
+        listOf(ReaderPage.Loading, ReaderPage.Plain("")).forEach {
+            page = it
+            waitForIdle()
+            assertEquals(HeldParagraph(0, "a", 3), held.value)
+        }
+        page = ReaderPage.Blocks(blocks, emptyMap())
+        waitForIdle()
+        assertEquals("Half", draft())
+        // A page without that paragraph closes it
+        page = ReaderPage.Blocks(blocks.take(2), emptyMap())
+        waitForIdle()
+        assertEquals(null, held.value)
+    }
+
+    @Test
+    fun `a restore into another chapter closes it`() = runComposeUiTest {
+        done(3)
+        show()
+        hold("Translated 3.")
+        button("Edit translation").performClick()
+        button("Translation").performTextReplacement("Half")
+        // As after the process died: the reader opens on another chapter than the one in the saved state
+        runOnIdle { vm.currentChapter = 1 }
+        restore()
+        assertEquals(0, sheets())
+        assertEquals(emptyList(), translation.calls)
+    }
+
+    private fun ComposeUiTest.type(text: String) {
+        button("Edit translation").performClick()
+        button("Translation").performTextReplacement(text)
+    }
+
+    @Test
+    fun `a retranslation doesn't take a draft away`() = runComposeUiTest {
+        done(3)
+        show()
+        hold("Translated 3.")
+        type("Half")
+        translation.block(3).value = BlockState.Working
+        waitForIdle()
+        assertEquals("Half", draft())
+        done(3, "Newer.")
+        waitForIdle()
+        assertEquals("Half", draft())
+        translation.block(3).value = BlockState.Working
+        waitForIdle()
+        button("Save translation").performClick()
+        waitForIdle()
+        assertEquals(listOf("edit 3 Half"), translation.calls)
+        assertEquals(0, sheets())
+    }
+
+    @Test
+    fun `an untouched editor closes when its block is translated again`() = runComposeUiTest {
+        done(3)
+        show()
+        hold("Translated 3.")
+        button("Edit translation").performClick()
+        translation.block(3).value = BlockState.Working
+        waitForIdle()
+        assertEquals(0, sheets())
+    }
+
+    @Test
+    fun `translation off or another chapter closes a draft too`() = listOf(false, true).forEach { otherChapter ->
+        runComposeUiTest {
+            translation.enabled.value = true
+            done(3)
+            show()
+            hold("Translated 3.")
+            type("Half")
+            runOnIdle { if (otherChapter) vm.currentChapter = 1 else translation.enabled.value = false }
+            waitForIdle()
+            assertEquals(0, sheets())
+        }
+    }
+
+    @Test
+    fun `an edit doesn't reach a chapter that came while the sheet slid away`() = runComposeUiTest {
+        done(3)
+        var open by mutableStateOf(true)
+        val held = mutableStateOf<HeldParagraph?>(HeldParagraph(chapter = 0, url = "a", index = 3))
+        setContent {
+            MaterialTheme {
+                HeldParagraphSheet(
+                    held, translation, ReaderPage.Blocks(blocks, emptyMap()),
+                    isOpenChapter = { open },
+                    asDialog = false,
+                )
+            }
+        }
+        waitForIdle()
+        type("Half")
+        mainClock.autoAdvance = false
+        button("Save translation").performClick()
+        mainClock.advanceTimeByFrame()
+        assertEquals(1, sheets())
+        open = false
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(0, sheets())
+        assertEquals(null, held.value)
+        assertEquals(emptyList(), translation.calls)
+    }
+
+    @Test
+    fun `an unknown target leaves no separator behind`() = runComposeUiTest {
+        setContent {
+            MaterialTheme { ParagraphSheet("A", "B", "Original", "", onEdit = {}, onRetranslate = {}, onDismiss = {}) }
+        }
+        onNodeWithText("Translation").assertExists()
+    }
+
+    @Test
+    fun `a screen reader hears that it was copied`() = runComposeUiTest {
+        done(3)
+        show()
+        hold("Translated 3.")
+        fun announced() = onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        listOf("Copy the translation", "Copy the original").forEach {
+            mainClock.autoAdvance = false
+            assertEquals(emptyList(), announced())
+            button(it).performClick()
+            mainClock.advanceTimeBy(300)
+            assertEquals(listOf("Copied"), announced())
+            mainClock.autoAdvance = true
+            waitForIdle()
+            mainClock.advanceTimeBy(3_000)
         }
     }
 }
