@@ -1,6 +1,7 @@
 package com.programmersbox.sharedcomponents.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
@@ -31,12 +32,19 @@ fun HideNavBarWhileOnScreen() {
  * STARTED until its transition settles, and the container transform draws in the shared-element
  * overlay above the nav bar. Waiting for RESUMED let the nav reappear over the screen when the
  * transform landed, then slide away. Hiding from STARTED slides it out as the transform begins.
+ *
+ * The screen that takes this one's place may start before this one stops, as when the activity is
+ * replaced. The nav stays hidden then if that screen hides it too.
  */
 @Composable
 fun HideNavBarFromTransitionStart() {
     val changingSettingsRepository: ChangingSettingsRepository = koinInject()
+    val screen = remember { Any() }
     LifecycleStartEffect(Unit) {
+        changingSettingsRepository.navBarHiddenBy = screen
         changingSettingsRepository.showNavBar.tryEmit(false)
-        onStopOrDispose { changingSettingsRepository.showNavBar.tryEmit(true) }
+        onStopOrDispose {
+            if (changingSettingsRepository.navBarHiddenBy === screen) changingSettingsRepository.showNavBar.tryEmit(true)
+        }
     }
 }

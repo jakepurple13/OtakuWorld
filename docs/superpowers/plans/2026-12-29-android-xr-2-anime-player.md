@@ -439,7 +439,7 @@ Keep the button: FSR and Anime4K both work, and their output differs from Off an
 - Once, moving to Full Space with FSR playing ended in "Playback failed: Unexpected runtime error". It didn't come back in ten more tries. The cause is unknown.
 - With upscaling on, a paused picture keeps its old size after the window is resized, until Play. That is the price of the fix for the frozen paused player.
 - After the system closes the activity in the background and brings it back, the episode panel is gone. The episode plays on return instead of staying paused.
-- After the app's task is cleared with an episode open, the navigation rail can show beside the player.
+- After the app's task is cleared with an episode open, the player opens again in Home Space.
 - Closing a menu with a click on the control bar can leave a "0:00" bubble on the seek bar until the pointer moves over the window.
 - A local file opened in `VideoPlayerActivity` over an open episode gets a window as low as the control bar.
 - With an error showing, a long title is cut although there is still some room.
