@@ -212,6 +212,7 @@ class DetailsPanesTest {
             downloadStates = emptyMap(),
             translationStates = emptyMap(),
             canTranslate = false,
+            showTranslationStatus = false,
             tldr = TldrUi(
                 available = false, state = AiTextState.Idle, translating = false, translated = false, onShow = {}, onHide = {},
             ),

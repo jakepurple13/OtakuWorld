@@ -1,5 +1,7 @@
 package com.programmersbox.manga.pagetranslate
 
+import com.programmersbox.kmpuiviews.translation.normalizeLang
+import com.programmersbox.kmpuiviews.translation.primaryLang
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.outsideBalloon

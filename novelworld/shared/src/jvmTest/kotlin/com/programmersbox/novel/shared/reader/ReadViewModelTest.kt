@@ -2,10 +2,25 @@ package com.programmersbox.novel.shared.reader
 
 import androidx.compose.runtime.snapshots.Snapshot
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.favoritesdatabase.IncognitoSource
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
+import com.programmersbox.novel.shared.novelSharedModule
 import com.programmersbox.novel.shared.reader.html.ChapterBlock
 import com.programmersbox.novel.shared.reader.html.plainText
+import com.programmersbox.novel.shared.translate.BlockState
+import com.programmersbox.novel.shared.translate.DiskNovelTitlePrefs
+import com.programmersbox.novel.shared.translate.DiskNovelTranslationStore
+import com.programmersbox.novel.shared.translate.MemoryNovelTranslationStore
+import com.programmersbox.novel.shared.translate.NovelTitleLanguages
+import com.programmersbox.novel.shared.translate.NovelTitlePrefs
+import com.programmersbox.novel.shared.translate.NovelTranslation
+import com.programmersbox.novel.shared.translate.NovelTranslationController
+import com.programmersbox.novel.shared.translate.NovelTranslationFactory
+import com.programmersbox.novel.shared.translate.NovelTranslationStore
+import com.programmersbox.novel.shared.translate.RunStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +39,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.koin.core.parameter.parametersOf
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import java.nio.file.Files
+import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -265,6 +284,218 @@ class ReadViewModelTest {
             assertEquals(ChapterContent.Plain(folder.resolve("1.txt").path), vm.content)
         } finally {
             folder.deleteRecursively()
+        }
+    }
+
+    /** Adds "!" to every text. A text in [held] never finishes. */
+    private class Translator : TranslationHandler {
+        val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val held: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+        @Volatile
+        var cancelled = 0
+
+        override suspend fun translate(text: String, source: String, target: String): String {
+            calls += text
+            if (text in held) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled++
+                }
+            }
+            return "$text!"
+        }
+
+        override suspend fun detectLanguage(text: String) = "ja"
+        override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) = Unit
+        override suspend fun translate(textToTranslate: String) = textToTranslate
+        override fun clear() = Unit
+    }
+
+    private val translator = Translator()
+    private val translations = MemoryNovelTranslationStore()
+
+    /** Every title is on, except in incognito, whose languages aren't read from here. */
+    private val titles = object : NovelTitlePrefs {
+        override suspend fun get(itemUrl: String) = NovelTitleLanguages(enabled = true, source = "ja", target = "en")
+        override suspend fun set(itemUrl: String, value: NovelTitleLanguages) = Unit
+        override fun observe(itemUrl: String) = flowOf(null)
+        override suspend fun recentTargets() = emptyList<String>()
+        override suspend fun addRecentTarget(code: String) = Unit
+    }
+
+    private fun translating(store: NovelTranslationStore = translations, prefs: NovelTitlePrefs = titles) {
+        fixture.translationFactory = NovelTranslationFactory { scope ->
+            NovelTranslationController(
+                translator, NoLanguagePacks, store, prefs, flowOf("en"), flowOf(true),
+                engineReady = { true }, onWifi = { null }, readerScope = scope,
+            )
+        }
+        fixture.onLoad = { flowOf(listOf(html("<p>text of ${it.name}</p>"))) }
+    }
+
+    private fun NovelTranslation.text(index: Int) = (block(index).value as? BlockState.Done)?.text
+
+    @Test
+    fun `translation is null without a factory`() = onMain {
+        assertNull(fixture.viewModel().translation)
+        fixture.translationFactory = NovelTranslationFactory { null }
+        assertNull(fixture.viewModel().translation)
+    }
+
+    @Test
+    fun `the app's module gives the reader a translation only where one is bound`() = onMain {
+        translating()
+        val factory = assertNotNull(fixture.translationFactory)
+        for (bound in listOf(false, true)) {
+            val application = koinApplication {
+                modules(novelSharedModule(), fixture.dependencies(), module { if (bound) single { factory } })
+            }
+            try {
+                val vm = application.koin.get<ReadViewModel> { parametersOf(ReadViewModel.NovelReader("Title", downloaded = false)) }
+                fixture.keep(vm)
+                assertEquals("Title", vm.title)
+                assertEquals(bound, vm.translation != null)
+            } finally {
+                application.close()
+            }
+        }
+    }
+
+    @Test
+    fun `the next chapter loaded for translation is not marked read`() = onMain {
+        translating()
+        val loaded = Collections.synchronizedList(mutableListOf<String>())
+        val load = fixture.onLoad
+        fixture.onLoad = { loaded += it.name; load(it) }
+        val vm = fixture.viewModel(chapter = 1)
+        val translation = assertNotNull(vm.translation)
+        awaitCondition { translation.nextReady.value }
+
+        // Newest first: the one after "Chapter 2" is at index 0
+        assertEquals(listOf("Chapter 2", "Chapter 3"), loaded.toList())
+        assertEquals("text of Chapter 2!", translation.text(0))
+        assertEquals("Chapter 2!", translation.chapterTitle.value)
+        assertEquals(1, vm.currentChapter)
+        assertEquals("text of Chapter 2", vm.blocks.plainText())
+        assertEquals(emptyList(), fixture.dao.getAllChaptersSync())
+
+        // Reading it does
+        vm.addChapterToWatched(0) {}
+        awaitCondition { translation.text(0) == "text of Chapter 3!" }
+        awaitCondition { runBlocking { fixture.dao.getAllChaptersSync() }.size == 1 }
+    }
+
+    @Test
+    fun `a next chapter that fails to load for translation shows no error`() = onMain {
+        translating()
+        val load = fixture.onLoad
+        var tried = false
+        fixture.onLoad = { if (it.name == "Chapter 3") { tried = true; throw NoClassDefFoundError("gone") } else load(it) }
+        val vm = fixture.viewModel(chapter = 1)
+        awaitCondition { tried }
+        delay(100)
+        assertNull(vm.loadError)
+        assertEquals(RunStatus.Finished, vm.translation?.status?.value)
+        assertEquals(false, vm.translation?.nextReady?.value)
+    }
+
+    @Test
+    fun `a chapter that is loading or failed shows no translation`() = onMain {
+        translating()
+        val vm = fixture.viewModel()
+        val translation = assertNotNull(vm.translation)
+        awaitCondition { translation.text(0) != null }
+        fixture.onLoad = { flow { error("no") } }
+        vm.refresh()
+        awaitCondition { vm.loadError != null }
+        assertNull(translation.block(0).value)
+        assertNull(translation.status.value)
+        assertTrue(translation.enabled.value)
+    }
+
+    @Test
+    fun `leaving the reader cancels translation`() = onMain {
+        translating()
+        translator.held += "text of Chapter 3"
+        fixture.viewModel()
+        awaitCondition { "text of Chapter 3" in translator.calls }
+        withContext(Dispatchers.IO) { fixture.leave() }
+        assertEquals(1, translator.cancelled)
+        val calls = translator.calls.size
+        delay(100)
+        assertEquals(calls, translator.calls.size)
+    }
+
+    @Test
+    fun `the recap still gets the original text`() = onMain {
+        translating()
+        val vm = fixture.viewModel()
+        val translation = assertNotNull(vm.translation)
+        awaitCondition { translation.text(0) != null }
+        vm.requestRecap(0)
+        awaitCondition { vm.recaps.stateFor(fixture.chapters[0].url).value is AiTextState.Done }
+        assertEquals(listOf<Any?>("text of Chapter 2"), fixture.aiText.inputsFor<AiFeature.Recap>())
+    }
+
+    @Test
+    fun `incognito turned on in an open reader keeps what follows off the disk`() = onMain {
+        val dir = Files.createTempDirectory("novel-incognito-later").toFile()
+        val disk = DiskNovelTranslationStore(dir.path)
+        val prefs = DiskNovelTitlePrefs("${dir.path}/titles.json")
+        prefs.set("https://site.example/novel", NovelTitleLanguages(enabled = true, source = "ja", target = "en"))
+        translating(disk, prefs)
+        fixture.onLoad = { flowOf(listOf(html("<p>text of ${it.name}</p><p>end of ${it.name}</p>"))) }
+        fun files() = dir.walk().filter { it.isFile }.associate { it.path to it.readText() }
+        translator.held += "end of Chapter 3"
+        try {
+            val vm = fixture.viewModel(chapter = 1)
+            val translation = assertNotNull(vm.translation)
+            // The next chapter is half done, and its last save is still to come
+            awaitCondition { "end of Chapter 3" in translator.calls }
+            awaitCondition { files().values.any { "Chapter 3!" in it } }
+            val before = files()
+
+            val incognito = IncognitoSource(source = "Novels", name = "Novels", isIncognito = true)
+            fixture.dao.insertIncognitoSource(incognito)
+            translator.held.clear()
+            vm.addChapterToWatched(0) {}
+            awaitCondition { translation.text(1) == "end of Chapter 3!" && translation.status.value == RunStatus.Finished }
+            translation.edit(0, "mine")
+            translation.setLanguages("ja", "es", remember = true)
+            awaitCondition { translation.languages.value?.target == "es" && translation.status.value == RunStatus.Finished }
+            translation.toggle()
+            delay(100)
+            assertEquals(before, files())
+
+            // And back: what was picked and written in incognito stays there
+            fixture.dao.deleteIncognitoSource("Novels")
+            vm.refresh()
+            awaitCondition { translation.text(1) == "end of Chapter 3!" && translation.status.value == RunStatus.Finished }
+            assertEquals("text of Chapter 3!", translation.text(0))
+            assertEquals("en", translation.languages.value?.target)
+            awaitCondition { files().values.any { "end of Chapter 3!" in it } }
+            withContext(Dispatchers.IO) { fixture.leave() }
+            assertTrue(files().values.none { "mine" in it })
+            assertEquals("en", prefs.get("https://site.example/novel")?.target)
+        } finally {
+            withContext(Dispatchers.IO) { fixture.leave() }
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an incognito source or title opens without saved languages`() = onMain {
+        for (marked in listOf("Novels", "https://site.example/novel")) {
+            translating()
+            fixture.dao.insertIncognitoSource(IncognitoSource(source = marked, name = marked, isIncognito = true))
+            val vm = fixture.viewModel()
+            val translation = assertNotNull(vm.translation)
+            awaitCondition { translation.languages.value != null }
+            assertEquals(false, translation.enabled.value)
+            withContext(Dispatchers.IO) { fixture.close() }
+            fixture = ReadViewModelFixture()
         }
     }
 }

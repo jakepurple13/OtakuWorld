@@ -1,22 +1,17 @@
-package com.programmersbox.desktop
+package com.programmersbox.kmpuiviews.translation.bergamot
 
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownload
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloadError
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloads
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotInstallDeleted
-import com.programmersbox.kmpuiviews.translation.bergamot.BergamotNoRoute
-import com.programmersbox.manga.pagetranslate.LanguagePacks
-import com.programmersbox.manga.pagetranslate.TranslatorPack
-import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.TranslatorPackUnavailable
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The offline translator's library and models as page translation's pack step. Only while
- * Bergamot is the engine: Ollama and Custom have nothing to download. Not part of the reader's
- * To-list pack check ([missingOf] is empty).
+ * The offline translator's library and models as desktop's language packs. Only while Bergamot is
+ * the engine: Ollama and Custom have nothing to download. Not part of the To list's pack check
+ * ([missingOf] is empty).
  */
 class BergamotLanguagePacks internal constructor(
     private val engineKind: suspend () -> EngineKind,

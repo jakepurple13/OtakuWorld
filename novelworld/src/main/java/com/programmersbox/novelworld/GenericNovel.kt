@@ -2,11 +2,14 @@ package com.programmersbox.novelworld
 
 import android.app.PendingIntent
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
@@ -17,9 +20,11 @@ import com.programmersbox.lnreader.lnReaderModule
 import com.programmersbox.novel.shared.ChapterHolder
 import com.programmersbox.novel.shared.GenericSharedNovel
 import com.programmersbox.novel.shared.novelSharedModule
+import com.programmersbox.novel.shared.translate.novelTranslationModule
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 
@@ -32,6 +37,22 @@ val appModule = module {
 
     includes(novelSharedModule())
     includes(lnReaderModule)
+    // noFirebase has no translator: isAvailable is false there, so the reader can't translate.
+    includes(
+        novelTranslationModule(
+            dir = { androidContext().noBackupFilesDir.absolutePath },
+            available = { get<TranslationModelHandler>().isAvailable },
+            onWifi = { androidContext().isOnWifi() },
+        )
+    )
+}
+
+/** Null when it can't be told. */
+private fun Context.isOnWifi(): Boolean? {
+    val connectivity = getSystemService(ConnectivityManager::class.java) ?: return null
+    return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        ?: false
 }
 
 class GenericNovel(

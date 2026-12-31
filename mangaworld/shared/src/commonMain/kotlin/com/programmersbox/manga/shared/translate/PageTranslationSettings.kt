@@ -48,6 +48,7 @@ import androidx.lifecycle.viewModelScope
 import com.programmersbox.kmpuiviews.isRunning
 import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
 import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
+import com.programmersbox.kmpuiviews.translation.fileSize
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelGroup
@@ -55,7 +56,6 @@ import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import com.programmersbox.manga.shared.reader.translate.Lemon
 import com.programmersbox.manga.shared.reader.translate.OnLemon
-import com.programmersbox.manga.shared.reader.translate.fileSize
 import com.programmersbox.manga.shared.reader.translate.throttled
 import com.programmersbox.manga.shared.translate.readers.UserReadersState
 import com.programmersbox.manga.shared.translate.readers.UserReadersViewModel

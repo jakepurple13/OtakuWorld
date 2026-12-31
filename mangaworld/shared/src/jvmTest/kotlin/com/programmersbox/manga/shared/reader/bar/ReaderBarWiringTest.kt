@@ -18,11 +18,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.runComposeUiTest
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.kmpuiviews.presentation.components.translate.TRANSLATE_BUTTON_TAG
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.manga.shared.reader.ReaderFloatingBarSlot
 import com.programmersbox.manga.shared.reader.ReaderTopBar
 import com.programmersbox.manga.shared.reader.ReaderTopBarSlot
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_BUTTON_TAG
 import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
 import kotlin.test.Test

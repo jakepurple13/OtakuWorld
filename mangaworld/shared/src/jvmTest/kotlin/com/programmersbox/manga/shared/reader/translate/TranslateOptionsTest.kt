@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.reader.translate
 
+import com.programmersbox.kmpuiviews.translation.languageName
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.readers.FromRow

@@ -507,6 +507,7 @@ private fun DetailContent(
 
     val tldrAvailable by details.tldrAvailable.collectAsStateWithLifecycle()
     val canTranslate by details.canTranslate.collectAsStateWithLifecycle()
+    val showTranslationStatus by details.showTranslationStatus.collectAsStateWithLifecycle()
     val tldrState by details.tldr.collectAsStateWithLifecycle()
     val tldrTranslating by details.tldrTranslating.collectAsStateWithLifecycle()
     val tldrTranslated by details.tldrTranslated.collectAsStateWithLifecycle()
@@ -572,6 +573,7 @@ private fun DetailContent(
                     downloadStates = details.downloadStates,
                     translationStates = details.translationStates,
                     canTranslate = canTranslate,
+                    showTranslationStatus = showTranslationStatus,
                     tldr = tldr,
                     moods = moodUi,
                 )
@@ -597,6 +599,7 @@ private fun DetailContent(
                     downloadStates = details.downloadStates,
                     translationStates = details.translationStates,
                     canTranslate = canTranslate,
+                    showTranslationStatus = showTranslationStatus,
                     tldr = tldr,
                     moods = moodUi,
                 )
@@ -854,6 +857,7 @@ fun ChapterItem(
     downloadUiState: ChapterDownloadUiState = ChapterDownloadUiState.None,
     translationUiState: ChapterTranslationUiState = ChapterTranslationUiState.None,
     canTranslate: Boolean = false,
+    showTranslationStatus: Boolean = canTranslate,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
@@ -882,9 +886,9 @@ fun ChapterItem(
     }
 
     val dismissState = rememberSwipeToDismissBoxState()
-    // Apps without chapter translation skip the flash and the animated slot entirely
-    val finishFlash = if (canTranslate) rememberTranslationFinishFlash(translationUiState) else Color.Transparent
-    val translationStatusLine = if (canTranslate) translationUiState.statusLine() else null
+    // Apps that show no translation status skip the flash and the animated slot entirely
+    val finishFlash = if (showTranslationStatus) rememberTranslationFinishFlash(translationUiState) else Color.Transparent
+    val translationStatusLine = if (showTranslationStatus) translationUiState.statusLine() else null
     // Desktop right-click entries; none without chapter translation, so the menu stays as before
     val tabMenuEntries = remember(c, detailsActions, canTranslate) {
         if (!canTranslate) emptyList()
@@ -994,7 +998,7 @@ fun ChapterItem(
                             ChapterDownloadUiState.None -> {}
                         }
                     }
-                    if (canTranslate) ChapterTrailingStatus(translationUiState, download = downloadIndicator)
+                    if (showTranslationStatus) ChapterTrailingStatus(translationUiState, download = downloadIndicator)
                     else downloadIndicator()
                     AnimatedVisibility(
                         visible = !selectionMode,
