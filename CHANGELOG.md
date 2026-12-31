@@ -129,6 +129,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   episodes are on a panel beside it. Choose a small, medium, or large screen. Your room gets darker
   while an episode plays; **Settings › Appearance › Dim the room while watching** turns that off.
   You can change between Home Space and Full Space while you watch
+  ([#2854](https://github.com/jakepurple13/OtakuWorld/pull/2854))
 - **Pick your AI model:** **Settings › Integrations › AI** now offers **Gemini Nano** (on phones
   that have it), **Qwen3** (977 MB), **Qwen3 Light** (343 MB), and **Your own model** (a
   `.litertlm` file). The app downloads the Qwen3 models, over Wi-Fi unless you allow mobile data.
