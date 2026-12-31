@@ -435,7 +435,7 @@ Keep the button: FSR and Anime4K both work, and their output differs from Off an
 
 **Found in the walkthrough**
 
-- A move between the spaces ends in "Playback failed: Unexpected runtime error" when the upscaling pipeline holds on to its surface for longer than 5 seconds. It was 2 seconds, Media3's own limit, which a busy emulator could pass. The app stands still while it waits.
+- A move between the spaces ends in "Playback failed: Unexpected runtime error" when the upscaling pipeline holds on to its surface for longer than 4 seconds. It was 2 seconds, Media3's own limit, which a busy emulator could pass. The app stands still while it waits.
 - When that error comes in Home Space, it can go back two pages instead of one.
 - With upscaling on, a paused picture keeps its old size after the window is resized, until Play. That is the price of the fix for the frozen paused player.
 - After the app's task is cleared with an episode open, the player opens again in Home Space.

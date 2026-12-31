@@ -274,13 +274,15 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     var staysPaused by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) {
-            staysPaused = spatialPlayer != null
+            val appLifecycle = (activity as? LifecycleOwner)?.lifecycle
+            // False when only another screen, such as the subtitle settings, covers the player
+            val appIsAway = appLifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true
+            staysPaused = spatialPlayer != null && appIsAway
             viewModel.keepsEpisode = spatialPlayer != null && navController.isShowing(videoScreen)
             // Home or screen off: nothing is on screen to control playback, so don't keep playing.
             viewModel.exoPlayer?.pause()
             resetOrientationAndBrightness()
-            val appLifecycle = (activity as? LifecycleOwner)?.lifecycle
-            viewModel.originalVolume.stop(appIsAway = appLifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true)
+            viewModel.originalVolume.stop(appIsAway)
         }
     }
 

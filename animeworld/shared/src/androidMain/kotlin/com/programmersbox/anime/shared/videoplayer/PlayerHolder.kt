@@ -101,7 +101,7 @@ class PlayerHolder(private val session: PlaybackSession, private val build: (Pla
     }
 }
 
-private const val DetachSurfaceTimeoutMs = 5_000L
+private const val DetachSurfaceTimeoutMs = 4_000L
 
 /**
  * Builds and prepares the player for [request]. For upscaling, [upscalingApplier] sets the effects before prepare(),
@@ -116,7 +116,8 @@ internal fun buildExoPlayer(
     upscalingApplier: UpscalingApplier,
 ): ExoPlayer = ExoPlayer.Builder(context)
     .apply { if (request.upscaling != Upscaling.Off) setRenderersFactory(RedrawableRenderersFactory(context)) }
-    // Longer than the upscaling pipeline may take to let go of a surface. Media3's 2 seconds would end playback.
+    // Longer than the upscaling pipeline may take to let go of a surface. Media3's 2 seconds would end playback,
+    // and from 5 seconds on Android may report the app as not responding.
     .setDetachSurfaceTimeoutMs(DetachSurfaceTimeoutMs)
     .setHandleAudioBecomingNoisy(true)
     .setAudioAttributes(
