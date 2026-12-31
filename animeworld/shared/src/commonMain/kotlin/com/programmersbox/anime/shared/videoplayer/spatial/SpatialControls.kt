@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -143,33 +144,44 @@ private fun ButtonRow(
     }
 }
 
+/** What shows after the title takes the room the title leaves, and at least half of the row if it needs that. */
 @Composable
 private fun TitleRow(title: String, buffering: Int?, error: String?) {
-    Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+    Layout(
+        content = {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 16.dp),
+            )
+            when {
+                error != null -> ErrorText(error)
+                buffering != null -> BufferingText(buffering)
+            }
+        },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).padding(end = 16.dp),
-        )
-        when {
-            error != null -> ErrorText(error, Modifier.weight(1f, fill = false))
-            buffering != null -> BufferingText(buffering)
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val titleWidth = measurables.first().maxIntrinsicWidth(constraints.maxHeight)
+        val status = measurables.getOrNull(1)
+            ?.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = maxOf(width - titleWidth, width / 2)))
+        val shownTitle = measurables.first()
+            .measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = width - (status?.width ?: 0)))
+        val height = maxOf(shownTitle.height, status?.height ?: 0)
+        layout(width, height) {
+            shownTitle.placeRelative(0, (height - shownTitle.height) / 2)
+            status?.placeRelative(width - status.width, (height - status.height) / 2)
         }
     }
 }
 
 @Composable
-private fun ErrorText(error: String, modifier: Modifier = Modifier) {
+private fun ErrorText(error: String) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
     ) {
         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
         Text(

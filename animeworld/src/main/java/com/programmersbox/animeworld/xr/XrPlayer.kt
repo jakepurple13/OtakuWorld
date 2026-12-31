@@ -122,7 +122,7 @@ private val MenuRaised = 102.dp
 @Composable
 fun ProvideXrPlayer(content: @Composable () -> Unit) {
     val inFullSpace = LocalXrScene.current != null
-    CompositionLocalProvider(LocalSpatialPlayer provides XrPlayer.takeIf { inFullSpace }, content = content)
+    CompositionLocalProvider(LocalSpatialPlayer provides if (inFullSpace) XrPlayer else null, content = content)
 }
 
 /** Whether the app window doesn't have the size yet for what [loader] shows of a load that started in the player. */

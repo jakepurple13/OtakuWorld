@@ -121,6 +121,18 @@ class SpatialControlsTest {
     }
 
     @Test
+    fun a_long_title_uses_the_room_beside_an_error() = runComposeUiTest {
+        error = "No network"
+        state = state.copy(title = "The Long Way Home Through the Valley of a Thousand Lanterns")
+        show()
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText(state.title).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(!layouts.single().isLineEllipsized(0))
+        onNodeWithText("No network").assertIsDisplayed()
+    }
+
+    @Test
     fun volume_opens_a_slider_and_changes_the_volume() = runComposeUiTest {
         show()
         onNodeWithContentDescription("Volume level").assertDoesNotExist()

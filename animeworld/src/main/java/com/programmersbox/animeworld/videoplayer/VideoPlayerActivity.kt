@@ -57,6 +57,7 @@ import com.programmersbox.helpfulutils.enableImmersiveMode
 import com.programmersbox.helpfulutils.startDrawable
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.supabaseintegration.repository.ActivityRepository
+import com.programmersbox.kmpuiviews.xr.useUsualWindowSize
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.BatteryInformation
 import com.programmersbox.uiviews.utils.BatteryInformation2
@@ -188,6 +189,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // Takes back the manifest's landscape: a window in space has no orientation
         if (isXrDevice()) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        useUsualWindowSize()
         videoBinding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(videoBinding.root)
         enableImmersiveMode()

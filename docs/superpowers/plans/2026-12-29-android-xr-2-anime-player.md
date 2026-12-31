@@ -439,9 +439,7 @@ Keep the button: FSR and Anime4K both work, and their output differs from Off an
 - When that error comes in Home Space, it can go back two pages instead of one.
 - With upscaling on, a paused picture keeps its old size after the window is resized, until Play. That is the price of the fix for the frozen paused player.
 - After the app's task is cleared with an episode open, the player opens again in Home Space.
-- Closing a menu with a click on the control bar can leave a "0:00" bubble on the seek bar until the pointer moves over the window.
-- A local file opened in `VideoPlayerActivity` over an open episode gets a window as low as the control bar.
-- With an error showing, a long title is cut although there is still some room.
+- Closing a menu with a click on the control bar once left a "0:00" bubble on the seek bar until the pointer moved over the window. It didn't come back in 11 more tries.
 - In light theme with upscaling, the flat player's dark buttons are hard to read on the black bars beside the picture.
 
 **Known from the build**
