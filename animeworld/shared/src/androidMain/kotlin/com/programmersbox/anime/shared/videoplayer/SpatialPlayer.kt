@@ -111,12 +111,20 @@ internal fun upscalingOutputSize(spatialPlayer: SpatialPlayer?, window: IntSize,
 /**
  * Where the picture goes when it isn't in the app window. Clearing an output that isn't the current one does nothing.
  * Main thread only.
- *
- * @param hasPipeline Whether [player] has the upscaling pipeline, which draws a paused frame again by itself.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-class PlayerOutput(private val hasPipeline: () -> Boolean = { false }, private val player: () -> ExoPlayer?) {
+class PlayerOutput(private val player: () -> ExoPlayer?) {
     private var holder: SizedHolder? = null
+
+    private val backInWindow = object : Player.Listener {
+        override fun onSurfaceSizeChanged(width: Int, height: Int) {
+            // Not the window's surface yet: this one is resized, replaced or gone
+            if (holder != null || width == 0 || height == 0) return
+            val player = player() ?: return
+            player.removeListener(this)
+            showPausedFrame(player)
+        }
+    }
 
     /** Shows the picture on [surface], which has [pixels] already. Call it again with the same surface for new pixels. */
     fun show(surface: Surface, pixels: IntSize) {
@@ -142,26 +150,22 @@ class PlayerOutput(private val hasPipeline: () -> Boolean = { false }, private v
         val player = player() ?: return
         player.setVideoSurfaceHolder(holder)
         showPausedFrame(player)
-        player.addListener(object : Player.Listener {
-            override fun onSurfaceSizeChanged(width: Int, height: Int) {
-                // Not the window's surface yet: this one is resized, replaced or gone
-                if (this@PlayerOutput.holder != null || width == 0 || height == 0) return
-                player.removeListener(this)
-                showPausedFrame(player)
-            }
-        })
+        // It may still wait for the window since the last surface
+        player.removeListener(backInWindow)
+        player.addListener(backInWindow)
     }
 
     /**
      * On a new surface a paused player draws the frame after the one it stands on, so the picture would run ahead with
-     * every move. A seek to where it already is does nothing, so this goes one millisecond further.
+     * every move, and at the end there is no frame left to draw. A seek to where it already is does nothing, so this goes
+     * one millisecond further.
      */
     private fun showPausedFrame(player: ExoPlayer) {
-        if (hasPipeline() || player.playWhenReady || player.playbackState != Player.STATE_READY) return
-        val position = player.currentPosition + 1
-        // The end would close the player
-        if (player.duration != C.TIME_UNSET && position >= player.duration) return
-        player.seekTo(position)
+        if (player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        val position = player.currentPosition
+        // The end itself would close the player
+        val atEnd = player.duration != C.TIME_UNSET && position + 1 >= player.duration
+        player.seekTo(if (atEnd) position - 1 else position + 1)
     }
 }
 

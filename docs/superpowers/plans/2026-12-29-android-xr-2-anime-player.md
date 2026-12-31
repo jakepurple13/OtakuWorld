@@ -435,8 +435,8 @@ Keep the button: FSR and Anime4K both work, and their output differs from Off an
 
 **Found in the walkthrough**
 
-- With FSR or Anime4K on, pausing at the very end (2:59 of 3:00) and then changing the space gives a black picture. Rewinding brings it back.
-- Once, moving to Full Space with FSR playing ended in "Playback failed: Unexpected runtime error". It didn't come back in ten more tries. The cause is unknown.
+- A move between the spaces ends in "Playback failed: Unexpected runtime error" when the upscaling pipeline holds on to its surface for longer than 5 seconds. It was 2 seconds, Media3's own limit, which a busy emulator could pass. The app stands still while it waits.
+- When that error comes in Home Space, it can go back two pages instead of one.
 - With upscaling on, a paused picture keeps its old size after the window is resized, until Play. That is the price of the fix for the frozen paused player.
 - After the system closes the activity in the background and brings it back, the episode panel is gone. The episode plays on return instead of staying paused.
 - After the app's task is cleared with an episode open, the player opens again in Home Space.

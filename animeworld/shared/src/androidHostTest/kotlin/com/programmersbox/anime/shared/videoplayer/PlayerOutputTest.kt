@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -150,23 +151,46 @@ class PlayerOutputTest {
     }
 
     @Test
-    fun a_paused_player_with_upscaling_redraws_its_frame_itself() {
+    fun a_paused_player_with_upscaling_shows_its_frame_the_same_way() {
         open(Upscaling.Fsr)
+        player.positionMs = 5_000
         output.show(first, pixels)
         output.clear(first)
         player.windowShowsPicture()
 
-        assertEquals(emptyList(), player.seeks)
+        assertEquals(listOf(5_001L, 5_002L), player.seeks)
     }
 
     @Test
-    fun showing_the_last_frame_never_ends_the_episode() {
+    fun a_player_paused_at_the_very_end_shows_its_last_frame_on_both_moves() {
+        Upscaling.entries.forEach { upscaling ->
+            open(upscaling)
+            // Nothing is left to decode from here on, so only a seek back brings a picture
+            player.positionMs = player.durationMs
+
+            output.show(first, pixels)
+            output.clear(first)
+            player.windowShowsPicture()
+
+            assertEquals(2, player.seeks.size, "$upscaling")
+            assertTrue(player.seeks.all { it in player.durationMs - 3..<player.durationMs }, "$upscaling: ${player.seeks}")
+            holder.close()
+        }
+    }
+
+    @Test
+    fun many_surfaces_leave_one_listener() {
         open()
-        player.positionMs = player.durationMs - 1
+        val before = player.listeners.size
+        repeat(3) {
+            output.show(first, pixels)
+            output.show(second, pixels)
+        }
 
-        output.show(first, pixels)
-
-        assertEquals(emptyList(), player.seeks)
+        assertEquals(before + 1, player.listeners.size)
+        output.clear(second)
+        player.windowShowsPicture()
+        assertEquals(before, player.listeners.size)
     }
 
     @Test
@@ -209,7 +233,7 @@ class PlayerOutputTest {
         var pixels: IntSize? = null
         var surfacesSet = 0
         val seeks = mutableListOf<Long>()
-        private val listeners = mutableListOf<Player.Listener>()
+        val listeners = mutableListOf<Player.Listener>()
 
         private val callback = object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
@@ -223,6 +247,7 @@ class PlayerOutputTest {
                 "getPlaybackState" -> Player.STATE_READY
                 "getCurrentPosition" -> positionMs
                 "getDuration" -> durationMs
+                "isCurrentMediaItemLive" -> false
                 "getTrackSelectionParameters" -> TrackSelectionParameters.DEFAULT
                 "getPlaybackParameters" -> PlaybackParameters.DEFAULT
                 "seekTo" -> {

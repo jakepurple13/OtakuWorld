@@ -35,7 +35,7 @@ class PlayerHolder(private val session: PlaybackSession, private val build: (Pla
         private set
 
     /** Where the picture goes in Full Space. A new player gets the surface that is shown there. */
-    val output = PlayerOutput(hasPipeline = { hasUpscalingPipeline }) { player }
+    val output = PlayerOutput { player }
 
     // Dropped before a player is released: a release that times out reports an error, which would show
     // "Playback failed" and close the screen.
@@ -101,6 +101,8 @@ class PlayerHolder(private val session: PlaybackSession, private val build: (Pla
     }
 }
 
+private const val DetachSurfaceTimeoutMs = 5_000L
+
 /**
  * Builds and prepares the player for [request]. For upscaling, [upscalingApplier] sets the effects before prepare(),
  * the only time Media3 gives a player an effects pipeline, and the redrawable renderers let a paused frame show later
@@ -114,6 +116,8 @@ internal fun buildExoPlayer(
     upscalingApplier: UpscalingApplier,
 ): ExoPlayer = ExoPlayer.Builder(context)
     .apply { if (request.upscaling != Upscaling.Off) setRenderersFactory(RedrawableRenderersFactory(context)) }
+    // Longer than the upscaling pipeline may take to let go of a surface. Media3's 2 seconds would end playback.
+    .setDetachSurfaceTimeoutMs(DetachSurfaceTimeoutMs)
     .setHandleAudioBecomingNoisy(true)
     .setAudioAttributes(
         AudioAttributes.Builder()
