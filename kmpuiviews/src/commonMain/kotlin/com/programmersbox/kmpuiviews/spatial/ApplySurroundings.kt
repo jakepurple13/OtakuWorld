@@ -70,6 +70,9 @@ private enum class Shown { Room, DimmableRoom, Scene }
 /** The system fades the whole view to black and back for each change of [Shown], one after the other. */
 private val SystemFade = 1.5.seconds
 
+/** How often to ask for the room before giving up until the choice or the light changes. */
+private const val RoomTries = 3
+
 /**
  * Shows the latest of [choices] until it is cancelled. Quick changes don't pile up: after one, the next waits for the
  * system's fade. The scene is loaded when it is first needed, and then kept.
@@ -99,6 +102,7 @@ suspend fun <Scene : Any> applySurroundings(
                     light == RoomLight.Full -> Shown.Room
                     else -> Shown.DimmableRoom
                 }
+                var tries = 0
                 while (wanted != shown) {
                     // Null after a failure: part of it may show, so anything is worth asking for again.
                     shown = orNull("show $wanted") {
@@ -112,7 +116,7 @@ suspend fun <Scene : Any> applySurroundings(
                     opacity = PausedOpacity
                     systemFade = launch { delay(SystemFade) }
                     // The room is tried again, or it would stay dark after an episode
-                    if (shown != null || wanted != Shown.Room) break
+                    if (shown != null || wanted != Shown.Room || ++tries == RoomTries) break
                     systemFade?.join()
                 }
                 if (shown != Shown.DimmableRoom) return@collectLatest

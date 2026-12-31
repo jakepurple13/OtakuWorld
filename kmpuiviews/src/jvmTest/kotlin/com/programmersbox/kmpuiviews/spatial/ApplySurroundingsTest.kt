@@ -370,6 +370,25 @@ class ApplySurroundingsTest {
     }
 
     @Test
+    fun a_room_that_never_comes_back_is_given_up_until_something_changes() = runTest {
+        playing.value = true
+        val job = applyAll()
+        newCalls()
+        environment.broken += "room"
+        playing.value = null
+        advanceTimeBy(60_000)
+        assertEquals(List(3) { "room" }, environment.calls)
+        environment.calls.clear()
+
+        playing.value = true
+        assertEquals(listOf("dimmable room", "dim 0.645", "dim 0.3"), newCalls())
+        environment.broken.clear()
+        playing.value = null
+        assertEquals(listOf("room"), newCalls())
+        job.cancel()
+    }
+
+    @Test
     fun the_light_goes_down_after_the_systems_fade() = runTest {
         playing.value = true
         val job = applyAll()
