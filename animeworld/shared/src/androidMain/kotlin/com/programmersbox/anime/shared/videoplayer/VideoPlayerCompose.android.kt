@@ -112,6 +112,8 @@ import com.programmersbox.anime.shared.R
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.isShowing
+import com.programmersbox.anime.shared.openInsteadOf
 import com.programmersbox.anime.shared.cast.CastButton
 import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.CastDevicePickerSheet
@@ -129,7 +131,6 @@ import com.programmersbox.anime.shared.subtitles.toCaptionSpec
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.helpfulutils.audioManager
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
-import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
 import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
@@ -261,14 +262,20 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         requestLandscape()
+        viewModel.keepsEpisode = false
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         requestLandscape()
     }
 
+    val spatialPlayer = LocalSpatialPlayer.current
+    // For when the system destroys the activity in the background. A phone starts playing again then.
+    var staysPaused by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) {
+            staysPaused = spatialPlayer != null
+            viewModel.keepsEpisode = spatialPlayer != null && navController.isShowing(videoScreen)
             // Home or screen off: nothing is on screen to control playback, so don't keep playing.
             viewModel.exoPlayer?.pause()
             resetOrientationAndBrightness()
@@ -314,7 +321,6 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         action()
     }
 
-    val spatialPlayer = LocalSpatialPlayer.current
     viewModel.exoPlayer?.let {
         ExoPlayerAttributes(exoPlayer = it, viewModel = viewModel, pollPosition = overlayVisibility || spatialPlayer != null)
     }
@@ -355,8 +361,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     if (result == CastResult.Started) {
                         progress.dismiss()
                         resolved = true
-                        navController.popBackStack()
-                        navController.navigate(CastRemoteRoute)
+                        // Another episode may have taken this one's place by now
+                        navController.openInsteadOf(videoScreen, CastRemoteRoute)
                     } else {
                         val message = result.errorMessage()
                         if (message != null) progress.error("Couldn't cast", message) else progress.dismiss()
@@ -389,7 +395,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val source = if (ready) remember { viewModel.mediaSource(ignoreSsl) } else null
     val outputSize = upscalingOutputSize(spatialPlayer, LocalWindowInfo.current.containerSize) { viewModel.videoAspectRatio }
     fun request(mode: Upscaling) =
-        PlayerRequest(checkNotNull(source), viewModel.loadPosition(), playWhenReady = true, mode, outputSize)
+        PlayerRequest(checkNotNull(source), viewModel.loadPosition(), playWhenReady = !staysPaused, mode, outputSize)
     // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
     if (ready && viewModel.exoPlayer == null) {
         remember { viewModel.playerHolder.open(request(upscaling.effective(support))) }
@@ -453,7 +459,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     pickUpscaling = { mode -> upscalingScope.launch { videoPlayerUpscaling.set(mode) } },
                     episodes = episodes,
                     loader = episodeLoader,
-                    onTop = { (navController as? Navigation3Actions)?.backStack?.lastOrNull() == videoScreen },
+                    onTop = { navController.isShowing(videoScreen) },
                 )
             }
         )

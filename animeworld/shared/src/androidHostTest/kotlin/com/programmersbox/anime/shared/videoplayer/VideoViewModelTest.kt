@@ -2,7 +2,9 @@ package com.programmersbox.anime.shared.videoplayer
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
@@ -12,11 +14,18 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -39,8 +48,21 @@ class VideoViewModelTest {
     private val holder = StorageHolder().apply { hold(stream, episode, show) }
     private val viewModels = ViewModelStore()
 
+    private val jobs = mutableListOf<Job>()
+
+    /** For the battery, which every view model reads in the background. */
+    @BeforeTest
+    fun setUp() {
+        startKoin { modules(module { single { testSettings() } }) }
+    }
+
     @AfterTest
-    fun tearDown() = viewModels.clear()
+    fun tearDown() {
+        viewModels.clear()
+        // One that still runs without Koin would fail the next test
+        while (jobs.any { !it.isCompleted }) shadowOf(Looper.getMainLooper()).idle()
+        stopKoin()
+    }
 
     @Test
     fun a_download_ignores_a_stream_that_is_still_held() {
@@ -82,7 +104,20 @@ class VideoViewModelTest {
         assertNull(holder.nowPlaying)
     }
 
+    @Test
+    fun a_player_that_the_system_destroys_keeps_its_episode_for_the_next_one() {
+        val screen = VideoScreen("https://old.example/1.mp4", "Episode 1", downloadOrStream = false, referer = "", episodeUrl = episode.url)
+        open(screen).keepsEpisode = true
+
+        viewModels.clear()
+
+        assertEquals("Show", open(screen).showTitle)
+    }
+
     private fun open(screen: VideoScreen) = VideoViewModel(
         screen, context, holder, InMemorySubtitleSettingsRepository(), testReadMarker(context), testContinueWatching(context),
-    ).also { viewModels.put("player", it) }
+    ).also {
+        viewModels.put("player", it)
+        jobs += it.viewModelScope.coroutineContext.job.children
+    }
 }

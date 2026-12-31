@@ -438,7 +438,6 @@ Keep the button: FSR and Anime4K both work, and their output differs from Off an
 - A move between the spaces ends in "Playback failed: Unexpected runtime error" when the upscaling pipeline holds on to its surface for longer than 5 seconds. It was 2 seconds, Media3's own limit, which a busy emulator could pass. The app stands still while it waits.
 - When that error comes in Home Space, it can go back two pages instead of one.
 - With upscaling on, a paused picture keeps its old size after the window is resized, until Play. That is the price of the fix for the frozen paused player.
-- After the system closes the activity in the background and brings it back, the episode panel is gone. The episode plays on return instead of staying paused.
 - After the app's task is cleared with an episode open, the player opens again in Home Space.
 - Closing a menu with a click on the control bar can leave a "0:00" bubble on the seek bar until the pointer moves over the window.
 - A local file opened in `VideoPlayerActivity` over an open episode gets a window as low as the control bar.

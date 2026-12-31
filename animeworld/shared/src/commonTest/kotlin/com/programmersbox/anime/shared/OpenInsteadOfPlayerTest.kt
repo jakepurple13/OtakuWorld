@@ -37,4 +37,23 @@ class OpenInsteadOfPlayerTest {
 
         assertEquals(listOf(Screen.RecentScreen, Screen.HistoryScreen), navigation.backStack.toList())
     }
+
+    @Test
+    fun a_page_takes_the_place_of_the_player_that_asked() {
+        navigation.openInsteadOfPlayer(episode(1))
+
+        navigation.openInsteadOf(episode(1), Screen.HistoryScreen)
+
+        assertEquals(listOf(Screen.RecentScreen, Screen.HistoryScreen), navigation.backStack.toList())
+    }
+
+    @Test
+    fun a_late_page_leaves_the_next_episode_alone() {
+        navigation.openInsteadOfPlayer(episode(1))
+        navigation.openInsteadOfPlayer(episode(2))
+
+        navigation.openInsteadOf(episode(1), Screen.HistoryScreen)
+
+        assertEquals(listOf(Screen.RecentScreen, episode(2)), navigation.backStack.toList())
+    }
 }

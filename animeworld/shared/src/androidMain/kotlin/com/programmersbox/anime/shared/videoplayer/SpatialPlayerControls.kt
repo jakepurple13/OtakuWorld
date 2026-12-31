@@ -36,7 +36,7 @@ fun SpatialPlayerControls(
     val error = viewModel.playbackError
     val buffering = viewModel.exoPlayer?.let { rememberBuffering(it, state.firstFrame) }
     val volume = rememberMusicVolume()
-    val actions = remember(viewModel) { spatialActions(viewModel) }
+    val actions = remember(state) { spatialActions(state) }
     Box(modifier) {
         WithVideoInfo(viewModel) { videoInfo ->
             SpatialControls(
@@ -84,14 +84,15 @@ fun SpatialPlayerSubtitles(state: SpatialPlayerState) {
     SubtitleOverlay(player, state.viewModel.subtitleSettings)
 }
 
-private fun spatialActions(viewModel: VideoViewModel): PlayerChromeActions {
+private fun spatialActions(state: SpatialPlayerState): PlayerChromeActions {
+    val viewModel = state.viewModel
     // The icon that flashes over the picture in the window would only show up on the way back there
     fun withoutFlash(action: () -> Unit): () -> Unit = {
         action()
         viewModel.quickSeekAction = QuickSeekAction.none()
     }
     return PlayerChromeActions(
-        onPlayPause = withoutFlash { viewModel.playPause(inFullSpace = true) },
+        onPlayPause = withoutFlash(state::playPause),
         onRewind = withoutFlash(viewModel::rewind),
         onFastForward = withoutFlash(viewModel::fastForward),
         onSkip = withoutFlash(viewModel::skipAhead),

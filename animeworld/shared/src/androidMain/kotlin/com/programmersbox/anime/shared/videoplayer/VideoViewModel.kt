@@ -132,6 +132,9 @@ class VideoViewModel(
 
     val exoPlayer: ExoPlayer? get() = playerHolder.player
 
+    /** Whether a player that takes the place of this one after the system destroyed the activity finds its episode still held. */
+    internal var keepsEpisode = false
+
     /** What is playing now, at the current position, with the selected subtitle carried over. Main thread only. */
     suspend fun castRequest(): CastRequest {
         val selected = textTracks.firstOrNull { it.selected }?.group?.getTrackFormat(0)?.let { format ->
@@ -253,7 +256,7 @@ class VideoViewModel(
         // Normally closed when the player leaves composition; kept when the activity is recreated, so closed here otherwise.
         playerHolder.close()
         originalVolume.leave()
-        if (!downloadOrStream) storageHolder.clear(nowPlaying, storage)
+        if (!downloadOrStream && !keepsEpisode) storageHolder.clear(nowPlaying, storage)
     }
 }
 

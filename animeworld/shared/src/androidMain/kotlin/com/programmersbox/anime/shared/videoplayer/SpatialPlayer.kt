@@ -95,6 +95,11 @@ class SpatialPlayerState internal constructor(
     /** Whether an episode plays or is about to, also while it buffers or while the next one loads. */
     val isPlaying: Boolean get() = viewModel.isPlayingOrBuffering || loader?.isAboutToPlay == true
 
+    /** Does nothing while another episode loads: that one takes the place of this one, or is cancelled first. */
+    internal fun playPause() {
+        if (!isLoadingEpisode) viewModel.playPause(inFullSpace = true)
+    }
+
     /** Stops loading another episode, closes the open menu, or leaves the player. */
     fun back() {
         when {

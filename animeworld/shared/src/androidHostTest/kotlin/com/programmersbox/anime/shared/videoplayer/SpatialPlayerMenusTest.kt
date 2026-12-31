@@ -40,6 +40,7 @@ import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.CastUiRule
 import com.programmersbox.anime.shared.cast.CastUiState
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
@@ -94,6 +95,7 @@ class SpatialPlayerMenusTest {
     private val calls = mutableListOf<Any?>()
     private var upscaling by mutableStateOf(Upscaling.Off)
     private var support by mutableStateOf(UpscalingSupport.Full)
+    private var playing = false
     private var selection = TrackSelectionParameters.DEFAULT
     private lateinit var viewModel: VideoViewModel
     private lateinit var state: SpatialPlayerState
@@ -315,6 +317,24 @@ class SpatialPlayerMenusTest {
         scope.cancel()
     }
 
+    @Test
+    fun play_does_nothing_while_the_next_episode_loads() {
+        val loader = EpisodeLoader()
+        show(loader = loader)
+        val scope = CoroutineScope(Dispatchers.Default)
+        val load = scope.launch { loader.load(EpisodeAction.Play, episode, series, onResolved = {}) }
+        compose.waitUntil { state.isLoadingEpisode }
+
+        compose.runOnIdle { state.playPause() }
+        assertFalse(playing)
+
+        compose.runOnIdle { loader.decide(EpisodeLoadDecision.Cancel) }
+        compose.waitUntil { load.isCompleted }
+        compose.runOnIdle { state.playPause() }
+        assertTrue(playing)
+        scope.cancel()
+    }
+
     private fun press(description: String) {
         compose.onNodeWithContentDescription(description).performClick()
         compose.waitForIdle()
@@ -391,6 +411,12 @@ class SpatialPlayerMenusTest {
             "setTrackSelectionParameters" -> selection = args.first() as TrackSelectionParameters
             "getCurrentPosition", "getDuration" -> 0L
             "getPlaybackState" -> 1
+            "getPlayWhenReady" -> playing
+            "getPlaybackSuppressionReason" -> 0
+            "getPlayerError" -> null
+            "prepare" -> Unit
+            "play" -> playing = true
+            "pause" -> playing = false
             "isCurrentMediaItemLive" -> false
             "release" -> Unit
             "equals" -> args.first() === this.player()

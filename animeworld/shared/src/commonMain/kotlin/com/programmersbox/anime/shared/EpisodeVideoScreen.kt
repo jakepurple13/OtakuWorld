@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 
 /** The player entry that streams [storage], the resolved stream of [model]. */
@@ -30,6 +31,16 @@ private val AnyPlayer = VideoScreen("", "", false, "")
 /** Opens [page], in place of the player if that is on top, so that Back still leads to where the first episode was picked. */
 fun NavigationActions.openInsteadOfPlayer(page: NavKey) {
     if (isOnTop(AnyPlayer)) popBackStack()
+    navigate(page)
+}
+
+/** Whether [player] itself is on top, and not another episode's. */
+fun NavigationActions.isShowing(player: VideoScreen): Boolean = (this as? Navigation3Actions)?.backStack?.lastOrNull() == player
+
+/** Opens [page] in place of [player]. Does nothing if something else is on top by now. */
+fun NavigationActions.openInsteadOf(player: VideoScreen, page: NavKey) {
+    if (!isShowing(player)) return
+    popBackStack()
     navigate(page)
 }
 
