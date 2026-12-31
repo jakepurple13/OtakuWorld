@@ -1458,6 +1458,7 @@
     <string name="xr_full_space">Full Space</string>
     <string name="xr_my_room">My room</string>
     <string name="xr_virtual">Virtual</string>
+    <string name="xr_dim_while_watching">Dim the room while watching</string>
     <string name="xr_works_in_full_space">Works in Full Space</string>
     <string name="ext_import_extension">Import extension</string>
     <string name="ext_import_from_file">Import from file…</string>

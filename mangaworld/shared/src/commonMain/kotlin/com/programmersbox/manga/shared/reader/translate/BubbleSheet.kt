@@ -36,10 +36,10 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.translation.packLanguageName
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.lettering
-import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import kotlinx.coroutines.delay
 

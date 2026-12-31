@@ -7,6 +7,9 @@
         android:name="android.software.xr.api.spatial"
         android:required="false" />
 
+    <!-- Language packs download on Wi-Fi only; the reader says when they wait for it -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:name=".NovelApp"
         android:allowBackup="true"

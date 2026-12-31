@@ -1,10 +1,10 @@
 package com.programmersbox.manga.pagetranslate.readers
 
-import com.programmersbox.manga.pagetranslate.cache.currentTimeMillis
-import com.programmersbox.manga.pagetranslate.cache.deleteRecursively
-import com.programmersbox.manga.pagetranslate.cache.readFileBytes
-import com.programmersbox.manga.pagetranslate.cache.synchronizedOn
-import com.programmersbox.manga.pagetranslate.cache.writeFileAtomically
+import com.programmersbox.kmpuiviews.translation.files.currentTimeMillis
+import com.programmersbox.kmpuiviews.translation.files.deleteRecursively
+import com.programmersbox.kmpuiviews.translation.files.readFileBytes
+import com.programmersbox.kmpuiviews.translation.files.synchronizedOn
+import com.programmersbox.kmpuiviews.translation.files.writeFileAtomically
 import com.programmersbox.manga.pagetranslate.models.fileLength
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

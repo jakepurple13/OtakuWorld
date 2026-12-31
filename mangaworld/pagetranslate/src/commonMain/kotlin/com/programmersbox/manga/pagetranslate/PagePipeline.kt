@@ -2,6 +2,14 @@ package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.PACK_STALL_TIMEOUT
+import com.programmersbox.kmpuiviews.translation.downloadOrStall
+import com.programmersbox.kmpuiviews.translation.normalizeLang
+import com.programmersbox.kmpuiviews.translation.packTimeoutMessage
+import com.programmersbox.kmpuiviews.translation.primaryLang
+import com.programmersbox.kmpuiviews.translation.statedLanguage
 import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Bubble
@@ -16,9 +24,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -28,7 +33,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -310,7 +314,7 @@ class PagePipeline(
             .getOrElse { emit(it.failed()); return }
         for (pack in missingPacks) {
             emit(PageStage.DownloadingPack(pack))
-            val downloaded = guarded { downloadPack(pack) }
+            val downloaded = guarded { packs.downloadOrStall(pack) { emit(PageStage.DownloadingPack(pack, it)) } }
                 .getOrElse { emit(it.failed()); return }
             if (!downloaded) {
                 emit(PageStage.Failed(packTimeoutMessage(pack)))
@@ -357,38 +361,11 @@ class PagePipeline(
         emit(done)
     }
 
-    /**
-     * Downloads [pack], emitting [PageStage.DownloadingPack] with each byte report. False when it
-     * stalls: [PACK_TIMEOUT] passes with no report (a download that never reports gets it in all).
-     */
-    private suspend fun FlowCollector<PageStage>.downloadPack(pack: TranslatorPack): Boolean = coroutineScope {
-        val reports = Channel<Long>(Channel.CONFLATED)
-        val download = async {
-            packs.download(pack) { reports.trySend(it) }
-            reports.close()
-        }
-        while (true) {
-            val report = withTimeoutOrNull(PACK_TIMEOUT) { reports.receiveCatching() }
-            if (report == null) {
-                download.cancel()
-                return@coroutineScope false
-            }
-            val done = report.getOrNull() ?: break
-            emit(PageStage.DownloadingPack(pack, done))
-        }
-        download.await()
-        true
-    }
-
     internal companion object {
         /** Pages longer than this many times their width (or wider than tall) are long strips. */
         private const val MAX_ASPECT = 3
 
-        /**
-         * A pack download with no progress for this long fails; each byte report restarts it. ML Kit
-         * reports none, so it covers the whole download there (ML Kit waits for Wi-Fi without saying so).
-         */
-        val PACK_TIMEOUT = 3.minutes
+        val PACK_TIMEOUT = PACK_STALL_TIMEOUT
 
         /** One translate call, once the packs are on the device. Covers every engine. */
         val TRANSLATE_TIMEOUT = 90.seconds
@@ -426,25 +403,7 @@ private fun Throwable.failed(): PageStage.Failed {
     }
 }
 
-/** Mihon's languages for multi-language sources, blank, and the reader's explicit Auto-detect: the page language is detected instead. */
-internal fun String.isAutoDetect() = isEmpty() || this == "all" || this == "other" || this == "multi" || this == TitleTranslation.AUTO_DETECT
-
 private fun Char.isKana() = this in '\u3040'..'\u30FF'
-
-/** Lowercase BCP-47 with `-` separators, e.g. " JA_jp " -> "ja-jp". */
-internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')
-
-/** Codes sources state that ML Kit and the readers name otherwise: Filipino is Tagalog, Bokmål and Nynorsk are Norwegian. */
-private val languageAliases = mapOf("fil" to "tl", "nb" to "no", "nn" to "no")
-
-/** The primary subtag, with [languageAliases] applied: "nb-NO" -> "no". */
-internal fun String.primaryLang() = substringBefore('-').let { languageAliases[it] ?: it }
-
-/**
- * A stated language as the readers and the From list name it: the normalized primary subtag
- * ("fil" -> "tl", "nb"/"nn" -> "no"). Null for no language and for the auto-detect ones.
- */
-fun statedLanguage(code: String?): String? = code?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()?.ifEmpty { null }
 
 /** A bubble that gets lettered: it has text and isn't kept as the page's own art. */
 private fun Bubble.isLetterable(lang: String) = !keepOriginal && normalizedText(lang) != null

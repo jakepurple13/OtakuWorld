@@ -2,11 +2,11 @@ package com.programmersbox.anime.shared.videoplayer
 
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.components.SpaceSwitchIcon
+import com.programmersbox.kmpuiviews.spatial.LocalSpaceController
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
-import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.telemetry.CrashReporter
 import kotlin.time.TimeSource
-import com.programmersbox.telemetry.events.PlaybackError
 import com.programmersbox.telemetry.events.PlaybackStarted
 import com.programmersbox.telemetry.Buckets
 import com.programmersbox.telemetry.Analytics
@@ -75,7 +75,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -97,18 +96,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -116,6 +112,8 @@ import com.programmersbox.anime.shared.R
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.isShowing
+import com.programmersbox.anime.shared.openInsteadOf
 import com.programmersbox.anime.shared.cast.CastButton
 import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.CastDevicePickerSheet
@@ -135,6 +133,7 @@ import com.programmersbox.helpfulutils.audioManager
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
+import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import com.programmersbox.sharedcomponents.components.HideSystemBarsWhileOnScreen
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -167,20 +166,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
+import com.programmersbox.anime.shared.episodeload.showsInWindow
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
-import com.programmersbox.anime.shared.videoplayer.upscaling.RedrawableRenderersFactory
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingModeHolder
-import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSwitch
-import com.programmersbox.anime.shared.videoplayer.upscaling.needsPipeline
-import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingSwitch
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.common.TrackSelectionParameters
+import com.programmersbox.anime.shared.videoplayer.upscaling.PlayerUpscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.redrawIfPaused
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
@@ -194,8 +190,6 @@ import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWi
 import com.programmersbox.anime.shared.videoplayer.upscaling.snapshotVideo
 import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingEffects
 import com.programmersbox.anime.shared.videoplayer.upscaling.wipeSplit
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.math.abs
@@ -231,6 +225,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val activity = LocalActivity.current
     val navController = LocalNavActions.current
     val isXrDevice = remember(context) { context.isXrDevice() }
+    val episodeLoader = (genericInfo as? GenericSharedAnime)?.episodeLoader
 
     // The loading overlay stays up until the player has drawn a frame where it will stay: in landscape, or wherever
     // the landscape request is ignored (multi-window, large screens). See shouldFinishHandoff.
@@ -242,14 +237,12 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             // Each frame callback runs only after the previous frame was drawn.
             withFrameNanos { }
             withFrameNanos { }
-            (genericInfo as? GenericSharedAnime)?.episodeLoader?.finishHandoff()
+            episodeLoader?.finishHandoff()
         }
     }
 
-    val audioManager = remember { context.audioManager }
-    val originalAudioLevel = rememberSaveable { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }
-
     HideSystemBarsWhileOnScreen()
+    if (isXrDevice) HideNavBarFromTransitionStart()
     HideNavBarWhileOnScreen()
     RecordTimeSpentDoing()
 
@@ -269,26 +262,36 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         requestLandscape()
+        viewModel.keepsEpisode = false
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         requestLandscape()
     }
 
+    val spatialPlayer = LocalSpatialPlayer.current
+    // For when the system destroys the activity in the background. A phone starts playing again then.
+    var staysPaused by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) {
+            val appLifecycle = (activity as? LifecycleOwner)?.lifecycle
+            // False when only another screen, such as the subtitle settings, covers the player
+            val appIsAway = appLifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true
+            staysPaused = spatialPlayer != null && appIsAway
+            viewModel.keepsEpisode = spatialPlayer != null && navController.isShowing(videoScreen)
             // Home or screen off: nothing is on screen to control playback, so don't keep playing.
             viewModel.exoPlayer?.pause()
             resetOrientationAndBrightness()
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalAudioLevel, 0)
+            viewModel.originalVolume.stop(appIsAway)
         }
     }
 
     DisposableEffect(Unit) {
+        viewModel.originalVolume.enter()
         onDispose {
             if (activity?.isChangingConfigurations != true) {
                 resetOrientationAndBrightness()
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalAudioLevel, 0)
+                viewModel.originalVolume.leave()
             }
         }
     }
@@ -320,7 +323,9 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         action()
     }
 
-    viewModel.exoPlayer?.let { ExoPlayerAttributes(exoPlayer = it, viewModel = viewModel, pollPosition = overlayVisibility) }
+    viewModel.exoPlayer?.let {
+        ExoPlayerAttributes(exoPlayer = it, viewModel = viewModel, pollPosition = overlayVisibility || spatialPlayer != null)
+    }
 
     // Null until DataStore emits; the player waits for it since the PlayerView's surface type is fixed when it's created.
     val useBlur by remember { videoPlayerBlur.asFlow() }.collectAsStateWithLifecycle(null)
@@ -344,9 +349,9 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val castController = koinInject<RemotePlayer>()
     val notifier = koinInject<InAppNotifier>()
     val castScope = rememberCoroutineScope()
-    var castPickerOpen by remember { mutableStateOf(false) }
+    var castPickerOpen by remember(spatialPlayer) { mutableStateOf(false) }
     var castInFlight by remember { mutableStateOf(false) }
-    val startCast = {
+    val startCast: () -> Unit = {
         if (!castInFlight) {
             castInFlight = true
             val progress = notifier.progress("Casting…")
@@ -358,8 +363,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     if (result == CastResult.Started) {
                         progress.dismiss()
                         resolved = true
-                        navController.popBackStack()
-                        navController.navigate(CastRemoteRoute)
+                        // Another episode may have taken this one's place by now
+                        navController.openInsteadOf(videoScreen, CastRemoteRoute)
                     } else {
                         val message = result.errorMessage()
                         if (message != null) progress.error("Couldn't cast", message) else progress.dismiss()
@@ -382,37 +387,99 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         )
     }
 
-    Box(Modifier.testTag(ProfileTags.Reader)) {
-        Box {
-            val useTextureView = useBlur
-            val ignoreSsl = ignoreSslEnabled
-            val support = upscalingSupport
-            val upscaling = savedUpscaling
-            // The subtitle style picks the default track the media source is built with.
-            if (useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null) {
-                VideoPlayer(
-                    source = remember { viewModel.mediaSource(ignoreSsl) },
+    // Opened up here and not where the picture is drawn, so changing between the window and Full Space never touches it.
+    // The subtitle style picks the default track the media source is built with.
+    val useTextureView = useBlur
+    val ignoreSsl = ignoreSslEnabled
+    val support = upscalingSupport
+    val upscaling = savedUpscaling
+    val ready = useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null
+    val source = if (ready) remember { viewModel.mediaSource(ignoreSsl) } else null
+    val outputSize = upscalingOutputSize(spatialPlayer, LocalWindowInfo.current.containerSize) { viewModel.videoAspectRatio }
+    fun request(mode: Upscaling) =
+        PlayerRequest(checkNotNull(source), viewModel.loadPosition(), playWhenReady = !staysPaused, mode, outputSize)
+    // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
+    if (ready && viewModel.exoPlayer == null) {
+        remember { viewModel.playerHolder.open(request(upscaling.effective(support))) }
+    }
+    // The poster stays until the first frame. Not keyed on the player: after an upscaling rebuild or a move to another
+    // surface only the rebuffer shows, not the poster again.
+    var firstFrame by remember { mutableStateOf(false) }
+    viewModel.exoPlayer?.let {
+        PlayerEvents(viewModel, it, staysOnError = spatialPlayer != null) {
+            firstFrame = true
+            if (!playbackLogged) {
+                playbackLogged = true
+                analytics.log(
+                    PlaybackStarted(
+                        playerStyle = playerStyle.name.lowercase(),
+                        casting = false,
+                        ttff = Buckets.durationMs(playerOpenedAt.elapsedNow().inWholeMilliseconds),
+                    )
+                )
+            }
+        }
+    }
+
+    // The window has no place for an error that Full Space was showing. It tries again, and closes as usual if that fails.
+    LaunchedEffect(spatialPlayer == null) {
+        if (spatialPlayer == null && viewModel.playbackError != null) viewModel.exoPlayer?.prepare()
+    }
+
+    if (spatialPlayer != null) {
+        val player = viewModel.exoPlayer
+        if (ready && player != null) {
+            PlayerUpscaling(
+                exoPlayer = player,
+                holder = viewModel.playerHolder,
+                applier = viewModel.upscalingApplier,
+                modes = videoPlayerUpscaling::asFlow,
+                support = support,
+                outputSize = outputSize,
+                hdr = viewModel.hdrVideo,
+                request = { request(it) },
+            )
+        }
+        // What the window had open would be open again on the way back there
+        LaunchedEffect(Unit) {
+            viewModel.subtitleSheetOpen = false
+            upscalingSettingsOpen = false
+        }
+        // The next episode takes the place of this one, or this one goes on once the user is back
+        val isLoadingEpisode = episodeLoader?.showsInWindow == true
+        LaunchedEffect(isLoadingEpisode) { if (isLoadingEpisode) viewModel.exoPlayer?.pause() }
+        val episodes = rememberPlayerEpisodes(viewModel, videoScreen.seedColor, genericInfo, episodeLoader, navController)
+        spatialPlayer.Content(
+            remember(viewModel, navController) {
+                SpatialPlayerState(
                     viewModel = viewModel,
+                    hasFirstFrame = { firstFrame },
+                    onBack = navController::popBackStack,
+                    cast = startCast,
+                    upscalingMode = { savedUpscaling ?: Upscaling.Off },
+                    upscalingSupport = { upscalingSupport ?: UpscalingSupport.None },
+                    pickUpscaling = { mode -> upscalingScope.launch { videoPlayerUpscaling.set(mode) } },
+                    episodes = episodes,
+                    loader = episodeLoader,
+                    onTop = { navController.isShowing(videoScreen) },
+                )
+            }
+        )
+    } else Box(Modifier.testTag(ProfileTags.Reader)) {
+        Box {
+            val player = viewModel.exoPlayer
+            if (ready && player != null) {
+                VideoPlayer(
+                    viewModel = viewModel,
+                    exoPlayer = player,
+                    request = { request(it) },
                     useTextureView = useTextureView,
                     upscalingSupport = support,
                     initialUpscaling = upscaling.effective(support),
                     modifier = Modifier.playerBlurSource(blur, playerStyle)
                 )
             }
-            viewModel.exoPlayer?.let {
-                BufferingOverlay(it, storageHolder.posterUrl) {
-                    if (!playbackLogged) {
-                        playbackLogged = true
-                        analytics.log(
-                            PlaybackStarted(
-                                playerStyle = playerStyle.name.lowercase(),
-                                casting = false,
-                                ttff = Buckets.durationMs(playerOpenedAt.elapsedNow().inWholeMilliseconds),
-                            )
-                        )
-                    }
-                }
-            }
+            player?.let { BufferingOverlay(it, viewModel.posterUrl, firstFrame) }
             var draggingProgress: DraggingProgress? by remember { mutableStateOf(null) }
             val haptics = LocalHapticFeedback.current
             MediaControlGestures(
@@ -487,13 +554,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                         }
                     )
                     if (viewModel.textTracks.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.subtitleSheetOpen = true }) {
-                            Icon(
-                                if (viewModel.textTracks.any { it.selected }) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
-                                contentDescription = "Subtitles"
-                            )
-                        }
+                        SubtitlesButton(viewModel, onClick = { viewModel.subtitleSheetOpen = true })
                     }
+                    // The navigation rail, which has the usual switch, is hidden
+                    LocalSpaceController.current?.let { SpaceSwitchIcon(it) }
                     BatteryIndicator(viewModel)
                 },
             )
@@ -551,138 +615,88 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             }
         }
     }
+
+    // The last effect, so the first to go when the screen leaves. The player's view may already be detached by then.
+    DisposableEffect(Unit) {
+        onDispose {
+            // A recreated activity takes the player from the ViewModel, which closes it if never reused.
+            if (activity?.isChangingConfigurations == true) viewModel.playerHolder.savePosition() else viewModel.playerHolder.close()
+        }
+    }
+}
+
+@Composable
+internal fun SubtitlesButton(viewModel: VideoViewModel, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            if (viewModel.textTracks.any { it.selected }) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff,
+            contentDescription = "Subtitles"
+        )
+    }
 }
 
 /** Poster + percent while the player buffers; the poster stays until the first frame renders. */
 @Composable
-private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, onFirstFrame: () -> Unit = {}) {
-    var buffering by remember(exoPlayer) { mutableStateOf(exoPlayer.playbackState == Player.STATE_BUFFERING) }
-    // Not keyed on the player: after an upscaling rebuild only the rebuffer shows, not the poster again.
-    var firstFrame by remember { mutableStateOf(false) }
-    var percent by remember(exoPlayer) { mutableStateOf(0) }
+private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, firstFrame: Boolean) {
+    val buffering = rememberBuffering(exoPlayer, firstFrame)
+    PlayerBufferingOverlay(
+        visible = buffering.active || !firstFrame,
+        percent = buffering.percent,
+        posterUrl = posterUrl,
+        showPoster = !firstFrame,
+    )
+}
+
+@Stable
+internal class Buffering(active: Boolean) {
+    var active by mutableStateOf(active)
+
+    /** The last one stays after buffering ends. */
+    var percent by mutableIntStateOf(0)
+}
+
+@Composable
+internal fun rememberBuffering(exoPlayer: ExoPlayer, firstFrame: Boolean): Buffering {
+    val buffering = remember(exoPlayer) { Buffering(exoPlayer.playbackState == Player.STATE_BUFFERING) }
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                buffering = playbackState == Player.STATE_BUFFERING
-            }
-
-            override fun onRenderedFirstFrame() {
-                if (!firstFrame) onFirstFrame()
-                firstFrame = true
+                buffering.active = playbackState == Player.STATE_BUFFERING
             }
         }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(exoPlayer, buffering) {
-        while (buffering) {
+    LaunchedEffect(exoPlayer, buffering.active) {
+        while (buffering.active) {
             // The default LoadControl starts playback at 2.5 s buffered and rebuffers to 5 s.
             val targetMs = if (firstFrame) 5_000L else 2_500L
-            percent = bufferPercent(exoPlayer.bufferedPosition, exoPlayer.currentPosition, targetMs)
+            buffering.percent = bufferPercent(exoPlayer.bufferedPosition, exoPlayer.currentPosition, targetMs)
             delay(250)
         }
     }
-
-    PlayerBufferingOverlay(
-        visible = buffering || !firstFrame,
-        percent = percent,
-        posterUrl = posterUrl,
-        showPoster = !firstFrame,
-    )
+    return buffering
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun VideoPlayer(
     viewModel: VideoViewModel,
-    source: MediaSource,
+    exoPlayer: ExoPlayer,
+    request: (Upscaling) -> PlayerRequest,
     useTextureView: Boolean,
     upscalingSupport: UpscalingSupport,
     initialUpscaling: Upscaling,
     modifier: Modifier = Modifier,
 ) {
-    val navController = LocalNavActions.current
     val context = LocalContext.current
-    val activity = LocalActivity.current
-    val notifier = koinInject<InAppNotifier>()
-    val errorAnalytics = koinInject<Analytics>()
-    val errorStorage = koinInject<StorageHolder>()
     val windowSize = LocalWindowInfo.current.containerSize
-    val upscalingApplier = remember { UpscalingApplier() }
-    // This screen's listeners on the current player, dropped before a rebuild releases it: a release
-    // that times out reports an error, which would show "Playback failed" and close the player.
-    val playerListeners = remember { mutableListOf<Player.Listener>() }
+    val upscalingApplier = viewModel.upscalingApplier
+    val playerHolder = viewModel.playerHolder
 
-    /**
-     * Builds the player and makes it the ViewModel's. It gets the effects pipeline only when [mode]
-     * needs it, so a player started with upscaling Off plays the normal way and costs nothing.
-     */
-    fun newPlayer(mode: Upscaling, startPositionMs: Long, playWhenReady: Boolean, carryOver: PlayerCarryOver?): ExoPlayer {
-        val pipeline = needsPipeline(mode, upscalingSupport, hdr = false)
-        val setEffects: ((ExoPlayer) -> Unit)? = if (pipeline) {
-            { upscalingApplier.apply(it, mode, windowSize, hdr = false, redrawIfPaused = false) }
-        } else {
-            null
-        }
-        return buildExoPlayer(context, viewModel, source, startPositionMs, playWhenReady, carryOver, setEffects).also {
-            viewModel.exoPlayer = it
-            viewModel.exoPlayerHasUpscalingPipeline = pipeline
-        }
-    }
-
-    /** Swaps a player without the pipeline for one with it, at the same spot: Media3 can't add effects mid-playback. */
-    fun rebuildWithPipeline(old: ExoPlayer, mode: Upscaling) {
-        val position = old.currentPosition
-        val playWhenReady = old.playWhenReady
-        val carryOver = PlayerCarryOver(old.trackSelectionParameters, old.playbackParameters)
-        playerListeners.forEach(old::removeListener)
-        // Released first, so the old decoder is freed before the new one starts.
-        old.release()
-        newPlayer(mode, position, playWhenReady, carryOver)
-    }
-
-    // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
-    val exoPlayer = viewModel.exoPlayer ?: remember {
-        newPlayer(initialUpscaling, viewModel.loadPosition(), playWhenReady = true, carryOver = null)
-    }
-
-    var hdrVideo by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks.hasHdrVideo()) }
-    DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                super.onPlayerError(error)
-                // The episode's source (incognito-safe) and the ExoPlayer error code, never the message
-                runCatching {
-                    errorAnalytics.log(PlaybackError(errorStorage.sourceName?.let(::koinSourceName) ?: "unknown", error.errorCodeName))
-                }
-                notifier.error("Playback failed", error.message)
-                navController.popBackStack()
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                // Leave the player when the episode ends instead of replaying it.
-                if (playbackState == Player.STATE_ENDED) navController.popBackStack()
-            }
-
-            override fun onTracksChanged(tracks: Tracks) {
-                viewModel.updateTextTracks(tracks)
-                hdrVideo = tracks.hasHdrVideo()
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                viewModel.pictureZoom.video = videoSize.toPixels()
-            }
-        }
-        viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()
-        exoPlayer.addListener(listener)
-        playerListeners += listener
-        onDispose {
-            playerListeners -= listener
-            exoPlayer.removeListener(listener)
-        }
-    }
+    val hdrVideo = viewModel.hdrVideo
 
     var styledSubtitleView by remember { mutableStateOf<SubtitleView?>(null) }
     LaunchedEffect(styledSubtitleView) {
@@ -698,57 +712,29 @@ fun VideoPlayer(
             }
         }
         view.setCues(exoPlayer.currentCues.cues.map { it.raisable() })
-        exoPlayer.addListener(cueListener)
-        playerListeners += cueListener
-        onDispose {
-            playerListeners -= cueListener
-            exoPlayer.removeListener(cueListener)
-        }
+        playerHolder.addListener(cueListener)
+        onDispose { playerHolder.removeListener(cueListener) }
     }
 
     val upscalingWipe = rememberUpscalingWipe(initialUpscaling)
     val upscalingOverlay = remember { UpscalingOverlay() }
-    // A new window size or HDR state reapplies the effects with no wipe; so does the first value
-    // (the stored setting). Only a later pick snapshots the frame and wipes to the new mode.
-    // A player started Off has no pipeline: turning upscaling on rebuilds it (a brief rebuffer, no wipe).
-    LaunchedEffect(exoPlayer, upscalingSupport, windowSize, hdrVideo) {
-        if (upscalingSupport == UpscalingSupport.None) return@LaunchedEffect
-        val hasPipeline = viewModel.exoPlayerHasUpscalingPipeline
-        var loaded = false
-        videoPlayerUpscaling.asFlow()
-            .map { it.effective(upscalingSupport) }
-            .distinctUntilChanged()
-            // A pick mid-wipe cancels the running wipe, which ends it at once.
-            .collectLatest { mode ->
-                // After a rebuild this effect still holds the released player until it restarts on the new one.
-                if (viewModel.exoPlayer !== exoPlayer) return@collectLatest
-                val first = !loaded
-                loaded = true
-                when (upscalingSwitch(hasPipeline, mode, upscalingSupport, hdrVideo)) {
-                    UpscalingSwitch.Snap -> {
-                        upscalingWipe.snapTo(mode)
-                        return@collectLatest
-                    }
-                    UpscalingSwitch.Rebuild -> {
-                        upscalingWipe.snapTo(mode)
-                        // The new player restarts this effect (it is keyed on the player), which then applies live.
-                        rebuildWithPipeline(exoPlayer, mode)
-                        return@collectLatest
-                    }
-                    UpscalingSwitch.Live -> Unit
-                }
-                if (first) {
-                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
-                    upscalingWipe.snapTo(mode)
-                    return@collectLatest
-                }
-                // HDR video gets no effects, so there is nothing to wipe between.
-                val frame = if (hdrVideo) null else upscalingOverlay.surface?.let { snapshotVideo(it) }
-                if (frame == null) {
-                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
-                    upscalingWipe.snapTo(mode)
-                    return@collectLatest
-                }
+    PlayerUpscaling(
+        exoPlayer = exoPlayer,
+        holder = playerHolder,
+        applier = upscalingApplier,
+        modes = videoPlayerUpscaling::asFlow,
+        support = upscalingSupport,
+        outputSize = windowSize,
+        hdr = hdrVideo,
+        request = request,
+        onShown = upscalingWipe::snapTo,
+        onPick = { mode ->
+            // HDR video gets no effects, so there is nothing to wipe between.
+            val frame = if (hdrVideo) null else upscalingOverlay.surface?.let { snapshotVideo(it) }
+            if (frame == null) {
+                upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
+                upscalingWipe.snapTo(mode)
+            } else {
                 // Cover the surface before the new effects can draw a frame on it.
                 upscalingOverlay.show(frame)
                 try {
@@ -761,7 +747,8 @@ fun VideoPlayer(
                     upscalingOverlay.hide()
                 }
             }
-    }
+        },
+    )
     // The snapshot keeps the old side of the divider.
     LaunchedEffect(upscalingWipe) {
         snapshotFlow { wipeSplit(upscalingWipe.progress, upscalingWipe.direction) }
@@ -844,75 +831,7 @@ fun VideoPlayer(
             drawWipeLine(x)
         }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            // The current player, which a rebuild may have swapped since this effect started.
-            val player = viewModel.exoPlayer ?: return@onDispose
-            viewModel.onPlaybackProgress(player.currentPosition, player.duration)
-            // A finished episode resumes from the start next time, not at its end.
-            val ended = player.playbackState == Player.STATE_ENDED
-            viewModel.savePosition(if (ended) 0L else player.currentPosition)
-            // A recreated activity takes the player from the ViewModel, which releases it if never reused.
-            if (activity?.isChangingConfigurations != true) {
-                player.release()
-                viewModel.exoPlayer = null
-            }
-        }
-    }
 }
-
-/** What a rebuilt player keeps from the one it replaces: track picks (subtitles, audio) and speed. */
-private class PlayerCarryOver(val tracks: TrackSelectionParameters, val speed: PlaybackParameters)
-
-/**
- * Builds and prepares the player for [source] at [startPositionMs]. [setEffects] runs before
- * prepare(), the only time Media3 gives a player an effects pipeline, and also brings in the
- * redrawable renderers so a paused frame shows later changes. Null builds the stock player.
- * Without [carryOver] the episode's subtitle defaults apply.
- */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun buildExoPlayer(
-    context: Context,
-    viewModel: VideoViewModel,
-    source: MediaSource,
-    startPositionMs: Long,
-    playWhenReady: Boolean,
-    carryOver: PlayerCarryOver?,
-    setEffects: ((ExoPlayer) -> Unit)?,
-): ExoPlayer = ExoPlayer.Builder(context)
-    .apply { if (setEffects != null) setRenderersFactory(RedrawableRenderersFactory(context)) }
-    .setHandleAudioBecomingNoisy(true)
-    .setAudioAttributes(
-        AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build(),
-        /* handleAudioFocus = */ true
-    )
-    .build()
-    .apply {
-        setEffects?.invoke(this)
-        setMediaSource(source)
-        prepare()
-        seekTo(startPositionMs)
-        this.playWhenReady = playWhenReady
-        videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        if (carryOver != null) {
-            trackSelectionParameters = carryOver.tracks
-            playbackParameters = carryOver.speed
-            return@apply
-        }
-        viewModel.defaultSubtitle?.let { viewModel.subtitles[it].lang }?.let { lang ->
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .setPreferredTextLanguage(lang)
-                .build()
-        }
-        if (viewModel.initialSubtitleStyle?.autoEnable == false) {
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .build()
-        }
-    }
 
 /**
  * Sets the player's upscaling. The effect list (one chain for the screen size) is installed once
@@ -923,7 +842,11 @@ private fun buildExoPlayer(
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class UpscalingApplier {
     private val mode = UpscalingModeHolder(Upscaling.Off)
-    private var installed: Triple<ExoPlayer, IntSize, Boolean>? = null
+    private var installed: EffectsKey? = null
+    private var wanted: EffectsKey? = null
+    private var waitingForPlay: ExoPlayer? = null
+
+    private data class EffectsKey(val player: ExoPlayer, val screen: IntSize, val hdr: Boolean)
 
     /**
      * [redrawIfPaused] shows a mode flip on a paused player's frame; false when the caller redraws
@@ -932,13 +855,37 @@ class UpscalingApplier {
     fun apply(player: ExoPlayer, mode: Upscaling, screen: IntSize, hdr: Boolean, redrawIfPaused: Boolean = true) {
         val flipped = this.mode.mode != mode
         this.mode.mode = mode
-        val key = Triple(player, screen, hdr)
-        if (key != installed) {
-            installed = key
-            player.setVideoEffects(if (hdr) emptyList() else upscalingEffects(this.mode, screen.width, screen.height))
+        val key = EffectsKey(player, screen, hdr)
+        wanted = key
+        val onlyResized = installed?.copy(screen = screen) == key
+        if (key != installed && !(onlyResized && !player.playWhenReady)) {
+            install(key)
             return
         }
+        if (key != installed) installOncePlaying(player)
         if (flipped && !hdr && redrawIfPaused) player.redrawIfPaused()
+    }
+
+    private fun install(key: EffectsKey) {
+        installed = key
+        key.player.setVideoEffects(if (key.hdr) emptyList() else upscalingEffects(mode, key.screen.width, key.screen.height))
+    }
+
+    /**
+     * Media3 takes a second new list only after the frames of the first are drawn. A paused player draws none, so two
+     * sizes in a row, as when the app goes to the background and returns, would block its playback thread for good.
+     */
+    private fun installOncePlaying(player: ExoPlayer) {
+        if (waitingForPlay === player) return
+        waitingForPlay = player
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) return
+                player.removeListener(this)
+                if (waitingForPlay === player) waitingForPlay = null
+                wanted?.takeIf { it.player === player && it != installed }?.let(::install)
+            }
+        })
     }
 }
 
@@ -1027,7 +974,7 @@ private suspend fun ExoPlayer.awaitNextVideoFrame(onListening: () -> Unit = {}) 
 
 
 @Composable
-private fun BatteryIndicator(viewModel: VideoViewModel) {
+internal fun BatteryIndicator(viewModel: VideoViewModel) {
     Row(
         modifier = Modifier.padding(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1323,8 +1270,6 @@ fun GestureBox(
     )
 }
 
-private fun VideoSize.toPixels() = Size(width * pixelWidthHeightRatio, height.toFloat())
-
 private fun setWindowBrightness(activity: Activity, brightness: Float) {
     val lp = activity.window.attributes
     lp.screenBrightness = brightness / 255.0f
@@ -1345,7 +1290,7 @@ private fun resetWindowBrightness(activity: Activity) {
 
 /** Reads [VideoViewModel.videoInfo] in its own scope, so its 10 Hz updates recompose only [content]. */
 @Composable
-private fun WithVideoInfo(viewModel: VideoViewModel, content: @Composable (VideoInfo) -> Unit) {
+internal fun WithVideoInfo(viewModel: VideoViewModel, content: @Composable (VideoInfo) -> Unit) {
     content(viewModel.videoInfo)
 }
 

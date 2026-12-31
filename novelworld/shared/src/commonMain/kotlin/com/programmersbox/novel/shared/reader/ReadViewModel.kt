@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.toDbModel
+import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.datastore.DataStoreHandling
@@ -31,6 +32,10 @@ import com.programmersbox.novel.shared.ChapterHolder
 import com.programmersbox.novel.shared.reader.html.ChapterBlock
 import com.programmersbox.novel.shared.reader.html.parseChapterHtml
 import com.programmersbox.novel.shared.reader.html.plainText
+import com.programmersbox.novel.shared.translate.NovelChapter
+import com.programmersbox.novel.shared.translate.NovelTranslation
+import com.programmersbox.novel.shared.translate.NovelTranslationFactory
+import com.programmersbox.novel.shared.translate.splitPlainText
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.list
 import io.github.vinceglb.filekit.name
@@ -69,6 +74,7 @@ class ReadViewModel(
     private val dataStoreHandling: DataStoreHandling,
     private val analytics: Analytics = NoOpAnalytics,
     private val sourceNamer: TelemetrySourceNamer? = null,
+    translationFactory: NovelTranslationFactory? = null,
 ) : ViewModel() {
 
     private val readingSession = ReadingSessionTracker(mediaType = "novel")
@@ -164,6 +170,12 @@ class ReadViewModel(
     // Declared before init, which starts the first load
     private var loadPagesJob: Job? = null
 
+    // A download shows its file's path, not a chapter's text
+    private val translationController = if (isDownloaded) null else translationFactory?.create(viewModelScope)
+
+    /** Null when this build can't translate. */
+    val translation: NovelTranslation? get() = translationController
+
     val currentChapterModel by derivedStateOf { list.getOrNull(currentChapter) }
 
     /** Whether the current chapter is known to be HTML before it has loaded. */
@@ -203,6 +215,7 @@ class ReadViewModel(
         list = chapterHolder.chapters.orEmpty()
         currentChapter = list.indexOfFirst { l -> l.url == url }.coerceIn(0, list.lastIndex.coerceAtLeast(0))
 
+        openTranslation()
         loadPages(modelPath)
         val source = runCatching { list.getOrNull(currentChapter)?.source?.serviceName }.getOrNull()
         analytics.log(
@@ -253,8 +266,29 @@ class ReadViewModel(
         }
     }
 
+    private fun openTranslation() {
+        val controller = translationController ?: return
+        val source = runCatching { list.getOrNull(currentChapter)?.source }.getOrNull() ?: return
+        viewModelScope.launch {
+            controller.open(mangaUrl, runCatching { source.language }.getOrNull(), isIncognito(source))
+        }
+    }
+
+    private suspend fun isIncognito(source: KmpApiService?): Boolean =
+        source != null && favoritesRepository.isIncognito(source.serviceName) || favoritesRepository.isIncognito(mangaUrl)
+
+    private suspend fun showInTranslation(content: ChapterContent, index: Int) {
+        val controller = translationController ?: return
+        val chapter = list.getOrNull(index)?.toNovelChapter(content)
+        // Newest first, so the next chapter is the index before
+        val next = list.getOrNull(index - 1)
+        controller.show(chapter, next?.let { model -> suspend { model.loadForTranslation() } })
+    }
+
     private fun loadPages(chapter: Flow<LoadedChapter>?) {
         loadPagesJob?.cancel()
+        val index = currentChapter
+        translationController?.loading { isIncognito(list.getOrNull(index)?.source) }
         isLoadingPages = chapter != null
         if (chapter == null) return
         content = ChapterContent.Plain("")
@@ -267,6 +301,7 @@ class ReadViewModel(
                     headers.clear()
                     headers.putAll(it.headers)
                     content = it.content
+                    showInTranslation(it.content, index)
                 }
             } catch (e: Throwable) {
                 // Only a replaced load is cancelled. A source's own cancellation, such as a timeout, is a failure
@@ -309,6 +344,19 @@ private fun KmpChapterModel.load(): Flow<LoadedChapter> = flow { emitAll(getChap
             headers = storages.flatMap { it.headers.toList() }.toMap(),
         )
     }
+
+/** Only the text: nothing is marked as read, and a failure is the caller's. */
+private suspend fun KmpChapterModel.loadForTranslation(): NovelChapter? =
+    toNovelChapter(withContext(Dispatchers.IO) { load().first().content })
+
+/** Null without text. Its blocks have the same positions as those the reader shows. */
+private suspend fun KmpChapterModel.toNovelChapter(content: ChapterContent): NovelChapter? {
+    val blocks = when (content) {
+        is ChapterContent.Html -> content.blocks
+        is ChapterContent.Plain -> withContext(Dispatchers.Default) { splitPlainText(content.text) }
+    }
+    return if (blocks.isEmpty()) null else NovelChapter(url, name, blocks)
+}
 
 /** The first storage with a link, or null without one. */
 private suspend fun List<KmpStorage>.toContent(chapterUrl: String): ChapterContent? {

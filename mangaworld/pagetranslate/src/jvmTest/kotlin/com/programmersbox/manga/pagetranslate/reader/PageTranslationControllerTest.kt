@@ -3,11 +3,11 @@ package com.programmersbox.manga.pagetranslate.reader
 import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
-import com.programmersbox.manga.pagetranslate.LanguagePacks
-import com.programmersbox.manga.pagetranslate.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
+import com.programmersbox.kmpuiviews.translation.NoLanguagePacks
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
+import com.programmersbox.kmpuiviews.translation.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.PageStage
-import com.programmersbox.manga.pagetranslate.TranslatorPack
-import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import kotlin.test.assertNotNull

@@ -125,7 +125,7 @@ fun createTestNewSettingsHandling(): NewSettingsHandling {
     )
 }
 
-class FakeKmpGenericInfo : KmpGenericInfo {
+open class FakeKmpGenericInfo : KmpGenericInfo {
     override val apkString: AppUpdate.AppUpdates.() -> String? = { null }
 
     /** Chapter translation calls, e.g. "translate:<url>,<url>" and "cancelTranslate:<url>". */

@@ -9,5 +9,5 @@ import org.koin.dsl.module
 
 /** What the phone apps add to Koin for XR headsets. */
 val xrModule = module {
-    single { XrSearchItems(SpatialConfiguration.hasXrSpatialFeature(get<Context>())) } bind SearchRegistryItem::class
+    single { XrSearchItems(SpatialConfiguration.hasXrSpatialFeature(get<Context>()), get()) } bind SearchRegistryItem::class
 }

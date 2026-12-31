@@ -1,8 +1,8 @@
 package com.programmersbox.manga.pagetranslate.readers
 
+import com.programmersbox.kmpuiviews.translation.primaryLang
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.model.builtInReaderLanguages
-import com.programmersbox.manga.pagetranslate.primaryLang
 import kotlinx.coroutines.flow.StateFlow
 
 /**

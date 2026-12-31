@@ -1,7 +1,7 @@
 package com.programmersbox.manga.shared.reader.translate
 
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.manga.pagetranslate.PageStage
-import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import kotlin.test.Test

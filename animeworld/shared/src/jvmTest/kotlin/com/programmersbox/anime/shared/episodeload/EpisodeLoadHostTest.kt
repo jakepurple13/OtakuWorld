@@ -1,7 +1,12 @@
 package com.programmersbox.anime.shared.episodeload
 
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -9,7 +14,12 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -154,6 +164,115 @@ class EpisodeLoadHostTest {
         onNodeWithText("Ep 1").assertExists()
 
         mainClock.advanceTimeBy(DIVE_FAILSAFE_MARGIN_MS + 100L)
+        onNodeWithText("Ep 1").assertDoesNotExist()
+    }
+
+    /** Doesn't notice that it is cancelled. */
+    private class BlockingSource : KmpApiService {
+        override val baseUrl = "http://test"
+        val answer = CountDownLatch(1)
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
+            answer.await()
+            return emptyList()
+        }
+    }
+
+    private fun shownAfterCancel(hidesStopping: Boolean): Boolean {
+        val source = BlockingSource()
+        val loader = EpisodeLoader()
+        var shown = false
+        runComposeUiTest {
+            setContent { EpisodeLoadHost(loader, hidesStopping) }
+            val load = CoroutineScope(Dispatchers.Default).launch {
+                loader.load(
+                    EpisodeAction.Play,
+                    KmpChapterModel("Ep 1", "u", "", "u", source),
+                    KmpInfoModel("Show", "", "u", "", emptyList(), emptyList(), emptyList(), source),
+                    onResolved = {},
+                )
+            }
+            waitUntil { onAllNodesWithText("Ep 1").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Cancel").performClick()
+            waitForIdle()
+            shown = onAllNodesWithText("Ep 1").fetchSemanticsNodes().isNotEmpty()
+            source.answer.countDown()
+            runBlocking { load.join() }
+        }
+        return shown
+    }
+
+    @Test
+    fun aCancelledLoadStaysUntilItsSourceLetsGo() = assertTrue(shownAfterCancel(hidesStopping = false))
+
+    @Test
+    fun aCancelledLoadCanGoAtOnce() = assertFalse(shownAfterCancel(hidesStopping = true))
+
+    /** Answers when it is told to. */
+    private class WaitingSource : KmpApiService {
+        override val baseUrl = "http://test"
+        val answer = CompletableDeferred<Unit>()
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
+            answer.await()
+            return listOf(KmpStorage(link = "http://v/1", source = "src"))
+        }
+    }
+
+    private val waiting = WaitingSource()
+    private val loader = EpisodeLoader()
+    private var isTooSmall by mutableStateOf(true)
+
+    /** Starts a load in a window that is too small, and runs [block] once the loader has it. */
+    private fun whileTooSmall(block: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent { EpisodeLoadHost(loader, isTooSmall = isTooSmall) }
+        val load = CoroutineScope(Dispatchers.Default).launch {
+            loader.load(
+                EpisodeAction.Play,
+                KmpChapterModel("Ep 1", "u", "", "u", waiting),
+                KmpInfoModel("Show", "", "u", "", emptyList(), emptyList(), emptyList(), waiting),
+                onResolved = {},
+            )
+        }
+        waitUntil { loader.state != null }
+        waitForIdle()
+        onNodeWithText("Ep 1").assertDoesNotExist()
+        block()
+        loader.decide(EpisodeLoadDecision.Cancel)
+        runBlocking { load.join() }
+    }
+
+    @Test
+    fun aLoadShowsOnceTheWindowIsLargeEnough() = whileTooSmall {
+        isTooSmall = false
+        waitForIdle()
+        onNodeWithText("Ep 1").assertExists()
+
+        // The window gets small again for the player
+        isTooSmall = true
+        waitForIdle()
+        onNodeWithText("Ep 1").assertExists()
+    }
+
+    @Test
+    fun aLoadThatIsOverBeforeThatNeverShows() = whileTooSmall {
+        mainClock.autoAdvance = false
+        waiting.answer.complete(Unit)
+        waitUntil { loader.state?.step == EpisodeLoadStep.OpeningPlayer }
+        // The size it asked for comes late
+        isTooSmall = false
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Ep 1").assertDoesNotExist()
+
+        loader.finishHandoff()
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Ep 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLoadCanBeCancelledBeforeItShows() = whileTooSmall {
+        loader.decide(EpisodeLoadDecision.Cancel)
+        waitUntil { loader.state == null }
+        isTooSmall = false
+        waitForIdle()
         onNodeWithText("Ep 1").assertDoesNotExist()
     }
 }

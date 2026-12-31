@@ -208,6 +208,10 @@ class DetailsViewModel(
     val canTranslate: StateFlow<Boolean> = genericInfo.supportsChapterTranslation
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** True when chapter rows show their translation state. */
+    val showTranslationStatus: StateFlow<Boolean> = genericInfo.showsChapterTranslationStatus
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val currentState by derivedStateOf {
         (detailState as? DetailState.Success)?.let {
             it.copy(action = if (favoriteListener) DetailFavoriteAction.Remove(it.info) else DetailFavoriteAction.Add(it.info))

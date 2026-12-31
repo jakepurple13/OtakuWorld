@@ -103,41 +103,8 @@ fun UpscalingButton(
         }
     }
 
-    val on = mode != Upscaling.Off
     Box(modifier) {
-        IconButton(
-            onClick = { toggle() },
-            colors = IconButtonDefaults.iconButtonColors(
-                contentColor = if (on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            ),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.AutoAwesome,
-                    contentDescription = "Upscaling: ${mode.label}",
-                    modifier = if (on) Modifier else Modifier.alpha(0.55f),
-                )
-                if (on) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .size(6.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-                } else {
-                    val line = LocalContentColor.current
-                    Canvas(Modifier.size(24.dp)) {
-                        drawLine(
-                            color = line,
-                            start = Offset(size.width * 0.15f, size.height * 0.15f),
-                            end = Offset(size.width * 0.85f, size.height * 0.85f),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-            }
-        }
+        UpscalingIconButton(mode, onClick = { toggle() })
 
         if (visibleState.currentState || visibleState.targetState) {
             Popup(
@@ -166,8 +133,67 @@ fun UpscalingButton(
     }
 }
 
+/** The button alone, without a popover. */
+@Composable
+internal fun UpscalingIconButton(mode: Upscaling, onClick: () -> Unit) {
+    val on = mode != Upscaling.Off
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = if (on) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        ),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Default.AutoAwesome,
+                contentDescription = "Upscaling: ${mode.label}",
+                modifier = if (on) Modifier else Modifier.alpha(0.55f),
+            )
+            if (on) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                )
+            } else {
+                val line = LocalContentColor.current
+                Canvas(Modifier.size(24.dp)) {
+                    drawLine(
+                        color = line,
+                        start = Offset(size.width * 0.15f, size.height * 0.15f),
+                        end = Offset(size.width * 0.85f, size.height * 0.85f),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun UpscalingPanel(
+    mode: Upscaling,
+    support: UpscalingSupport,
+    isPhone: Boolean,
+    onModeChange: (Upscaling) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.width(PanelWidth),
+        shape = MaterialTheme.shapes.large,
+        tonalElevation = 6.dp,
+        shadowElevation = 6.dp,
+    ) {
+        UpscalingPanelContent(mode, support, isPhone, onModeChange, onOpenSettings)
+    }
+}
+
+/** What the popover shows, for any surface about as wide. */
+@Composable
+internal fun UpscalingPanelContent(
     mode: Upscaling,
     support: UpscalingSupport,
     isPhone: Boolean,
@@ -181,62 +207,55 @@ internal fun UpscalingPanel(
         isPhone -> "Anime4K uses more battery."
         else -> "Anime4K needs a stronger GPU."
     }
-    Surface(
-        modifier = modifier.width(PanelWidth),
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
+    Column(
+        modifier = modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Upscaling", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = mode.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                Upscaling.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = mode == option,
-                        onClick = { onModeChange(option) },
-                        enabled = option.isAllowed(support),
-                        shape = SegmentedButtonDefaults.itemShape(index, Upscaling.entries.size),
-                        icon = {
-                            SegmentedButtonDefaults.Icon(active = mode == option)
-                        },
-                    ) { Text(option.label) }
-                }
-            }
-
+            Text("Upscaling", style = MaterialTheme.typography.titleMedium)
             Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = mode.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
             )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onOpenSettings) { Text("Upscaling settings ›") }
-                if (!isPhone) {
-                    Text(
-                        text = "Press U to cycle",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            Upscaling.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = mode == option,
+                    onClick = { onModeChange(option) },
+                    enabled = option.isAllowed(support),
+                    shape = SegmentedButtonDefaults.itemShape(index, Upscaling.entries.size),
+                    icon = {
+                        SegmentedButtonDefaults.Icon(active = mode == option)
+                    },
+                ) { Text(option.label) }
+            }
+        }
+
+        Text(
+            text = note,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onOpenSettings) { Text("Upscaling settings ›") }
+            if (!isPhone) {
+                Text(
+                    text = "Press U to cycle",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

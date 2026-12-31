@@ -171,6 +171,51 @@ class PanelStageTest {
     }
 
     @Test
+    fun the_window_is_lowered_from_the_start_and_centered_while_leaving() = runComposeUiTest {
+        visible = false
+        start { browse.copy(lowered = 385.dp) }
+
+        assertEquals(385.dp, stage.lowered(leaving = false))
+        assertEquals(0.dp, stage.lowered(leaving = true))
+    }
+
+    @Test
+    fun the_window_moves_once_the_old_panels_have_faded() = runComposeUiTest {
+        start { details.copy(lowered = 385.dp) }
+
+        wanted = browse
+        mainClock.advanceTimeBy(50)
+        assertEquals(385.dp, stage.lowered(leaving = false))
+
+        mainClock.advanceTimeBy(2_000)
+        assertEquals(0.dp, stage.lowered(leaving = false))
+    }
+
+    @Test
+    fun a_scene_fades_like_the_side_panels() = runComposeUiTest {
+        val scene = Any()
+        val player = browse.copy(main = DpSize(900.dp, 180.dp), lowered = 385.dp, scene = scene)
+        start { browse }
+
+        wanted = player
+        mainClock.advanceTimeBy(300)
+        assertEquals(player, stage.shown)
+        assertEquals(0f, stage.progress(scene))
+        windowSize = player.main
+        mainClock.advanceTimeBy(3_000)
+        assertEquals(1f, stage.progress(scene))
+
+        wanted = browse
+        mainClock.advanceTimeBy(50)
+        assertEquals(player, stage.shown)
+        assertTrue(stage.isLeaving(scene))
+        assertTrue(stage.progress(scene) < 1f)
+        mainClock.advanceTimeBy(2_000)
+        assertEquals(browse, stage.shown)
+        assertEquals(emptySet(), stage.progresses.keys.toSet())
+    }
+
+    @Test
     fun a_panel_is_leaving_until_it_is_wanted_again() = runComposeUiTest {
         start { details }
         assertFalse(stage.isLeaving(details.end!!))

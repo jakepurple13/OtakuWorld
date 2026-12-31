@@ -1,8 +1,8 @@
 package com.programmersbox.manga.pagetranslate.readers
 
+import com.programmersbox.kmpuiviews.translation.statedLanguage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
-import com.programmersbox.manga.pagetranslate.statedLanguage
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals

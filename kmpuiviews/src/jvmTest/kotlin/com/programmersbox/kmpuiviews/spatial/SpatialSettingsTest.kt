@@ -37,6 +37,7 @@ class SpatialSettingsTest {
         createTestDataStoreHandling()
         assertEquals(Space.Home, xrOpenIn.get())
         assertEquals(Surroundings.MyRoom, xrSurroundings.get())
+        assertEquals(true, xrDimWhileWatching.get())
 
         otakuDataStore.edit {
             it[stringPreferencesKey("xr_open_in")] = "Moon"
@@ -49,5 +50,7 @@ class SpatialSettingsTest {
         xrSurroundings.set(Surroundings.Virtual)
         assertEquals(Space.Full, xrOpenIn.get())
         assertEquals(Surroundings.Virtual, xrSurroundings.get())
+        xrDimWhileWatching.set(false)
+        assertEquals(false, xrDimWhileWatching.get())
     }
 }

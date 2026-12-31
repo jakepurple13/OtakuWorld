@@ -6,11 +6,13 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -27,10 +29,12 @@ import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.components.CHAPTER_TRANSLATE_BADGE_TAG
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
@@ -66,6 +70,7 @@ import com.programmersbox.sharedcomponents.qrcode.QrCodeRepository
 import com.programmersbox.telemetry.Analytics
 import com.programmersbox.telemetry.NoOpAnalytics
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.koin.compose.KoinIsolatedContext
 import org.koin.dsl.koinApplication
@@ -75,7 +80,10 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Tapping a chapter on Details puts the title in History only where the app can open the chapter. */
+/**
+ * The whole Details screen: tapping a chapter puts the title in History only where the app can open it, and
+ * translation badges show for an app that shows translation status.
+ */
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3WindowSizeClassApi::class)
 class DetailsOpenChapterTest {
     private val viewModelStore = ViewModelStore()
@@ -114,6 +122,17 @@ class DetailsOpenChapterTest {
                 clicked.complete(Unit)
             }
         }
+        onDetails(genericInfo) {
+            onAllNodesWithTag("chapter_row").onFirst().performClick()
+            waitUntil(timeoutMillis = 10_000) { clicked.isCompleted }
+            if (canOpen) waitUntil(timeoutMillis = 10_000) { history().isNotEmpty() }
+            waitForIdle()
+        }
+        return history()
+    }
+
+    /** Draws Details for [genericInfo] at [width] and runs [block] once the chapters are listed. */
+    private fun onDetails(genericInfo: KmpGenericInfo, width: Dp = 400.dp, block: ComposeUiTest.() -> Unit) {
         val sources = SourceRepository().apply { setSources(listOf(ExampleService.getSourceInformation())) }
         val favorites = FavoritesRepository(itemDatabase.itemDao(), SystemAlerter(), FakeAuthManager(), sources)
         val settings = createTestNewSettingsHandling()
@@ -167,7 +186,7 @@ class DetailsOpenChapterTest {
                     ) {
                         MaterialTheme {
                             DetailsScreen(
-                                windowSize = WindowSizeClass.calculateFromSize(DpSize(400.dp, 900.dp)),
+                                windowSize = WindowSizeClass.calculateFromSize(DpSize(width, 900.dp)),
                                 details = viewModel,
                             )
                         }
@@ -175,12 +194,8 @@ class DetailsOpenChapterTest {
                 }
             }
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("chapter_row").fetchSemanticsNodes().isNotEmpty() }
-            onAllNodesWithTag("chapter_row").onFirst().performClick()
-            waitUntil(timeoutMillis = 10_000) { clicked.isCompleted }
-            if (canOpen) waitUntil(timeoutMillis = 10_000) { history().isNotEmpty() }
-            waitForIdle()
+            block()
         }
-        return history()
     }
 
     private fun history() = runBlocking { historyDatabase.historyDao().getAllRecentlyViewedSync().map { it.title } }
@@ -190,6 +205,43 @@ class DetailsOpenChapterTest {
 
     @Test
     fun `a chapter the app can't open leaves History alone`() = assertEquals(emptyList(), historyAfterTap(canOpen = false))
+
+    /** Phone and wide layouts both get the flag, and the states arrive. */
+    private fun assertStatusWithoutTranslate(width: Dp) {
+        val genericInfo = object : KmpGenericInfo by FakeKmpGenericInfo() {
+            override val showsChapterTranslationStatus = flowOf(true)
+
+            override fun observeChapterTranslationStates(chapters: List<KmpChapterModel>, mangaTitle: String) =
+                flowOf(chapters.associate { it.url to ChapterTranslationUiState.Translated("en") })
+        }
+        onDetails(genericInfo, width) {
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(CHAPTER_TRANSLATE_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `an app that only shows status gets badges on a phone`() = assertStatusWithoutTranslate(400.dp)
+
+    @Test
+    fun `an app that only shows status gets badges on a wide window`() = assertStatusWithoutTranslate(1200.dp)
+
+    @Test
+    fun `an app that offers Translate gets badges without asking for status`() {
+        // A subclass, not `by` delegation: delegation would skip the default of showsChapterTranslationStatus.
+        val genericInfo = object : FakeKmpGenericInfo() {
+            override val supportsChapterTranslation = flowOf(true)
+
+            override fun observeChapterTranslationStates(chapters: List<KmpChapterModel>, mangaTitle: String) =
+                flowOf(chapters.associate { it.url to ChapterTranslationUiState.Translated("en") })
+        }
+        onDetails(genericInfo) {
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag(CHAPTER_TRANSLATE_BADGE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
 
     private object NoOpDesktopNotifier : DesktopNotifier {
         override fun notify(title: String, message: String, type: DesktopNotificationType) = Unit

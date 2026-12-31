@@ -170,6 +170,24 @@ class SpatialSlotsTest {
     }
 
     @Test
+    fun the_latest_panels_say_how_far_the_window_is_lowered() = runComposeUiTest {
+        var lowered by mutableStateOf(385.dp)
+        var open by mutableStateOf(true)
+        host { it.Shell(); if (open) it.Panels(screenSize, lowered = lowered) }
+        val panels = assertNotNull(slots.panels)
+        assertEquals(385.dp, panels.lowered)
+
+        lowered = 200.dp
+        waitForIdle()
+        assertSame(panels, slots.panels)
+        assertEquals(200.dp, panels.lowered)
+
+        open = false
+        waitForIdle()
+        assertEquals(0.dp, slots.panels?.lowered)
+    }
+
+    @Test
     fun a_child_composed_in_the_first_frame_wins_over_its_parent() = runComposeUiTest {
         // The shell registers, then composes its nav host, which subcomposes the screen.
         host {
@@ -227,5 +245,38 @@ class SpatialSlotsTest {
 
         assertNotSame(panels, slots.panels)
         assertNotSame(end, slots.panels?.end)
+    }
+
+    @Test
+    fun the_latest_episode_says_whether_it_plays() = runComposeUiTest {
+        var next by mutableStateOf(false)
+        var playing by mutableStateOf(true)
+        host {
+            if (!next) it.Watching(isPlaying = playing) else key("next") { it.Watching(isPlaying = true) }
+        }
+        assertEquals(true, slots.isPlaying)
+
+        playing = false
+        waitForIdle()
+        assertEquals(false, slots.isPlaying)
+
+        next = true
+        waitForIdle()
+        assertEquals(true, slots.isPlaying)
+    }
+
+    @Test
+    fun no_episode_is_open_once_its_screen_has_left() = runComposeUiTest {
+        var open by mutableStateOf(false)
+        host { if (open) it.Watching(isPlaying = false) }
+        assertNull(slots.isPlaying)
+
+        open = true
+        waitForIdle()
+        assertEquals(false, slots.isPlaying)
+
+        open = false
+        waitForIdle()
+        assertNull(slots.isPlaying)
     }
 }

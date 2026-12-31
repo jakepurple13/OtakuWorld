@@ -37,8 +37,10 @@ import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.about
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.closestSubtitleIndex
+import com.programmersbox.anime.shared.clear
 import com.programmersbox.anime.shared.downloads.subtitleFormatFromUrl
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.helpfulutils.audioManager
 import com.programmersbox.helpfulutils.battery
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
@@ -60,14 +62,23 @@ class VideoViewModel(
     continueWatching: ContinueWatchingLog,
 ) : ViewModel() {
 
-    private val session = PlaybackSession(
+    // The episode that is this player's own: by the time it closes, the holder may have the next one. A download holds
+    // nothing, so what is there belongs to another player.
+    private val storage = storageHolder.storageModel.takeUnless { videoScreen.downloadOrStream }
+    internal val nowPlaying = storageHolder.nowPlaying.takeUnless { videoScreen.downloadOrStream }
+    private val showUrl = storageHolder.showUrl.takeUnless { videoScreen.downloadOrStream }
+    val showTitle = storageHolder.showTitle.takeUnless { videoScreen.downloadOrStream }
+    val posterUrl = storageHolder.posterUrl.takeUnless { videoScreen.downloadOrStream }
+    val sourceName = storageHolder.sourceName.takeUnless { videoScreen.downloadOrStream }
+
+    internal val session = PlaybackSession(
         videoScreen,
         context,
-        storageHolder.storageModel,
+        storage,
         subtitleSettings,
         downloadReadMarker,
         viewModelScope,
-        storageHolder.nowPlaying,
+        nowPlaying,
         continueWatching,
     )
 
@@ -75,7 +86,7 @@ class VideoViewModel(
     val showName = videoScreen.showName
     val downloadOrStream get() = session.downloadOrStream
     val requestHeaders get() = session.requestHeaders
-    private val sourceOnlyHeaders = castSourceHeaders(storageHolder.storageModel?.headers.orEmpty(), videoScreen.referer)
+    private val sourceOnlyHeaders = castSourceHeaders(storage?.headers.orEmpty(), videoScreen.referer)
     private val localFile get() = session.localFile
     val subtitles get() = session.subtitles
     val mimeType get() = session.mimeType
@@ -89,13 +100,40 @@ class VideoViewModel(
     fun updateTextTracks(tracks: Tracks) = session.updateTextTracks(tracks)
     fun selectTextTrack(option: TextTrackOption?) = session.selectTextTrack(option)
     fun loadPosition(): Long = session.loadPosition()
-    fun savePosition(positionMs: Long) = session.savePosition(positionMs)
     fun mediaSource(ignoreSsl: Boolean): MediaSource = session.mediaSource(ignoreSsl)
 
-    var exoPlayer: ExoPlayer? by session::player
+    val upscalingApplier = UpscalingApplier()
 
-    /** Whether [exoPlayer] was built with the upscaling effects pipeline; kept with it when the activity is recreated. */
-    var exoPlayerHasUpscalingPipeline = false
+    /** Whether the video that plays is HDR; false until its tracks are known. */
+    var hdrVideo by mutableStateOf(false)
+
+    /** The picture's shape as the video track tells it; null until its tracks are known, or if it doesn't say. */
+    var trackAspectRatio by mutableStateOf<Float?>(null)
+
+    private var lastAspectRatio = 16 / 9f
+
+    /** The picture's width divided by its height. 16:9 until it is known. */
+    internal val videoAspectRatio: Float
+        get() = trackAspectRatio
+            ?: pictureZoom.video.takeIf { it.minDimension > 0f }?.let { it.width / it.height }
+            ?: lastAspectRatio
+
+    /** For before a rebuilt player takes over, which may not tell its picture's shape at first, or at all. */
+    internal fun keepAspectRatio() {
+        lastAspectRatio = videoAspectRatio
+    }
+
+    internal val originalVolume = OriginalVolume(context.audioManager)
+
+    val playerHolder = PlayerHolder(session) { request ->
+        hdrVideo = false
+        buildExoPlayer(context, session, request, upscalingApplier)
+    }
+
+    val exoPlayer: ExoPlayer? get() = playerHolder.player
+
+    /** Whether a player that takes the place of this one after the system destroyed the activity finds its episode still held. */
+    internal var keepsEpisode = false
 
     /** What is playing now, at the current position, with the selected subtitle carried over. Main thread only. */
     suspend fun castRequest(): CastRequest {
@@ -111,9 +149,9 @@ class VideoViewModel(
                 ?: defaultSubtitle
         }
         val request = CastRequest(
-            showTitle = storageHolder.showTitle.orEmpty(),
+            showTitle = showTitle.orEmpty(),
             episodeName = showName,
-            posterUrl = storageHolder.posterUrl,
+            posterUrl = posterUrl,
             url = localFile?.path ?: showPath,
             mimeType = mimeType,
             headers = if (downloadOrStream) emptyMap() else requestHeaders,
@@ -130,14 +168,8 @@ class VideoViewModel(
         return if (downloadOrStream) request.about(session.sidecar()) else request
     }
 
-    fun playPause() {
-        quickSeekAction = if (exoPlayer?.isPlaying == true) {
-            exoPlayer?.pause()
-            QuickSeekAction.pause()
-        } else {
-            exoPlayer?.play()
-            QuickSeekAction.play()
-        }
+    fun playPause(inFullSpace: Boolean = false) {
+        quickSeekAction = if (exoPlayer?.playPause(inFullSpace) == true) QuickSeekAction.pause() else QuickSeekAction.play()
     }
 
     fun fastForward() {
@@ -171,13 +203,19 @@ class VideoViewModel(
 
     var isPlaying by mutableStateOf(false)
 
+    /** Whether it plays or will as soon as it can. Unlike [isPlaying], it is true while buffering and before there is a player. */
+    var isPlayingOrBuffering by mutableStateOf(true)
+
+    /** Why playback stopped, while Full Space shows that instead of closing the player. */
+    var playbackError by mutableStateOf<String?>(null)
+
     var batteryColor by mutableStateOf(Color.White)
     var batteryIcon by mutableStateOf(BatteryInformation2.BatteryViewType.UNKNOWN)
     var batteryPercent by mutableFloatStateOf(0f)
     val batteryInformation by lazy { BatteryInformation2(context) }
 
     /** Picture size and pan; kept here so a recreated activity keeps them. */
-    val pictureZoom = PinchZoomState(storageHolder.showUrl)
+    val pictureZoom = PinchZoomState(showUrl)
 
     init {
         viewModelScope.launch { pictureZoom.persist() }
@@ -215,15 +253,33 @@ class VideoViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        // Normally released when the player leaves composition; kept when the activity is recreated, so released here otherwise.
-        exoPlayer?.release()
-        exoPlayer = null
-        storageHolder.storageModel = null
-        storageHolder.showTitle = null
-        storageHolder.posterUrl = null
-        storageHolder.showUrl = null
-        storageHolder.nowPlaying = null
+        // Normally closed when the player leaves composition; kept when the activity is recreated, so closed here otherwise.
+        playerHolder.close()
+        originalVolume.leave()
+        if (!downloadOrStream && !keepsEpisode) storageHolder.clear(nowPlaying, storage)
     }
+}
+
+/** Whether [Player.play] would change nothing. */
+@get:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal val Player.isPlayingOrBuffering: Boolean get() = !Util.shouldShowPlayButton(this)
+
+/**
+ * Pauses or plays on.
+ *
+ * @param inFullSpace Whether it can also pause while it waits for data, and try again from the same place after an error,
+ * which only closes the player elsewhere.
+ * @return Whether it paused.
+ */
+internal fun Player.playPause(inFullSpace: Boolean): Boolean {
+    val pauses = if (inFullSpace) isPlayingOrBuffering else isPlaying
+    if (pauses) {
+        pause()
+    } else {
+        if (inFullSpace && playerError != null) prepare()
+        play()
+    }
+    return pauses
 }
 
 /** [pollPosition]: whether the progress bar is showing; the position is only polled while it is. */
@@ -246,7 +302,12 @@ fun ExoPlayerAttributes(exoPlayer: ExoPlayer, viewModel: VideoViewModel, pollPos
 
     DisposableEffect(exoPlayer) {
         viewModel.isPlaying = exoPlayer.isPlaying
+        viewModel.isPlayingOrBuffering = exoPlayer.isPlayingOrBuffering
         val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                viewModel.isPlayingOrBuffering = player.isPlayingOrBuffering
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 viewModel.isPlaying = isPlaying
             }

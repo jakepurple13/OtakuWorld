@@ -9,7 +9,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isSelectable
@@ -21,11 +24,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.spatial.LocalSpaceController
 import com.programmersbox.kmpuiviews.spatial.Space
 import com.programmersbox.kmpuiviews.spatial.SpaceController
 import com.programmersbox.kmpuiviews.spatial.Surroundings
+import com.programmersbox.kmpuiviews.spatial.xrDimWhileWatching
 import com.programmersbox.kmpuiviews.spatial.xrOpenIn
+import com.programmersbox.kmpuiviews.utils.AppConfig
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import java.io.File
@@ -33,6 +39,8 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+
+private const val DimRow = "Dim the room while watching"
 
 @OptIn(ExperimentalTestApi::class)
 class XrSettingsGroupTest {
@@ -64,8 +72,10 @@ class XrSettingsGroupTest {
         )
     }
 
-    private fun ComposeUiTest.showGroup() = setContent {
-        CompositionLocalProvider(LocalSpaceController provides controller) { XrSettingsGroup() }
+    private fun app(name: String) = AppConfig(name, BuildType.NoFirebase, isDebug = false)
+
+    private fun ComposeUiTest.showGroup(appName: String = "MangaWorld") = setContent {
+        CompositionLocalProvider(LocalSpaceController provides controller) { XrSettingsGroup(app(appName)) }
     }
 
     // The Space row comes first, then Open in.
@@ -73,7 +83,7 @@ class XrSettingsGroupTest {
 
     @Test
     fun nothing_shows_without_xr() = runComposeUiTest {
-        setContent { XrSettingsGroup() }
+        setContent { XrSettingsGroup(app("AnimeWorld")) }
 
         onRoot().assertExists()
         onNodeWithText("XR headset").assertDoesNotExist()
@@ -132,6 +142,45 @@ class XrSettingsGroupTest {
 
         waitUntil { runBlocking { xrOpenIn.get() } == Space.Full }
         assertEquals(Space.Home, controller.space)
+    }
+
+    @Test
+    fun the_dim_row_shows_only_in_animeworld() {
+        listOf("AnimeWorld" to 1, "MangaWorld" to 0, "NovelWorld" to 0).forEach { (app, count) ->
+            runComposeUiTest {
+                showGroup(app)
+                onAllNodesWithText(DimRow).assertCountEquals(count)
+            }
+        }
+    }
+
+    @Test
+    fun the_dim_row_is_on_until_it_is_turned_off() = runComposeUiTest {
+        controller.space = Space.Full
+        showGroup("AnimeWorld")
+
+        onNodeWithText(DimRow).assertIsOn().performClick()
+        waitUntil { runBlocking { !xrDimWhileWatching.get() } }
+        waitForIdle()
+        onNodeWithText(DimRow).assertIsOff()
+    }
+
+    @Test
+    fun the_titles_of_all_rows_start_in_line() = runComposeUiTest {
+        controller.space = Space.Full
+        showGroup("AnimeWorld")
+
+        val starts = listOf("Space", "Open in", "Surroundings", DimRow).map {
+            onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        }
+        assertEquals(1, starts.distinct().size, "$starts")
+    }
+
+    @Test
+    fun the_dim_row_explains_itself_in_home_space() = runComposeUiTest {
+        showGroup("AnimeWorld")
+
+        onNodeWithText(DimRow).assertIsNotEnabled().assertTextContains("Works in Full Space")
     }
 
     @Test

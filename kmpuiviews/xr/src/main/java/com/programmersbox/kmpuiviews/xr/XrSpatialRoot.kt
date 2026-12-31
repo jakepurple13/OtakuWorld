@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,14 +31,18 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.xr.compose.platform.LocalSession
 import androidx.xr.compose.spatial.Orbiter
 import androidx.xr.compose.spatial.OrbiterDefaults
 import androidx.xr.compose.spatial.OrbiterPosition
 import androidx.xr.compose.spatial.Subspace
+import androidx.xr.compose.subspace.SceneCoreEntity
+import androidx.xr.compose.subspace.SpatialBox
 import androidx.xr.compose.subspace.SpatialCurvedRow
 import androidx.xr.compose.subspace.SpatialMainPanel
 import androidx.xr.compose.subspace.SpatialPanel
@@ -52,6 +57,8 @@ import androidx.xr.compose.subspace.layout.requiredWidth
 import androidx.xr.compose.subspace.layout.rotate
 import androidx.xr.compose.subspace.layout.width
 import androidx.xr.compose.unit.DpVolumeOffset
+import androidx.xr.scenecore.Entity
+import androidx.xr.scenecore.scene
 import com.programmersbox.kmpuiviews.presentation.components.SpaceSwitch
 import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import com.programmersbox.kmpuiviews.spatial.LocalSpaceController
@@ -79,12 +86,20 @@ private val BarGap = 20.dp
 /** How far behind their place the bars start, under the window. */
 private val BarTravel = 80.dp
 
+/** Android makes no resizable window smaller than this, in either direction, whatever size is asked for. */
+private val SmallestWindow = 220.dp
+
 /** How far a side panel is folded back when it starts to turn in. */
 private const val FoldedDegrees = 60f
 
-/** Draws what the screens registered around the app window. Only for Full Space. */
+/**
+ * Draws what the screens registered around the app window. Only for Full Space.
+ *
+ * @param leaving Whether the app is about to go to Home Space, so that the window has to be in the center.
+ * @param onLowered Gets how far below the center the window is when it isn't [leaving].
+ */
 @Composable
-internal fun XrSpatialRoot(slots: SpatialSlots) {
+internal fun XrSpatialRoot(slots: SpatialSlots, scene: RegisteringXrScene, leaving: Boolean, onLowered: (Dp) -> Unit) {
     // This is outside the app's own theme. Registered content brings the theme of its screen.
     OtakuMaterialTheme(koinInject(), wrapContent = false) {
         val controller = LocalSpaceController.current ?: return@OtakuMaterialTheme
@@ -96,30 +111,51 @@ internal fun XrSpatialRoot(slots: SpatialSlots) {
         }
         // Everything moves back in as soon as the switch to Home Space is pressed.
         val visible = entered && !controller.switching
-        Panels(slots, visible)
+        Panels(slots, scene, visible, leaving, onLowered)
         Bars(slots, visible)
     }
 }
 
 @Composable
-private fun Panels(slots: SpatialSlots, visible: Boolean) {
-    val windowSize = rememberWindowSize()
-    val density = LocalDensity.current
-    val stage = rememberPanelStage(slots.panels?.arrangement(), visible) { size ->
-        with(density) {
-            // The system rounds to whole pixels its own way.
-            abs(windowSize.value.width - size.width.roundToPx()) <= 1 &&
-                abs(windowSize.value.height - size.height.roundToPx()) <= 1
-        }
-    }
+private fun Panels(
+    slots: SpatialSlots,
+    scene: RegisteringXrScene,
+    visible: Boolean,
+    leaving: Boolean,
+    onLowered: (Dp) -> Unit,
+) {
+    val stage = rememberPanelStage(slots.panels?.arrangement(scene.latest), visible, rememberHasWindowSize())
     val panels = stage.shown ?: return
+    SideEffect { onLowered(panels.lowered) }
     val sideCount = if (panels.start != null || panels.end != null) 2 else 0
     Subspace {
-        // A Subspace is only as wide as the system recommends, and would squeeze the last panel.
-        SpatialCurvedRow(SubspaceModifier.requiredWidth(panels.main.width + panels.sideWidth * sideCount)) {
+        (panels.scene as? SceneContent)?.let { key(it) { Scene(it, stage) } }
+        if (panels.lowered != 0.dp) SpaceCenter()
+        SpatialCurvedRow(
+            SubspaceModifier
+                .offset(y = -stage.lowered(leaving))
+                // A Subspace is only as wide as the system recommends, and would squeeze the last panel.
+                .requiredWidth(panels.main.width + panels.sideWidth * sideCount)
+        ) {
             Side(panels, panels.start, stage, isStart = true)
             SpatialMainPanel(SubspaceModifier.width(panels.main.width).height(panels.main.height))
             Side(panels, panels.end, stage, isStart = false)
+        }
+    }
+}
+
+/** Tells whether the app window has a size that a screen asked for, which the system takes a moment to give. */
+@Composable
+fun rememberHasWindowSize(): (DpSize) -> Boolean {
+    val windowSize = rememberWindowSize()
+    val density = LocalDensity.current
+    return remember(windowSize, density) {
+        { size ->
+            with(density) {
+                // The system rounds to whole pixels its own way.
+                abs(windowSize.value.width - size.width.coerceAtLeast(SmallestWindow).roundToPx()) <= 1 &&
+                    abs(windowSize.value.height - size.height.coerceAtLeast(SmallestWindow).roundToPx()) <= 1
+            }
         }
     }
 }
@@ -142,6 +178,42 @@ private fun rememberWindowSize(): State<IntSize> {
     return size
 }
 
+/**
+ * Home Space opens where the system's key entity was, and the next Full Space starts from there. That is the app window
+ * by default, so a lowered one would sink further with every trip. This marks the center instead, which also works when
+ * the app leaves without our own switch.
+ */
+@Composable
+@SubspaceComposable
+private fun SpaceCenter() {
+    val session = LocalSession.current ?: return
+    val center = remember(session) { Entity.create(session, "SpaceCenter", parent = session.scene.activitySpace) }
+    SceneCoreEntity(factory = { center })
+    DisposableEffect(center) {
+        val scene = session.scene
+        val window = scene.keyEntity
+        scene.keyEntity = center
+        onDispose {
+            scene.keyEntity = window
+            center.dispose()
+        }
+    }
+}
+
+/** Composed even while it is hidden, so a video has its surface before it fades in. */
+@Composable
+@SubspaceComposable
+private fun Scene(scene: SceneContent, stage: PanelStage) {
+    SpatialBox(SubspaceModifier.alpha(stage.progress(scene))) {
+        CompositionLocalProvider(scene.locals) {
+            CompositionLocalProvider(
+                LocalSceneLeaving provides stage.isLeaving(scene),
+                LocalSceneAlpha provides stage.progress(scene),
+            ) { scene.content() }
+        }
+    }
+}
+
 /** With only one side panel, the other side stays empty but keeps its room, so the window stays centered. */
 @Composable
 @SubspaceComposable
@@ -156,9 +228,7 @@ private fun Side(panels: PanelArrangement, side: SlotContent?, stage: PanelStage
 @Composable
 @SubspaceComposable
 private fun SidePanel(slot: SlotContent, size: DpSize, progress: Float, leaving: Boolean, isStart: Boolean) {
-    val host = remember { SidePanelHost() }
-    DisposableEffect(host) { onDispose { host.release() } }
-
+    val host = rememberPanelHost()
     val isLeft = isStart == (LocalLayoutDirection.current == LayoutDirection.Ltr)
     val folded = FoldedDegrees * (1 - progress)
     // Moving to the hinge and back makes the panel turn around the window's edge instead of its own center.
@@ -172,7 +242,12 @@ private fun SidePanel(slot: SlotContent, size: DpSize, progress: Float, leaving:
             .width(size.width)
             .height(size.height)
     ) {
-        SidePanelContent(slot, host, leaving)
+        PanelContent(host, slot.locals) {
+            Surface(
+                modifier = Modifier.fillMaxSize().ignoreInput(leaving).then(LocalColorVisionModifier.current),
+                content = slot.content,
+            )
+        }
     }
 }
 
@@ -180,7 +255,7 @@ private fun SidePanel(slot: SlotContent, size: DpSize, progress: Float, leaving:
  * XR Compose 1.1.0-alpha01 only detaches a removed panel and keeps its content running. The content is disposed here,
  * and [present] keeps the panel's view from composing it again when the system measures it once more.
  */
-private class SidePanelHost {
+internal class PanelHost {
     var present by mutableStateOf(true)
         private set
     var composeView: AbstractComposeView? = null
@@ -193,16 +268,19 @@ private class SidePanelHost {
 }
 
 @Composable
-private fun SidePanelContent(slot: SlotContent, host: SidePanelHost, leaving: Boolean) {
+internal fun rememberPanelHost(): PanelHost {
+    val host = remember { PanelHost() }
+    DisposableEffect(host) { onDispose { host.release() } }
+    return host
+}
+
+/** Draws [content] in a panel until [host] is released, with the [locals] of the screen it came from. */
+@Composable
+internal fun PanelContent(host: PanelHost, locals: CompositionLocalContext, content: @Composable () -> Unit) {
     if (!host.present) return
     val composeView = LocalView.current.parent as? AbstractComposeView
     SideEffect { host.composeView = composeView }
-    ProvideSlotLocals(slot) {
-        Surface(
-            modifier = Modifier.fillMaxSize().ignoreInput(leaving).then(LocalColorVisionModifier.current),
-            content = slot.content,
-        )
-    }
+    ProvideScreenLocals(locals, content)
 }
 
 @Composable
@@ -244,7 +322,7 @@ private fun Bar(slots: SpatialSlots, edge: SpatialEdge) {
     if (slot == null) {
         BarSurface(edge) {}
     } else {
-        key(slot) { ProvideSlotLocals(slot) { BarSurface(edge, slot.content) } }
+        key(slot) { ProvideScreenLocals(slot.locals) { BarSurface(edge, slot.content) } }
     }
 }
 
@@ -263,13 +341,13 @@ private fun BarSurface(edge: SpatialEdge, content: @Composable () -> Unit) {
     }
 }
 
-/** Provides the locals of the screen that registered [slot], except for those that belong to the window it is drawn in. */
+/** Provides the [locals] of the screen that registered [content], except for those of the window it is drawn in. */
 @Composable
-private fun ProvideSlotLocals(slot: SlotContent, content: @Composable () -> Unit) {
+private fun ProvideScreenLocals(locals: CompositionLocalContext, content: @Composable () -> Unit) {
     val view = LocalView.current
     val focusManager = LocalFocusManager.current
     val windowInfo = LocalWindowInfo.current
-    CompositionLocalProvider(slot.locals) {
+    CompositionLocalProvider(locals) {
         CompositionLocalProvider(
             LocalView provides view,
             LocalFocusManager provides focusManager,

@@ -19,6 +19,7 @@ import com.programmersbox.novel.shared.settings.PluginSettingsViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
@@ -27,7 +28,10 @@ import org.koin.dsl.navigation3.navigation
 @OptIn(ExperimentalAnimationApi::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 fun novelSharedModule(): Module = module {
     singleOf(::ChapterHolder)
-    viewModelOf(::ReadViewModel)
+    viewModel { (reader: ReadViewModel.NovelReader) ->
+        // Without a factory (iOS) the reader has no translation
+        ReadViewModel(reader, get(), get(), get(), get(), get(), get(), translationFactory = getOrNull())
+    }
     navigation<ReadViewModel.NovelReader>(metadata = ChapterOpenMotion.readerMetadata()) {
         val origin = rememberChapterRevealOrigin(it.novelUrl)
         Box(Modifier.fillMaxSize().chapterOpenTransition(origin, it)) {

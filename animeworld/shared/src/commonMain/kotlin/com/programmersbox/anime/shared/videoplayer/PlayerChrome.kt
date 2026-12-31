@@ -210,14 +210,14 @@ private fun BoxScope.ClassicChrome(visible: Boolean, bars: BarParts) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TimeText(bars.state.positionMs, Modifier.width(64.dp))
-                SeekBar(bars, Modifier.weight(1f))
+                SeekBar(bars.state, bars.actions, Modifier.weight(1f))
                 TimeText(bars.state.durationMs, Modifier.width(64.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                RewindButton(bars)
-                PlayPauseButton(bars, filled = false)
-                ForwardButton(bars)
+                RewindButton(bars.actions)
+                PlayPauseButton(bars.state.isPlaying, bars.actions, filled = false)
+                ForwardButton(bars.actions)
                 TextButton(onClick = bars.actions.onSkip) { Text("+1:30") }
                 Row(
                     modifier = Modifier.weight(1f),
@@ -284,14 +284,14 @@ private fun BoxScope.FloatingChrome(visible: Boolean, bars: BarParts) {
                 .bar(bars, PillShape, fallback, pillTint)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            SeekBar(bars, Modifier.fillMaxWidth())
+            SeekBar(bars.state, bars.actions, Modifier.fillMaxWidth())
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                PlayPauseButton(bars, filled = true)
-                RewindButton(bars)
-                ForwardButton(bars)
+                PlayPauseButton(bars.state.isPlaying, bars.actions, filled = true)
+                RewindButton(bars.actions)
+                ForwardButton(bars.actions)
                 Text(
                     "${formatPlayerTime(bars.state.positionMs)} / ${formatPlayerTime(bars.state.durationMs)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -357,11 +357,11 @@ private fun BoxScope.TheaterChrome(visible: Boolean, bars: BarParts) {
                 .edge(bars, fromTop = false, scrim = scrim, style = edgeStyle)
                 .padding(start = 16.dp, end = 16.dp, top = 48.dp, bottom = 8.dp)
         ) {
-            SeekBar(bars, Modifier.fillMaxWidth())
+            SeekBar(bars.state, bars.actions, Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PlayPauseButton(bars, filled = false)
-                RewindButton(bars)
-                ForwardButton(bars)
+                PlayPauseButton(bars.state.isPlaying, bars.actions, filled = false)
+                RewindButton(bars.actions)
+                ForwardButton(bars.actions)
                 Text(
                     "${formatPlayerTime(bars.state.positionMs)} / ${formatPlayerTime(bars.state.durationMs)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -445,28 +445,34 @@ private fun TitleBlock(state: PlayerChromeState, compact: Boolean = false) {
 }
 
 @Composable
-private fun PlayPauseButton(bars: BarParts, filled: Boolean) {
-    val icon = if (bars.state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
-    val label = if (bars.state.isPlaying) "Pause" else "Play"
+internal fun PlayPauseButton(
+    isPlaying: Boolean,
+    actions: PlayerChromeActions,
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
+) {
+    val icon = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
+    val label = if (isPlaying) "Pause" else "Play"
     if (filled) {
-        FilledIconButton(onClick = bars.actions.onPlayPause) { Icon(icon, label) }
+        FilledIconButton(onClick = actions.onPlayPause, modifier = modifier) { Icon(icon, label, iconModifier) }
     } else {
-        IconButton(onClick = bars.actions.onPlayPause) { Icon(icon, label) }
+        IconButton(onClick = actions.onPlayPause, modifier = modifier) { Icon(icon, label, iconModifier) }
     }
 }
 
 @Composable
-private fun RewindButton(bars: BarParts) {
-    IconButton(onClick = bars.actions.onRewind) { Icon(Icons.Default.FastRewind, "Rewind") }
+internal fun RewindButton(actions: PlayerChromeActions) {
+    IconButton(onClick = actions.onRewind) { Icon(Icons.Default.FastRewind, "Rewind") }
 }
 
 @Composable
-private fun ForwardButton(bars: BarParts) {
-    IconButton(onClick = bars.actions.onFastForward) { Icon(Icons.Default.FastForward, "Fast forward") }
+internal fun ForwardButton(actions: PlayerChromeActions) {
+    IconButton(onClick = actions.onFastForward) { Icon(Icons.Default.FastForward, "Fast forward") }
 }
 
 @Composable
-private fun TimeText(ms: Long, modifier: Modifier = Modifier) {
+internal fun TimeText(ms: Long, modifier: Modifier = Modifier) {
     Text(
         formatPlayerTime(ms),
         textAlign = TextAlign.Center,
@@ -479,10 +485,18 @@ private fun TimeText(ms: Long, modifier: Modifier = Modifier) {
 /** Inset of the slider's track from its bounds, so the buffer bar and hover time line up with it. */
 private val TrackInset = 10.dp
 
-/** Seek slider over a bar showing how far the media is buffered, with the time under the pointer. */
+/**
+ * Seek slider over a bar showing how far the media is buffered, with the time under the pointer. [sliderModifier] goes on
+ * the slider alone, and [pointerTimeModifier] on the time under the pointer.
+ */
 @Composable
-private fun SeekBar(bars: BarParts, modifier: Modifier = Modifier) {
-    val state = bars.state
+internal fun SeekBar(
+    state: PlayerChromeState,
+    actions: PlayerChromeActions,
+    modifier: Modifier = Modifier,
+    sliderModifier: Modifier = Modifier,
+    pointerTimeModifier: Modifier = Modifier.width(48.dp),
+) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     var pointerX by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(0)
@@ -513,13 +527,14 @@ private fun SeekBar(bars: BarParts, modifier: Modifier = Modifier) {
         Slider(
             value = dragging ?: state.positionMs.coerceIn(0, duration).toFloat(),
             onValueChange = {
-                if (dragging == null) bars.actions.onSeekingChange(true)
+                if (dragging == null) actions.onSeekingChange(true)
                 dragging = it
             },
+            modifier = sliderModifier,
             onValueChangeFinished = {
-                dragging?.let { bars.actions.onSeek(it.toLong()) }
+                dragging?.let { actions.onSeek(it.toLong()) }
                 dragging = null
-                bars.actions.onSeekingChange(false)
+                actions.onSeekingChange(false)
             },
             valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
             enabled = duration > 0,
@@ -543,9 +558,7 @@ private fun SeekBar(bars: BarParts, modifier: Modifier = Modifier) {
                     formatPlayerTime((fraction * duration).toLong()),
                     style = MaterialTheme.typography.labelMedium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .width(48.dp)
-                        .padding(vertical = 2.dp),
+                    modifier = pointerTimeModifier.padding(vertical = 2.dp),
                 )
             }
         }

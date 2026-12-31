@@ -102,9 +102,12 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
+import com.programmersbox.anime.shared.episodeload.StreamKey
+import com.programmersbox.anime.shared.episodeload.isStopping
 import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
+import com.programmersbox.anime.shared.openInsteadOfPlayer
 import com.programmersbox.anime.shared.videoplayer.VideoPlayerUi
 import com.programmersbox.anime.shared.videoplayer.defaultSubtitleIndex
 import com.programmersbox.anime.shared.videoplayer.playerHeaders
@@ -136,6 +139,8 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
+import com.programmersbox.anime.shared.videoplayer.LocalSpatialPlayer
+import com.programmersbox.animeworld.xr.isWindowTooSmall
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
@@ -237,7 +242,9 @@ val appModule = module {
         // Library rows record a tap point; streams arrive from the loading overlay and get depth
         val origin = rememberChapterRevealOrigin(it.showPath)
         // The system fades to the rotated window, overlay included. Black, so Details doesn't show through meanwhile.
-        val behindOverlay = koinInject<GenericAnime>().episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer
+        // Nothing rotates in Full Space, and a quick switch to another episode has no overlay to be black behind.
+        val behindOverlay = LocalSpatialPlayer.current == null &&
+            koinInject<GenericAnime>().episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer
         Box(
             Modifier
                 .fillMaxSize()
@@ -340,7 +347,22 @@ class GenericAnime(
             episodeLoader.finishHandoff()
         } else {
             storageHolder.hold(storage, model, infoModel)
-            navController.navigate(episodeVideoScreen(storage, model, infoModel, seedColor))
+            navController.openInsteadOfPlayer(episodeVideoScreen(storage, model, infoModel, seedColor))
+        }
+    }
+
+    override suspend fun loadToPlay(
+        model: KmpChapterModel,
+        infoModel: KmpInfoModel,
+        navController: NavigationActions,
+        seedColor: Int?,
+        preferredStream: StreamKey?,
+    ) {
+        // Only seen after leaving a player whose next episode was cancelled. The loader would ignore the click.
+        if (episodeLoader.isStopping) {
+            notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
+        } else {
+            super.loadToPlay(model, infoModel, navController, seedColor, preferredStream)
         }
     }
 
@@ -390,7 +412,7 @@ class GenericAnime(
         val result = castController.cast(request)
         if (result == CastResult.Started) {
             progress.dismiss()
-            navController.navigate(CastRemoteRoute)
+            navController.openInsteadOfPlayer(CastRemoteRoute)
         } else {
             val message = result.errorMessage()
             if (message != null) progress.error(context.getString(R.string.couldnt_cast), message) else progress.dismiss()
@@ -657,7 +679,14 @@ class GenericAnime(
                 }
             )
         }
-        EpisodeLoadHost(episodeLoader)
+        // A cancelled load covers the app until its source lets go, except for one that was started beside a player: that
+        // player goes on.
+        val startedInPlayer = remember(episodeLoader.loadNumber) { (navController as? Navigation3Actions)?.backStack?.lastOrNull() is VideoScreen }
+        EpisodeLoadHost(
+            loader = episodeLoader,
+            hidesStopping = startedInPlayer,
+            isTooSmall = startedInPlayer && isWindowTooSmall(episodeLoader),
+        )
         TypeOnTvSheet(koinInject())
         BackupFromTvDialog(koinInject(), koinInject())
     }

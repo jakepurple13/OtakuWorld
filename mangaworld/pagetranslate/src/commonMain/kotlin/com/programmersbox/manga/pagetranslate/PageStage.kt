@@ -1,5 +1,6 @@
 package com.programmersbox.manga.pagetranslate
 
+import com.programmersbox.kmpuiviews.translation.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING

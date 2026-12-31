@@ -1,5 +1,6 @@
 package com.programmersbox.manga.pagetranslate.cache
 
+import com.programmersbox.kmpuiviews.translation.files.writeFileAtomically
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult

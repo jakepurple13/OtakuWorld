@@ -17,14 +17,22 @@ interface SpatialLayout {
     @Composable
     fun FloatingBar(edge: SpatialEdge, content: @Composable () -> Unit)
 
-    /** Sizes the app window and adds a panel on either side of it, as tall as the window. */
+    /**
+     * Sizes the app window and adds a panel on either side of it, as tall as the window. All three sit [lowered] below
+     * the center, which makes room for something above them.
+     */
     @Composable
     fun Panels(
         main: DpSize,
         start: (@Composable () -> Unit)? = null,
         end: (@Composable () -> Unit)? = null,
         sideWidth: Dp = 360.dp,
+        lowered: Dp = 0.dp,
     )
+
+    /** Says that an episode is open, and whether it plays or is about to. The room may get darker for it. */
+    @Composable
+    fun Watching(isPlaying: Boolean)
 }
 
 /** Null means "draw the screen as today". */

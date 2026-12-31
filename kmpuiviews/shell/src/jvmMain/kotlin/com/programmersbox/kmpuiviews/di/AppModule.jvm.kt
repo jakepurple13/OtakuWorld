@@ -29,12 +29,14 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationHandler
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.LanguageDetector
+import com.programmersbox.kmpuiviews.translation.LanguagePacks
 import com.programmersbox.kmpuiviews.translation.LibraryLanguageDetector
 import com.programmersbox.kmpuiviews.translation.TranslationEngine
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloads
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotEngine
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndex
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotJniRuntime
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotLanguagePacks
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotModelStore
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotRuntime
 import com.programmersbox.kmpuiviews.translation.bergamot.installBergamotTimeouts
@@ -138,6 +140,8 @@ actual fun platformModule(): Module = module {
         BergamotModelStore(BergamotIndex(client, File(dir, "index.json")), dir, client, release = get<BergamotRuntime>()::release)
     }
     singleOf(::BergamotDownloads)
+    // The offline translator's library and models, as a pack step for whatever translates.
+    single<LanguagePacks> { BergamotLanguagePacks(get(), get()) }
     single<TranslationEngine>(named("bergamot")) { BergamotEngine(get(), get(), get(), get()) }
     // Later engines register their own single<TranslationEngine> (distinct qualifier); handler maps them by kind.
     single<TranslationEngine>(named("ollama")) { OllamaEngine(get(), get()) }

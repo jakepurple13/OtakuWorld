@@ -16,6 +16,7 @@ import com.programmersbox.anime.shared.cast.RemotePlayer
 import com.programmersbox.anime.shared.link.BackupFromTv
 import com.programmersbox.anime.shared.link.TypeOnTv
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
+import com.programmersbox.animeworld.xr.ProvideXrPlayer
 import com.programmersbox.helpfulutils.requestPermissions
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
@@ -136,7 +137,7 @@ class MainActivity : BaseMainActivity() {
     }
 
     @Composable
-    override fun SpatialHost(content: @Composable () -> Unit) = ProvideSpatialLayout(content)
+    override fun SpatialHost(content: @Composable () -> Unit) = ProvideSpatialLayout { ProvideXrPlayer(content) }
 
 }
 

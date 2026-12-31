@@ -58,10 +58,10 @@ fun upscalingEffects(mode: UpscalingModeHolder, screenW: Int, screenH: Int): Lis
     listOf(UpscaleChainEffect(mode, screenW, screenH))
 
 @androidx.annotation.OptIn(UnstableApi::class)
-private class UpscaleChainEffect(
+internal class UpscaleChainEffect(
     private val mode: UpscalingModeHolder,
-    private val screenW: Int,
-    private val screenH: Int,
+    val screenW: Int,
+    val screenH: Int,
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         UpscaleChainShaderProgram(mode, screenW, screenH)

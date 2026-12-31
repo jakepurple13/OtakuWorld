@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.spatial
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.programmersbox.datastore.DataStoreHandlerObject
 
@@ -38,4 +39,15 @@ val xrSurroundings = DataStoreHandlerObject(
     defaultValue = Surroundings.MyRoom,
     mapToType = { name -> Surroundings.entries.firstOrNull { it.name == name } },
     mapToKey = { it.name },
+)
+
+/**
+ * Whether "My room" gets darker while an episode plays. Only [applySurroundings] goes by it, and only AnimeWorld has it in
+ * its settings.
+ */
+val xrDimWhileWatching = DataStoreHandlerObject(
+    key = booleanPreferencesKey("xr_dim_while_watching"),
+    defaultValue = true,
+    mapToType = { it },
+    mapToKey = { it },
 )

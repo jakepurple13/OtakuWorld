@@ -53,6 +53,15 @@ class TitlePrefsTest {
     }
 
     @Test
+    fun `an existing titles file keeps languages, style and on state`() = runTest {
+        val f = file()
+        // As MangaWorld v34 writes it.
+        f.writeText("""{"https://m/1":{"enabled":true,"source":"ja","target":"es","style":{"sfx":false,"size":0.7},"remember":false}}""")
+        val prefs = TitlePrefs(f.absolutePath)
+        assertEquals(TitleTranslation(true, "ja", "es", LetterStyle(size = 0.7f, sfx = false), remember = false), prefs.get("https://m/1"))
+    }
+
+    @Test
     fun pageTranslatePrefs_chapterPromptSeen_defaultsFalse_persists() = runTest {
         val f = file()
         assertEquals(false, PageTranslatePrefs(f.absolutePath).chapterPromptSeen())
